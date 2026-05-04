@@ -1,0 +1,22 @@
+export const START_YEAR = -3000;
+export const END_YEAR = new Date().getFullYear();
+export const BASE_PIXELS_PER_YEAR = 0.5;
+export const EXTRA_PADDING = 100;
+
+export const ERAS = [
+  { key: 'antiquite', label: 'Antiquité',     yearMin: -3000, yearMax: 499,      color: '#B4783A' },
+  { key: 'moyenage',  label: 'Moyen Âge',     yearMin: 500,   yearMax: 1499,     color: '#888A21' },
+  { key: 'renaissance', label: 'Renaissance', yearMin: 1500,  yearMax: 1799,     color: '#1D7C4D' },
+  { key: 'xix',       label: 'XIXe siècle',   yearMin: 1800,  yearMax: 1899,     color: '#2C5A8A' },
+  { key: 'xx',        label: 'XXe siècle',    yearMin: 1900,  yearMax: 1999,     color: '#3A3A7C' },
+  { key: 'xxi',       label: 'XXIe siècle',   yearMin: 2000,  yearMax: END_YEAR, color: '#1B5E50' },
+];
+
+export const CATEGORIES = [
+  { key: 'science',     label: 'Science & Tech', color: '#0D7C66' },
+  { key: 'politique',   label: 'Politique',       color: '#3C3489' },
+  { key: 'guerres',     label: 'Guerres',          color: '#993C1D' },
+  { key: 'art',         label: 'Art & Culture',    color: '#534AB7' },
+  { key: 'exploration', label: 'Exploration',      color: '#185FA5' },
+  { key: 'sport',       label: 'Sport',            color: '#633806' },
+];
