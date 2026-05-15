@@ -1,0 +1,238 @@
+import { getDatabase } from '../database/init';
+
+/**
+ * Préférences utilisateur (cache + persistance SQLite).
+ *
+ * L7 ajoute :
+ *   - `language` : 'fr' | 'en' | 'es' | 'zh' | 'tr'
+ *   - `animationsReduced` : bool — true = animations réduites (accessibilité,
+ *     ou utilisateurs qui veulent une UI plus rapide / sobre).
+ *   - `lastCountryFilter` : pays choisi en dernier dans le mode « Pays ciblé »
+ *     (clé issue de `getAllCountries()` dans `country.ts`).
+ */
+
+export type ThemeMode      = 'system' | 'light' | 'dark';
+export type ThemeColorKey  = 'green' | 'blue' | 'purple' | 'amber';
+export type EraDistribution = 'equitable' | 'naturel';
+export type LangCode       = 'fr' | 'en' | 'es' | 'zh' | 'tr';
+
+export interface AppSettings {
+  hapticsEnabled: boolean;
+  soundEnabled: boolean;
+  dailyReminderEnabled: boolean;
+  dailyReminderHour: number;
+  dailyReminderMinute: number;
+  onboardingCompleted: boolean;
+  themeMode: ThemeMode;
+  themeColor: ThemeColorKey;
+  eraDistribution: EraDistribution;
+  language: LangCode;
+  animationsReduced: boolean;
+  lastCountryFilter: string | null;
+}
+
+const DEFAULTS: AppSettings = {
+  hapticsEnabled: true,
+  soundEnabled: true,
+  dailyReminderEnabled: false,
+  dailyReminderHour: 9,
+  dailyReminderMinute: 0,
+  onboardingCompleted: false,
+  themeMode: 'system',
+  themeColor: 'green',
+  eraDistribution: 'equitable',
+  language: 'fr',
+  animationsReduced: false,
+  lastCountryFilter: null,
+};
+
+let cache: AppSettings = { ...DEFAULTS };
+let initialized = false;
+
+const KEY_HAPTICS         = 'haptics_enabled';
+const KEY_SOUND           = 'sound_enabled';
+const KEY_DAILY_ENABLED   = 'daily_reminder_enabled';
+const KEY_DAILY_HOUR      = 'daily_reminder_hour';
+const KEY_DAILY_MINUTE    = 'daily_reminder_minute';
+const KEY_ONBOARDING      = 'onboarding_completed';
+const KEY_THEME_MODE      = 'theme_mode';
+const KEY_THEME_COLOR     = 'theme_color';
+const KEY_ERA_DISTRIB     = 'era_distribution';
+const KEY_LANGUAGE        = 'language';
+const KEY_ANIM_REDUCED    = 'animations_reduced';
+const KEY_LAST_COUNTRY    = 'last_country_filter';
+
+function parseBool(v: string | null | undefined, fallback: boolean): boolean {
+  if (v === '1' || v === 'true') return true;
+  if (v === '0' || v === 'false') return false;
+  return fallback;
+}
+
+function parseInt0(v: string | null | undefined, fallback: number): number {
+  if (v === null || v === undefined) return fallback;
+  const n = Number.parseInt(v, 10);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function parseThemeMode(v: string | null | undefined, fallback: ThemeMode): ThemeMode {
+  if (v === 'system' || v === 'light' || v === 'dark') return v;
+  return fallback;
+}
+
+function parseThemeColor(v: string | null | undefined, fallback: ThemeColorKey): ThemeColorKey {
+  if (v === 'green' || v === 'blue' || v === 'purple' || v === 'amber') return v;
+  return fallback;
+}
+
+function parseEraDistribution(v: string | null | undefined, fallback: EraDistribution): EraDistribution {
+  if (v === 'equitable' || v === 'naturel') return v;
+  return fallback;
+}
+
+function parseLang(v: string | null | undefined, fallback: LangCode): LangCode {
+  if (v === 'fr' || v === 'en' || v === 'es' || v === 'zh' || v === 'tr') return v;
+  return fallback;
+}
+
+async function readRaw(key: string): Promise<string | null> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ value: string }>(
+    `SELECT value FROM settings WHERE key = ?`, [key]
+  );
+  return row?.value ?? null;
+}
+
+async function writeRaw(key: string, value: string): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync(
+    `INSERT INTO settings (key, value) VALUES (?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    [key, value]
+  );
+}
+
+export async function initSettings(): Promise<AppSettings> {
+  cache = {
+    hapticsEnabled:        parseBool(await readRaw(KEY_HAPTICS), DEFAULTS.hapticsEnabled),
+    soundEnabled:          parseBool(await readRaw(KEY_SOUND), DEFAULTS.soundEnabled),
+    dailyReminderEnabled:  parseBool(await readRaw(KEY_DAILY_ENABLED), DEFAULTS.dailyReminderEnabled),
+    dailyReminderHour:     parseInt0(await readRaw(KEY_DAILY_HOUR), DEFAULTS.dailyReminderHour),
+    dailyReminderMinute:   parseInt0(await readRaw(KEY_DAILY_MINUTE), DEFAULTS.dailyReminderMinute),
+    onboardingCompleted:   parseBool(await readRaw(KEY_ONBOARDING), DEFAULTS.onboardingCompleted),
+    themeMode:             parseThemeMode(await readRaw(KEY_THEME_MODE), DEFAULTS.themeMode),
+    themeColor:            parseThemeColor(await readRaw(KEY_THEME_COLOR), DEFAULTS.themeColor),
+    eraDistribution:       parseEraDistribution(await readRaw(KEY_ERA_DISTRIB), DEFAULTS.eraDistribution),
+    language:              parseLang(await readRaw(KEY_LANGUAGE), DEFAULTS.language),
+    animationsReduced:     parseBool(await readRaw(KEY_ANIM_REDUCED), DEFAULTS.animationsReduced),
+    lastCountryFilter:     (await readRaw(KEY_LAST_COUNTRY)) ?? DEFAULTS.lastCountryFilter,
+  };
+  initialized = true;
+  return cache;
+}
+
+export function getSettings(): AppSettings {
+  return cache;
+}
+
+// Getters synchrones
+export function isHapticsEnabled(): boolean       { return cache.hapticsEnabled; }
+export function isSoundEnabled(): boolean         { return cache.soundEnabled; }
+export function isDailyReminderEnabled(): boolean { return cache.dailyReminderEnabled; }
+export function isOnboardingCompleted(): boolean  { return cache.onboardingCompleted; }
+export function getReminderTime(): { hour: number; minute: number } {
+  return { hour: cache.dailyReminderHour, minute: cache.dailyReminderMinute };
+}
+export function getThemeMode(): ThemeMode             { return cache.themeMode; }
+export function getThemeColor(): ThemeColorKey        { return cache.themeColor; }
+export function getEraDistribution(): EraDistribution { return cache.eraDistribution; }
+export function getLanguagePref(): LangCode           { return cache.language; }
+export function areAnimationsReduced(): boolean       { return cache.animationsReduced; }
+export function getLastCountryFilter(): string | null { return cache.lastCountryFilter; }
+
+// Setters async
+export async function setHapticsEnabled(v: boolean): Promise<void> {
+  cache.hapticsEnabled = v;
+  await writeRaw(KEY_HAPTICS, v ? '1' : '0');
+}
+
+export async function setSoundEnabled(v: boolean): Promise<void> {
+  cache.soundEnabled = v;
+  await writeRaw(KEY_SOUND, v ? '1' : '0');
+}
+
+export async function setDailyReminderEnabled(v: boolean): Promise<void> {
+  cache.dailyReminderEnabled = v;
+  await writeRaw(KEY_DAILY_ENABLED, v ? '1' : '0');
+}
+
+export async function setReminderTime(hour: number, minute: number): Promise<void> {
+  const h = Math.max(0, Math.min(23, Math.floor(hour)));
+  const m = Math.max(0, Math.min(59, Math.floor(minute)));
+  cache.dailyReminderHour = h;
+  cache.dailyReminderMinute = m;
+  await writeRaw(KEY_DAILY_HOUR, String(h));
+  await writeRaw(KEY_DAILY_MINUTE, String(m));
+}
+
+export async function setOnboardingCompleted(v: boolean): Promise<void> {
+  cache.onboardingCompleted = v;
+  await writeRaw(KEY_ONBOARDING, v ? '1' : '0');
+}
+
+export async function setThemeMode(m: ThemeMode): Promise<void> {
+  cache.themeMode = m;
+  await writeRaw(KEY_THEME_MODE, m);
+}
+
+export async function setThemeColor(c: ThemeColorKey): Promise<void> {
+  cache.themeColor = c;
+  await writeRaw(KEY_THEME_COLOR, c);
+}
+
+export async function setEraDistribution(d: EraDistribution): Promise<void> {
+  cache.eraDistribution = d;
+  await writeRaw(KEY_ERA_DISTRIB, d);
+}
+
+export async function setLanguagePref(code: LangCode): Promise<void> {
+  cache.language = code;
+  await writeRaw(KEY_LANGUAGE, code);
+}
+
+export async function setAnimationsReduced(v: boolean): Promise<void> {
+  cache.animationsReduced = v;
+  await writeRaw(KEY_ANIM_REDUCED, v ? '1' : '0');
+}
+
+export async function setLastCountryFilter(country: string | null): Promise<void> {
+  cache.lastCountryFilter = country;
+  if (country === null) {
+    const db = await getDatabase();
+    await db.runAsync('DELETE FROM settings WHERE key = ?', [KEY_LAST_COUNTRY]);
+  } else {
+    await writeRaw(KEY_LAST_COUNTRY, country);
+  }
+}
+
+// Reset
+
+export async function resetStats(): Promise<void> {
+  const db = await getDatabase();
+  await db.execAsync(`
+    DELETE FROM sessions;
+    DELETE FROM event_history;
+    DELETE FROM event_srs;
+    DELETE FROM daily_played;
+    DELETE FROM user_stats;
+  `);
+}
+
+export async function resetBadges(): Promise<void> {
+  const db = await getDatabase();
+  await db.execAsync(`DELETE FROM badges;`);
+}
+
+export async function resetAllProgress(): Promise<void> {
+  await resetStats();
+  await resetBadges();
+}

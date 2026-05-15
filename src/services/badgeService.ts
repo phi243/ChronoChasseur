@@ -10,29 +10,49 @@ export interface Badge {
 }
 
 const BADGE_DEFINITIONS: Omit<Badge, 'unlocked' | 'unlockedAt'>[] = [
-  { id: 'maitre_antiquite', label: 'Maître de l’Antiquité', description: 'Précision moyenne < 30 ans sur 20 événements de l’Antiquité' },
-  { id: 'expert_moyen_age', label: 'Expert du Moyen Âge', description: 'Précision moyenne < 30 ans sur 20 événements du Moyen Âge' },
-  { id: 'cartographe_renaissance', label: 'Cartographe de la Renaissance', description: 'Précision moyenne < 30 ans sur 20 événements de la Renaissance' },
-  { id: 'chroniqueur_lumieres', label: 'Chroniqueur des Lumières', description: 'Précision moyenne < 30 ans sur 20 événements du XVIIIe siècle' },
-  { id: 'temoin_xxe', label: 'Témoin du XXe', description: 'Précision moyenne < 30 ans sur 20 événements du XXe siècle' },
-  { id: 'perfectionniste', label: 'Perfectionniste', description: '10 placements consécutifs à moins de 5 ans' },
-  { id: 'marathonien', label: 'Marathonien', description: '500 événements joués au total' },
-  { id: 'oracle', label: 'Oracle', description: '3 événements parfaits (0 an d’écart) en une session' },
+  // Badges d'ère
+  { id: 'maitre_antiquite',        label: 'Maître de l’Antiquité',        description: 'Précision moyenne < 30 ans sur 20 événements de l’Antiquité' },
+  { id: 'expert_moyen_age',        label: 'Expert du Moyen Âge',          description: 'Précision moyenne < 30 ans sur 20 événements du Moyen Âge' },
+  { id: 'cartographe_renaissance', label: 'Cartographe de la Renaissance', description: 'Précision moyenne < 30 ans sur 20 événements de la Renaissance (1500-1699)' },
+  { id: 'chroniqueur_lumieres',    label: 'Chroniqueur des Lumières',     description: 'Précision moyenne < 30 ans sur 20 événements du XVIIIe siècle (Lumières)' },
+  { id: 'erudit_xix',              label: 'Érudit du XIXe',               description: 'Précision moyenne < 30 ans sur 20 événements du XIXe siècle' },
+  { id: 'temoin_xxe',              label: 'Témoin du XXe',                description: 'Précision moyenne < 30 ans sur 20 événements du XXe siècle' },
+  { id: 'temoin_xxie',             label: 'Témoin du XXIe',               description: 'Précision moyenne < 30 ans sur 20 événements du XXIe siècle' },
+
+  // Badges de progression
+  { id: 'premier_pas',             label: 'Premier pas',                  description: 'Joue ton premier événement' },
+  { id: 'archiviste',              label: 'Archiviste',                   description: '50 événements joués au total' },
+  { id: 'historien',               label: 'Historien',                    description: '200 événements joués au total' },
+  { id: 'marathonien',             label: 'Marathonien',                  description: '500 événements joués au total' },
+
+  // Badges de performance
+  { id: 'perfectionniste',         label: 'Perfectionniste',              description: '10 placements consécutifs à moins de 5 ans' },
+  { id: 'oracle',                  label: 'Oracle',                       description: '3 événements parfaits (0 an d’écart) en une session' },
+  { id: 'chasseur_serie',          label: 'Chasseur en série',            description: 'Atteindre un streak de 20 dans une seule session' },
 ];
+
+const ERA_TO_BADGE: Record<string, string> = {
+  antiquite:   'maitre_antiquite',
+  moyenage:    'expert_moyen_age',
+  renaissance: 'cartographe_renaissance',
+  lumieres:    'chroniqueur_lumieres',
+  xix:         'erudit_xix',
+  xx:          'temoin_xxe',
+  xxi:         'temoin_xxie',
+};
 
 function getEraForYear(year: number): string | null {
   for (const era of ERAS) {
-    if (year >= era.yearMin && year <= era.yearMax) {
-      return era.key;
-    }
+    if (year >= era.yearMin && year <= era.yearMax) return era.key;
   }
   return null;
 }
 
 export async function getEraAccuracyFromHistory(): Promise<{ era: string; avgEcart: number; count: number }[]> {
   const db = await getDatabase();
-  const rows = await db.getAllAsync<{ year: number; ecart: number }>('SELECT year, ecart FROM event_history');
-  
+  const rows = await db.getAllAsync<{ year: number; ecart: number }>(
+    'SELECT year, ecart FROM event_history'
+  );
   const eraStats: Record<string, { sumEcart: number; count: number }> = {};
   for (const row of rows) {
     const era = getEraForYear(row.year);
@@ -42,7 +62,6 @@ export async function getEraAccuracyFromHistory(): Promise<{ era: string; avgEca
       eraStats[era].count++;
     }
   }
-
   return Object.entries(eraStats).map(([era, stats]) => ({
     era,
     avgEcart: stats.count > 0 ? Math.round(stats.sumEcart / stats.count) : 0,
@@ -52,15 +71,18 @@ export async function getEraAccuracyFromHistory(): Promise<{ era: string; avgEca
 
 export async function getTotalEventsCount(): Promise<number> {
   const db = await getDatabase();
-  const row = await db.getFirstAsync<{ total: number }>('SELECT COUNT(*) as total FROM event_history');
+  const row = await db.getFirstAsync<{ total: number }>(
+    'SELECT COUNT(*) as total FROM event_history'
+  );
   return row?.total ?? 0;
 }
 
 export async function getUnlockedBadges(): Promise<Badge[]> {
   const db = await getDatabase();
-  const rows = await db.getAllAsync<{ id: string; unlocked_at: string }>('SELECT id, unlocked_at FROM badges');
+  const rows = await db.getAllAsync<{ id: string; unlocked_at: string }>(
+    'SELECT id, unlocked_at FROM badges'
+  );
   const unlockedMap = new Map(rows.map(r => [r.id, r.unlocked_at]));
-
   return BADGE_DEFINITIONS.map(b => ({
     ...b,
     unlocked: unlockedMap.has(b.id),
@@ -71,31 +93,34 @@ export async function getUnlockedBadges(): Promise<Badge[]> {
 async function unlockBadge(id: string): Promise<void> {
   const db = await getDatabase();
   const now = new Date().toISOString();
-  await db.runAsync('INSERT OR IGNORE INTO badges (id, unlocked_at) VALUES (?, ?)', [id, now]);
+  await db.runAsync(
+    'INSERT OR IGNORE INTO badges (id, unlocked_at) VALUES (?, ?)',
+    [id, now]
+  );
 }
 
+/**
+ * À appeler en fin de session.
+ * `streakInSession` est optionnel pour rester rétro-compatible avec
+ * d'anciens appels qui n'auraient pas encore mis à jour leur signature.
+ */
 export async function checkAndUnlockBadges(
   sessionData: {
     perfectStreak: number;
     perfectInSession: number;
+    streakInSession?: number;
   }
 ): Promise<string[]> {
   const newlyUnlocked: string[] = [];
   const unlocked = await getUnlockedBadges();
   const isUnlocked = (id: string) => unlocked.find(b => b.id === id)?.unlocked;
-
   const totalEventsPlayed = await getTotalEventsCount();
   const eraAccuracy = await getEraAccuracyFromHistory();
 
+  // ===== Badges d'ère =====
   for (const era of eraAccuracy) {
     if (era.count >= 20 && era.avgEcart < 30) {
-      let badgeId = '';
-      if (era.era === 'antiquite') badgeId = 'maitre_antiquite';
-      else if (era.era === 'moyenage') badgeId = 'expert_moyen_age';
-      else if (era.era === 'renaissance') badgeId = 'cartographe_renaissance';
-      else if (era.era === 'xix') badgeId = 'chroniqueur_lumieres';
-      else if (era.era === 'xx') badgeId = 'temoin_xxe';
-      else if (era.era === 'xxi') badgeId = 'temoin_xxe';
+      const badgeId = ERA_TO_BADGE[era.era];
       if (badgeId && !isUnlocked(badgeId)) {
         await unlockBadge(badgeId);
         newlyUnlocked.push(badgeId);
@@ -103,19 +128,18 @@ export async function checkAndUnlockBadges(
     }
   }
 
-  if (sessionData.perfectStreak >= 10 && !isUnlocked('perfectionniste')) {
-    await unlockBadge('perfectionniste');
-    newlyUnlocked.push('perfectionniste');
-  }
+  // ===== Badges de progression (cumul d'événements joués) =====
+  if (totalEventsPlayed >= 1   && !isUnlocked('premier_pas'))  { await unlockBadge('premier_pas');  newlyUnlocked.push('premier_pas');  }
+  if (totalEventsPlayed >= 50  && !isUnlocked('archiviste'))   { await unlockBadge('archiviste');   newlyUnlocked.push('archiviste');   }
+  if (totalEventsPlayed >= 200 && !isUnlocked('historien'))    { await unlockBadge('historien');    newlyUnlocked.push('historien');    }
+  if (totalEventsPlayed >= 500 && !isUnlocked('marathonien'))  { await unlockBadge('marathonien');  newlyUnlocked.push('marathonien');  }
 
-  if (totalEventsPlayed >= 500 && !isUnlocked('marathonien')) {
-    await unlockBadge('marathonien');
-    newlyUnlocked.push('marathonien');
-  }
-
-  if (sessionData.perfectInSession >= 3 && !isUnlocked('oracle')) {
-    await unlockBadge('oracle');
-    newlyUnlocked.push('oracle');
+  // ===== Badges de performance =====
+  if (sessionData.perfectStreak    >= 10 && !isUnlocked('perfectionniste'))  { await unlockBadge('perfectionniste'); newlyUnlocked.push('perfectionniste'); }
+  if (sessionData.perfectInSession >= 3  && !isUnlocked('oracle'))           { await unlockBadge('oracle');          newlyUnlocked.push('oracle');          }
+  if ((sessionData.streakInSession ?? 0) >= 20 && !isUnlocked('chasseur_serie')) {
+    await unlockBadge('chasseur_serie');
+    newlyUnlocked.push('chasseur_serie');
   }
 
   return newlyUnlocked;

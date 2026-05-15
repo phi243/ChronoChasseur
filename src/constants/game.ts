@@ -4,12 +4,13 @@ export const BASE_PIXELS_PER_YEAR = 0.5;
 export const EXTRA_PADDING = 100;
 
 export const ERAS = [
-  { key: 'antiquite', label: 'Antiquité',     yearMin: -3000, yearMax: 499,      color: '#B4783A' },
-  { key: 'moyenage',  label: 'Moyen Âge',     yearMin: 500,   yearMax: 1499,     color: '#888A21' },
-  { key: 'renaissance', label: 'Renaissance', yearMin: 1500,  yearMax: 1799,     color: '#1D7C4D' },
-  { key: 'xix',       label: 'XIXe siècle',   yearMin: 1800,  yearMax: 1899,     color: '#2C5A8A' },
-  { key: 'xx',        label: 'XXe siècle',    yearMin: 1900,  yearMax: 1999,     color: '#3A3A7C' },
-  { key: 'xxi',       label: 'XXIe siècle',   yearMin: 2000,  yearMax: END_YEAR, color: '#1B5E50' },
+  { key: 'antiquite',   label: 'Antiquité',     yearMin: -3000, yearMax: 499,      color: '#B4783A' },
+  { key: 'moyenage',    label: 'Moyen Âge',     yearMin: 500,   yearMax: 1499,     color: '#888A21' },
+  { key: 'renaissance', label: 'Renaissance',   yearMin: 1500,  yearMax: 1699,     color: '#1D7C4D' },
+  { key: 'lumieres',    label: 'Lumières',      yearMin: 1700,  yearMax: 1799,     color: '#A66B2E' },
+  { key: 'xix',         label: 'XIXe siècle',   yearMin: 1800,  yearMax: 1899,     color: '#2C5A8A' },
+  { key: 'xx',          label: 'XXe siècle',    yearMin: 1900,  yearMax: 1999,     color: '#3A3A7C' },
+  { key: 'xxi',         label: 'XXIe siècle',   yearMin: 2000,  yearMax: END_YEAR, color: '#1B5E50' },
 ];
 
 export const CATEGORIES = [
@@ -19,4 +20,7 @@ export const CATEGORIES = [
   { key: 'art',         label: 'Art & Culture',    color: '#534AB7' },
   { key: 'exploration', label: 'Exploration',      color: '#185FA5' },
   { key: 'sport',       label: 'Sport',            color: '#633806' },
+  { key: 'religion',    label: 'Religion',         color: '#7A5C28' },
+  { key: 'economie',    label: 'Économie',         color: '#1F6F4A' },
+  { key: 'desastre',    label: 'Désastres',        color: '#712B13' },
 ];
