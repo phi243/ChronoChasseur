@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TextInput, TouchableOpacity, ScrollView,
-  SafeAreaView, StatusBar, ActivityIndicator, Alert,
+  SafeAreaView, StatusBar, ActivityIndicator,
 } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { ERAS, CATEGORIES } from '../constants/game';
@@ -15,6 +15,7 @@ import {
 import { forceFetchMoreForLang } from '../services/wikiEventsService';
 import EventDetailModal from '../components/EventDetailModal';
 import EmptyState from '../components/EmptyState';
+import { useDialog } from '../components/AppDialog';
 import { useT, useLanguage } from '../i18n/LanguageContext';
 import { getCountryLabelTranslated } from '../utils/country';
 import type { WikiLang } from '../services/wikiEventsService';
@@ -32,7 +33,7 @@ type FilterMode = 'era' | 'country';
 const ERA_LABEL_KEY: Record<string, string> = {
   prehistoire: 'eras.prehistory',
   antiquite: 'eras.antiquity',
-  moyen_age: 'eras.middleAges',
+  moyenage: 'eras.middleAges',
   renaissance: 'eras.renaissance',
   lumieres: 'eras.enlightenment',
   xix: 'eras.nineteenth',
@@ -47,6 +48,7 @@ function getCategoryColor(key: string): string {
 export default function EncyclopediaScreen() {
   const { colors, theme } = useTheme();
   const t = useT();
+  const dialog = useDialog();
   const { language } = useLanguage();
   const lang = language as WikiLang;
 
@@ -110,13 +112,10 @@ export default function EncyclopediaScreen() {
     setLoadingMore(true);
     try {
       const r = await forceFetchMoreForLang(lang, 40);
-      Alert.alert(
-        t('common.success'),
-        t('encyclopedia.addedToast', { added: r.added, total: r.totalNow })
-      );
+      dialog.toast(t('encyclopedia.addedToast', { added: r.added, total: r.totalNow }));
       await refresh();
     } catch {
-      Alert.alert(t('common.error'), t('common.retry'));
+      dialog.show({ title: t('common.error'), message: t('common.networkError') });
     } finally {
       setLoadingMore(false);
     }
@@ -154,7 +153,7 @@ export default function EncyclopediaScreen() {
     return [
       { key: 'all', label: t('encyclopedia.chipsAll') },
       ...list.map((c) => {
-        const translated = getCountryLabelTranslated(c.key, t) || c.label;
+        const translated = getCountryLabelTranslated(c.key) || c.label;
         return { key: c.key, label: `${translated} (${c.total})` };
       }),
     ];

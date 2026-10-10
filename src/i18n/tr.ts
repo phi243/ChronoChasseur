@@ -8,6 +8,9 @@ const tr = {
   app: {
     name: 'Chrono-Chasseur',
     tagline: 'Olayları zaman çizelgesine yerleştir',
+    loadingSettings: 'Tercihler yükleniyor…',
+    loadingEvents: 'Olaylar hazırlanıyor…',
+    startupError: 'Başlatma başarısız oldu. Boş alanı kontrol edip tekrar dene.',
   },
 
   common: {
@@ -38,6 +41,7 @@ const tr = {
     score: 'Skor',
     points: 'puan',
     play: 'Oyna',
+    networkError: 'Wikipedia\'ya ulaşılamadı. İnternet bağlantını kontrol edip tekrar dene.',
   },
 
   eras: {
@@ -52,14 +56,38 @@ const tr = {
   },
 
   modes: {
-    marathon:        { name: 'Maraton',         desc: '3 hataya kadar oyna.' },
-    sprint:          { name: 'Sprint',          desc: '90 saniyede maksimum olay yerleştir.' },
-    daily:           { name: 'Günlük meydan',   desc: 'Bugün için 7 olay, herkes için aynı.' },
-    expert:          { name: 'Uzman',           desc: 'İpucu yok, puanlar iki katı.' },
-    duel:            { name: 'Düello',          desc: 'Aynı cihazda başka bir oyuncuya karşı.' },
-    eraTargeted:     { name: 'Çağ odaklı',      desc: 'Tüm oyun için tek bir çağ.' },
-    centuryTargeted: { name: 'Yüzyıl odaklı',   desc: 'Zaman çizelgesinde belirli bir yüzyıl.' },
-    countryTargeted: { name: 'Ülke odaklı',     desc: 'Yalnızca bir ülkeyle ilgili olaylar.' },
+    marathon: {
+      name: 'Maraton',
+      desc: '3 hataya kadar oyna (100 yıldan fazla sapma).',
+    },
+    sprint: {
+      name: 'Sprint',
+      desc: '90 saniyede maksimum olay yerleştir.',
+    },
+    daily: {
+      name: 'Günlük meydan',
+      desc: 'Her gün yenilenen 7 olay.',
+    },
+    expert: {
+      name: 'Uzman',
+      desc: 'İpucu ve kategori yok, 3 can, çift puan.',
+    },
+    duel: {
+      name: 'Düello',
+      desc: 'Aynı cihazda başka bir oyuncuya karşı.',
+    },
+    eraTargeted: {
+      name: 'Çağ odaklı',
+      desc: 'Tüm oyun için tek bir çağ.',
+    },
+    centuryTargeted: {
+      name: 'Yüzyıl odaklı',
+      desc: 'Zaman çizelgesinde belirli bir yüzyıl.',
+    },
+    countryTargeted: {
+      name: 'Ülke odaklı',
+      desc: 'Yalnızca bir ülkeyle ilgili olaylar.',
+    },
   },
 
   home: {
@@ -81,7 +109,7 @@ const tr = {
     modeSprint: 'Sprint',
     modeSprintSub: '90 saniyede maks. olay',
     modeDaily: 'Günün meydanı',
-    modeDailySub: '7 olay, herkes için aynı',
+    modeDailySub: 'Her gün yenilenen 7 olay',
     modeExpert: 'Uzman',
     modeDuel: 'Yerel düello',
     modeTheme: 'Tematik',
@@ -100,9 +128,10 @@ const tr = {
     encyclopediaProgress: '{{seen}} / {{total}} keşfedildi',
     myStats: 'İstatistiklerim',
     myBadges: 'Rozetlerim',
-    /* L13 */
     multiplayerSection: 'Çevrim içi oyna',
     multiplayerSub: 'Başka bir oyuncuyla oda oluştur veya katıl',
+    xpToNext: '{{level}}. seviyeye {{n}} XP kaldı',
+    dailyComeBack: 'Bugünün görevini zaten tamamladın. 7 yeni olay için yarın tekrar gel!',
   },
 
   modeSelect: {
@@ -146,16 +175,15 @@ const tr = {
     centuryBC: 'MÖ {{n}}. yüzyıl',
     decade: '{{n}}\'ler',
     decadeBC: 'MÖ {{n}}\'ler',
-    /* L15-HF4 — saisie clavier d'une date */
     enterDate: {
-      button:           '⌨ Tarih yaz',
-      title:            'Tarih yaz',
-      subtitle:         'Yılı klavyeden yaz. Negatif tarihler için "MÖ" düğmesini aç.',
-      bcToggle:         'MÖ',
-      place:            'Yerleştir',
-      helperRange:      'Yıl {{min}} ile {{max}} arasında olmalı.',
+      button: '⌨ Tarih yaz',
+      title: 'Tarih yaz',
+      subtitle: 'Yılı klavyeden yaz. Negatif tarihler için "MÖ" düğmesini aç.',
+      bcToggle: 'MÖ',
+      place: 'Yerleştir',
+      helperRange: 'Yıl {{min}} ile {{max}} arasında olmalı.',
       helperOutOfRange: 'Yıl oyun aralığının dışında.',
-      helperOk:         '✓ {{year}}',
+      helperOk: '✓ {{year}}',
     },
     timelineTitle: 'Zaman çizelgesi',
     countryNoEventsTitle: 'Olay yok',
@@ -166,6 +194,32 @@ const tr = {
     streakMultiplier: 'Seri ×{{n}} (bonus ×{{m}})',
     perfectCombo: 'Mükemmel kombo ×{{n}}',
     viewDetails: 'Ayrıntılar',
+    scoreLabels: {
+      perfect: 'Mükemmel!',
+      excellent: 'Harika!',
+      veryGood: 'Çok iyi!',
+      notBad: 'Fena değil',
+      approx: 'Yaklaşık',
+      far: 'Çok uzak',
+    },
+    gap: 'Sapma: {{value}}',
+    exactYear: 'Tam isabet!',
+    exactAnswer: 'Doğru cevap',
+    lifeLost: '{{n}} yıldan fazla sapma: bir can kaybettin',
+    livesLeft: '{{n}} can kaldı',
+    livesA11y: '{{n}} can kaldı',
+    expertBonus: 'Uzman modu: puanlar ×2',
+    seeResults: 'Sonuçları gör',
+    cardDrag: 'Kartı zaman çizelgesine sürükle',
+    cardRelease: 'Zaman çizelgesine bırak',
+    pinchHint: 'Yakınlaştırmak için sıkıştır',
+    zoomIn: 'Yakınlaştır',
+    zoomOut: 'Uzaklaştır',
+    noEventsTitle: 'Uygun olay yok',
+    noEventsBody: 'Şu an bu seçime uyan olay yok. Daha fazlasını indirmek için internete bağlan veya başka bir filtre seç.',
+    reviewEmptyTitle: 'Tekrar edilecek bir şey yok',
+    reviewEmptyBody: 'Birkaç oyun oyna: yanlış yerleştirdiğin olaylar tekrar zamanı geldiğinde burada karşına çıkacak.',
+    dailyUnavailableBody: 'Günün görevi hazırlanamadı. Birazdan tekrar dene.',
   },
 
   country: {
@@ -190,8 +244,9 @@ const tr = {
     resume: 'Devam et',
     restart: 'Yeniden başlat',
     home: 'Ana sayfa',
-    confirmRestart: 'Yeniden başlat? Mevcut skor kaybolacak.',
-    confirmHome: 'Çık? Mevcut skor kaybolacak.',
+    confirmRestart: 'Yeni bir oyun başlatılsın mı? Mevcut puanın kaydedilecek.',
+    confirmHome: 'Ana sayfaya dönülsün mü? Mevcut puanın kaydedilecek.',
+    finish: 'Bitir ve puanı gör',
   },
 
   end: {
@@ -212,7 +267,7 @@ const tr = {
     badgesUnlocked: 'Açılan rozet(ler)',
     newBadgesUnlocked: 'Yeni rozetler açıldı!',
     newBadgesShare: 'Yeni rozetler',
-    eventsPlayed: 'Fark',
+    eventsPlayed: 'Oynanan olaylar',
     avgScorePerEvent: 'Olay başına ortalama puan',
     bestStreak: 'En iyi seri',
     pointsValue: '{{n}} pn',
@@ -233,20 +288,62 @@ const tr = {
     emptyTitle: 'Henüz rozet açılmadı',
     emptyDesc: 'İlk rozetlerini açmak için birkaç oyun oyna. Her çağın ve her kategorinin kendi kupaları var!',
     items: {
-      maitre_antiquite:        { name: 'Antik Çağ Ustası',           desc: '20 Antik Çağ olayında ortalama doğruluk < 30 yıl.' },
-      expert_moyen_age:        { name: 'Orta Çağ Uzmanı',            desc: '20 Orta Çağ olayında ortalama doğruluk < 30 yıl.' },
-      cartographe_renaissance: { name: 'Rönesans Haritacısı',         desc: '20 olayda (1500-1699) ortalama doğruluk < 30 yıl.' },
-      chroniqueur_lumieres:    { name: 'Aydınlanma Vakanüvisi',       desc: '20 18. yüzyıl olayında ortalama doğruluk < 30 yıl.' },
-      erudit_xix:              { name: '19. yüzyıl Bilgini',          desc: '20 19. yüzyıl olayında ortalama doğruluk < 30 yıl.' },
-      temoin_xxe:              { name: '20. yüzyıl Tanığı',           desc: '20 20. yüzyıl olayında ortalama doğruluk < 30 yıl.' },
-      temoin_xxie:             { name: '21. yüzyıl Tanığı',           desc: '20 21. yüzyıl olayında ortalama doğruluk < 30 yıl.' },
-      premier_pas:             { name: 'İlk adım',                    desc: 'İlk olayını oyna.' },
-      archiviste:              { name: 'Arşivci',                     desc: 'Toplam 50 olay oynandı.' },
-      historien:               { name: 'Tarihçi',                     desc: 'Toplam 200 olay oynandı.' },
-      marathonien:             { name: 'Maratoncu',                   desc: 'Toplam 500 olay oynandı.' },
-      perfectionniste:         { name: 'Mükemmeliyetçi',              desc: '5 yıldan az farkla 10 ardışık yerleştirme.' },
-      oracle:                  { name: 'Kâhin',                       desc: 'Bir oturumda 3 mükemmel olay (0 yıl fark).' },
-      chasseur_serie:          { name: 'Seri Avcı',                   desc: 'Tek bir oturumda 20 seriye ulaş.' },
+      maitre_antiquite: {
+        name: 'Antik Çağ Ustası',
+        desc: '20 Antik Çağ olayında ortalama doğruluk < 30 yıl.',
+      },
+      expert_moyen_age: {
+        name: 'Orta Çağ Uzmanı',
+        desc: '20 Orta Çağ olayında ortalama doğruluk < 30 yıl.',
+      },
+      cartographe_renaissance: {
+        name: 'Rönesans Haritacısı',
+        desc: '20 olayda (1500-1699) ortalama doğruluk < 30 yıl.',
+      },
+      chroniqueur_lumieres: {
+        name: 'Aydınlanma Vakanüvisi',
+        desc: '20 18. yüzyıl olayında ortalama doğruluk < 30 yıl.',
+      },
+      erudit_xix: {
+        name: '19. yüzyıl Bilgini',
+        desc: '20 19. yüzyıl olayında ortalama doğruluk < 30 yıl.',
+      },
+      temoin_xxe: {
+        name: '20. yüzyıl Tanığı',
+        desc: '20 20. yüzyıl olayında ortalama doğruluk < 30 yıl.',
+      },
+      temoin_xxie: {
+        name: '21. yüzyıl Tanığı',
+        desc: '20 21. yüzyıl olayında ortalama doğruluk < 30 yıl.',
+      },
+      premier_pas: {
+        name: 'İlk adım',
+        desc: 'İlk olayını oyna.',
+      },
+      archiviste: {
+        name: 'Arşivci',
+        desc: 'Toplam 50 olay oynandı.',
+      },
+      historien: {
+        name: 'Tarihçi',
+        desc: 'Toplam 200 olay oynandı.',
+      },
+      marathonien: {
+        name: 'Maratoncu',
+        desc: 'Toplam 500 olay oynandı.',
+      },
+      perfectionniste: {
+        name: 'Mükemmeliyetçi',
+        desc: '5 yıldan az farkla 10 ardışık yerleştirme.',
+      },
+      oracle: {
+        name: 'Kâhin',
+        desc: 'Bir oturumda 3 mükemmel olay (0 yıl fark).',
+      },
+      chasseur_serie: {
+        name: 'Seri Avcı',
+        desc: 'Tek bir oturumda 20 seriye ulaş.',
+      },
     },
   },
 
@@ -291,6 +388,7 @@ const tr = {
     dateColumn: 'Tarih',
     gamesColumn: 'Oyun',
     yourBest: 'En iyin',
+    streakShort: 'seri {{n}}',
   },
 
   settings: {
@@ -336,12 +434,20 @@ const tr = {
     langLoading: '{{lang}} olayları yükleniyor…',
     langEventsCount: '{{lang}} dilinde {{n}} olay',
     langReload: '↻ Bu dilde olayları yeniden yükle',
-    /* L13 */
     multiplayerPseudoLabel: 'Çok oyunculu takma adı',
     multiplayerPseudoDesc: 'Çevrim içi odalarda diğer oyunculara gösterilen ad (2-16 karakter).',
     firebaseStatusLabel: 'Çevrim içi çok oyunculu durumu',
-    firebaseStatusOK: 'Yapılandırıldı ve hazır',
+    firebaseStatusOK: 'Bağlı ve hazır',
     firebaseStatusMissing: 'Yapılandırma eksik — firebaseConfig.ts dosyasına bakın',
+    replayTutorial: 'Eğitimi yeniden izle',
+    resetStats: 'İstatistikleri sıfırla',
+    resetStatsDesc: 'Puanlar, geçmiş, deneyim ve tekrarlar',
+    resetBadges: 'Rozetleri sıfırla',
+    resetAll: 'Her şeyi sıfırla',
+    resetAllDesc: 'İstatistikler, deneyim ve rozetler',
+    firebaseStatusConnecting: 'Bağlanıyor…',
+    firebaseStatusError: 'Çevrim dışı veya şu an kullanılamıyor',
+    platform: 'Platform',
   },
 
   stats: {
@@ -427,20 +533,30 @@ const tr = {
     next: 'İleri',
     start: 'Başla',
     skip: 'Atla',
-    slide1: { title: 'Chrono-Chasseur\'a hoş geldin', desc: 'Olayları zaman çizelgesine yerleştir ve puan kazan.' },
-    slide2: { title: 'Birçok mod',                   desc: 'Maraton, Sprint, Günlük meydan, Uzman ve daha fazlası.' },
-    slide3: { title: 'Ansiklopedi',                  desc: 'Keşfettiğin her olay koleksiyonunu zenginleştirir.' },
-    slide4: { title: 'Hazır mısın?',                 desc: 'Bir mod seç, bir kart sürükle ve tam yerine yerleştir!' },
+    slide1: {
+      title: 'Chrono-Chasseur\'a hoş geldin',
+      desc: 'Olayları zaman çizelgesine yerleştir ve puan kazan.',
+    },
+    slide2: {
+      title: 'Birçok mod',
+      desc: 'Maraton, Sprint, Günlük meydan, Uzman ve daha fazlası.',
+    },
+    slide3: {
+      title: 'Ansiklopedi',
+      desc: 'Keşfettiğin her olay koleksiyonunu zenginleştirir.',
+    },
+    slide4: {
+      title: 'Hazır mısın?',
+      desc: 'Bir mod seç, bir kart sürükle ve tam yerine yerleştir!',
+    },
   },
 
-  /* L13 — Çevrim içi ÇOK OYUNCULU bölümü */
   multiplayer: {
     title: 'Çevrim içi çok oyunculu',
     subtitle: 'Bir oda koduyla başka bir oyuncuyla gerçek zamanlı karşı karşıya gel',
     notConfiguredTitle: '⚠️ Yapılandırma eksik',
     notConfiguredBody: 'Çevrim içi çok oyunculuyu etkinleştirmek için uygulamanın yazarı bir Firebase projesi oluşturup firebaseConfig.ts dosyasını doldurmalıdır. Bu sırada diğer tüm modlar normal şekilde çalışır.',
     firebaseNotReady: 'Çok oyunculu hazır değil. Bağlantını kontrol et veya birazdan tekrar dene.',
-
     pseudoSection: 'Takma adın',
     pseudoPlaceholder: 'Örn. Kleopatra, Napo1769…',
     pseudoHelp: '2 ile 16 karakter arası. Diğer oyuncular tarafından görülür.',
@@ -452,18 +568,14 @@ const tr = {
     pseudoTooShort: 'Takma ad en az 2 karakter olmalı.',
     pseudoTooLong: 'Takma ad en fazla 16 karakter olabilir.',
     pseudoInvalidChars: 'Geçersiz karakterler. Harf, rakam ve boşluk kullan.',
-
     createSection: 'Oda oluştur',
     createBtn: 'Oda oluştur',
     createBtnSub: 'Ev sahibi olursun — kodu rakibinle paylaş',
-
     joinSection: 'Bir odaya katıl',
     joinBtn: 'Katıl',
     codeLabel: 'Oda kodu',
     codeInvalid: 'Geçersiz kod. 6 harf/rakamdan oluşmalı.',
-
-    footer: 'Odalar hareketsizlikten sonra otomatik kapanır. Takma ad dışında hiçbir kişisel veri istenmez.',
-
+    footer: 'Oyun biter bitmez veya bir oyuncu ayrıldığında oda silinir. Kişisel veri istenmez, yalnızca takma adın.',
     lobbyTitle: 'Bekleme lobisi',
     lobbyLoading: 'Odaya bağlanılıyor…',
     lobbyFooter: 'İpucu: kodu sesli veya mesajla paylaş. Oda açık kaldığı sürece geçerlidir.',
@@ -471,7 +583,6 @@ const tr = {
     codeCopied: 'Kod panoya kopyalandı',
     codeHint: 'Bu kodu karşılaşmak istediğin kişiyle paylaş.',
     shareMsg: 'Chrono-Chasseur\'da bana katıl! Oda kodu: {{code}}',
-
     playersSection: 'Oyuncular',
     roleHost: 'Ev sahibi',
     roleGuest: 'Konuk',
@@ -479,17 +590,14 @@ const tr = {
     statusReady: 'Hazır',
     statusJoined: 'Bağlandı',
     statusWaiting: 'Bekliyor',
-
     readyLabel: 'Hazırım',
     readyDesc: 'Her ikiniz de hazır olduğunda ev sahibi oyunu başlatabilir.',
-
     startBtn: '▶ Oyunu başlat',
     startWaitingGuest: 'Bir konuk bekleniyor…',
     startWaitingReady: 'Konuk henüz hazır değil.',
     startReadySub: 'Konuk hazır, hadi başla!',
     startStubTitle: 'Yakında',
     startStubBody: 'Çok oyunculu oyun bir sonraki güncellemede (L14) gelecek. Şimdilik lobi ve kodla davet zaten çalışıyor, bu yüzden bir arkadaşını odana davet etmeyi deneyebilirsin.',
-
     cancelRoomTitle: 'Bu oda iptal edilsin mi?',
     cancelRoomBody: 'Konuk çok oyunculu ana sayfasına döner. Daha sonra yeni bir oda oluşturabilirsin.',
     cancelRoomCta: 'Odayı iptal et',
@@ -498,7 +606,6 @@ const tr = {
     leaveRoomCta: 'Çık',
     hostLeftTitle: 'Oda kapatıldı',
     hostLeftBody: 'Ev sahibi odayı iptal etti. Çok oyunculu ana sayfasına dönülüyor.',
-
     errRoomNotFound: 'Bu kodla bir oda yok. Kodu ev sahibinden doğrula.',
     errRoomFull: 'Bu oda zaten dolu (maks. 2 oyuncu).',
     errRoomInProgress: 'Bu oyun zaten başlamış.',
@@ -506,29 +613,36 @@ const tr = {
     errCreateRetry: 'Kod oluşturulurken hata. Tekrar dene.',
     errGeneric: 'Bir hata oluştu. Tekrar dene.',
     game: {
-        loading:           'Oyun yükleniyor…',
-        turn:              'Tur {{n}} / {{total}}',
-        yourTurn:          'Sıra sende!',
-        opponentThinking:  'Rakip düşünüyor…',
-        placed:            'Kart yerleştirildi!',
-        you:               'Sen',
-        opponentShort:     'Rak.',
-        quit:              'Çık',
-        quitTitle:         'Oyundan çıkılsın mı?',
-        quitBody:          'Oda kapatılacak ve rakibin ana ekrana dönecek.',
-        quitCta:           'Çık',
-        opponentLeftTitle: 'Rakip ayrıldı',
-        opponentLeftBody:  'Rakibin oyundan ayrıldı. Çok oyunculu ana ekrana dönebilirsin.',
-        finished:          'Oyun bitti!',
-        youWon:            'Kazandın! 🎉',
-        youLost:           'Kaybettin…',
-        tie:               'Berabere!',
-        yourScore:         'Skorun',
-        opponentScore:     'Rakip skoru',
-        ptsSuffix:         'puan',
-        trueYear:          'Gerçek yıl: {{year}}',
-        bc:                'MÖ',
+      loading: 'Oyun yükleniyor…',
+      turn: 'Tur {{n}} / {{total}}',
+      yourTurn: 'Sıra sende!',
+      opponentThinking: 'Rakip düşünüyor…',
+      placed: 'Kart yerleştirildi!',
+      you: 'Sen',
+      opponentShort: 'Rak.',
+      quit: 'Çık',
+      quitTitle: 'Oyundan çıkılsın mı?',
+      quitBody: 'Oda kapatılacak ve rakibin ana ekrana dönecek.',
+      quitCta: 'Çık',
+      opponentLeftTitle: 'Rakip ayrıldı',
+      opponentLeftBody: 'Rakibin oyundan ayrıldı. Çok oyunculu ana ekrana dönebilirsin.',
+      finished: 'Oyun bitti!',
+      youWon: 'Kazandın! 🎉',
+      youLost: 'Kaybettin…',
+      tie: 'Berabere!',
+      yourScore: 'Skorun',
+      opponentScore: 'Rakip skoru',
+      ptsSuffix: 'puan',
+      trueYear: 'Gerçek yıl: {{year}}',
+      bc: 'MÖ',
+      errNoEvents: 'Bu mod için yeterli olay yok. Başka bir mod seç.',
+      opponentLast: 'Rakip: {{guess}} (cevap {{truth}}) · +{{pts}} puan',
     },
+    stay: 'Kal',
+    youTag: '(sen)',
+    lobbyMode: 'Oyun modu',
+    lobbyError: 'Oda bağlantısı koptu.',
+    modeClassic: 'Klasik',
   },
 
   countries: {
@@ -624,6 +738,71 @@ const tr = {
     great: 'Aferin!',
     close: 'Çok yakın!',
     try: 'Tekrar mı?',
+  },
+
+  categories: {
+    science: 'Bilim ve Teknoloji',
+    politique: 'Siyaset',
+    guerres: 'Savaşlar',
+    art: 'Sanat ve Kültür',
+    exploration: 'Keşif',
+    sport: 'Spor',
+    religion: 'Din',
+    economie: 'Ekonomi',
+    desastre: 'Felaketler',
+  },
+
+  eventDetail: {
+    exact: 'Tam tarih!',
+    gap: '{{value}} saptın',
+    inDetail: 'Ayrıntılar',
+    readWikipedia: 'Wikipedia\'da oku',
+    learnMore: 'Daha fazla bilgi',
+  },
+
+  playChoice: {
+    subtitle: 'Nasıl oynamak istersin?',
+    solo: 'Tek kişilik',
+    soloDesc: 'Kendi temponda oyna ve rekorunu kır',
+    online: 'Çevrim içi oda',
+    onlineDesc: 'Bu ayarlarla bir arkadaşına gerçek zamanlı meydan oku',
+  },
+
+  duel: {
+    player1: 'Oyuncu 1',
+    player2: 'Oyuncu 2',
+    p1Short: 'O1',
+    p2Short: 'O2',
+    round: 'Tur {{n}}/{{total}}',
+    turnOf: 'Sıra: {{player}}',
+    passPhone: 'Telefonu {{player}} kişisine ver, bakmak yok!',
+    start: '{{player}} — Başla',
+    selectedYear: 'Seçilen yıl',
+    trueYear: 'Gerçek tarih: {{year}}',
+    nextRound: 'Sonraki tur',
+    wins: '🏆 {{player}} kazandı!',
+    tie: '🤝 Berabere!',
+    replay: 'Tekrar oyna',
+    quitTitle: 'Düellodan çıkılsın mı?',
+    quitBody: 'Bu düellonun puanları saklanmayacak.',
+  },
+
+  notifications: {
+    channelName: 'Günün görevi',
+    channelDesc: 'Günün görevi için hatırlatıcı',
+    title: '⏳ Günün görevi seni bekliyor',
+    body: 'Zaman çizelgesine yerleştirilecek 7 yeni olay. Hazır mısın?',
+    everyDayAt: 'Her gün {{time}}',
+    scheduled: 'Planlandı',
+    askTitle: 'Günlük hatırlatıcı açılsın mı?',
+    askBody: 'Chrono-Chasseur günde yalnızca bir bildirim, saat {{time}} için gönderir. Saati istediğin zaman Ayarlar\'dan değiştirebilir veya kapatabilirsin.',
+    offerTitle: 'Günün görevini kaçırma',
+    allow: 'İzin ver',
+    later: 'Daha sonra',
+    blockedTitle: 'Bildirimler engellendi',
+    blockedBody: 'Chrono-Chasseur bildirimleri telefon ayarlarında kapalı. İzin vermek için ayarları aç, sonra hatırlatıcıyı yeniden etkinleştir.',
+    openSettings: 'Ayarları aç',
+    enabledToast: 'Hatırlatıcı her gün {{time}} için ayarlandı',
   },
 };
 

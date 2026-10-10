@@ -1,12 +1,14 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Text, Animated, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
-import type { HintType } from '../utils/scoring';
+import { getStreakMultiplier, formatYearSpan, ERROR_ECART, STREAK_BONUS_1, type HintType } from '../utils/scoring';
+import { formatYear } from '../constants/game';
 import { useT } from '../i18n/LanguageContext';
 import { areAnimationsReduced } from '../services/settingsService';
 
 /**
- * ScorePopup (L16) — Adaptabilité 3 boutons Android + Affichage date exacte
+ * Résultat d'un placement : points gagnés, écart, vraie date, bonus / malus,
+ * et (Marathon / Expert) vies restantes.
  */
 interface Props {
   score: number;
@@ -18,14 +20,19 @@ interface Props {
   elapsedSec: number;
   speedBonus: boolean;
   perfectStreak?: number;
-  trueYear: number; // Ajout de la vraie année de l'événement
+  trueYear: number;
+  lifeLost?: boolean;
+  livesLeft?: number | null;
+  expertBonus?: boolean;
   onNext: () => void;
   onShowDetails?: () => void;
 }
 
 export default function ScorePopup({
   score, ecart, label, streak, hintUsed, isLast,
-  elapsedSec, speedBonus, perfectStreak = 0, trueYear, onNext, onShowDetails,
+  elapsedSec, speedBonus, perfectStreak = 0, trueYear,
+  lifeLost = false, livesLeft = null, expertBonus = false,
+  onNext, onShowDetails,
 }: Props) {
   const { colors } = useTheme();
   const t = useT();
@@ -52,25 +59,14 @@ export default function ScorePopup({
       Animated.spring(scoreScale, { toValue: 1.18, friction: 4, useNativeDriver: true }),
       Animated.spring(scoreScale, { toValue: 1.0,  friction: 5, useNativeDriver: true }),
     ]).start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   let ecartColor = '#27500A';
-  if (ecart > 10 && ecart <= 50) ecartColor = '#633806';
-  else if (ecart > 50) ecartColor = '#712B13';
+  if (ecart > 10 && ecart <= 50) ecartColor = '#9A5A10';
+  else if (ecart > 50) ecartColor = '#B03A1A';
 
   const isPerfect = ecart === 0;
-
-  const formatEcart = (e: number) => {
-    if (e === 0) return t('end.titlePerfect');
-    return e > 1
-      ? `${t('end.eventsPlayed')}: ${e} ${t('common.yearShortPlural')}`
-      : `${t('end.eventsPlayed')}: ${e} ${t('common.yearShort')}`;
-  };
-
-  const formatYear = (y: number) => {
-    if (y < 0) return `${Math.abs(y)} ${t('common.bc')}`;
-    return String(y);
-  };
 
   const speedTxt = speedBonus
     ? (elapsedSec < 8 ? t('game.speedBonus20') : t('game.speedBonus10'))
@@ -82,23 +78,21 @@ export default function ScorePopup({
       ? t('game.hintDecadePenalty')
       : null;
 
-  const streakTxt = streak >= 5
-    ? t('game.streakMultiplier', { n: streak, m: streak >= 10 ? '2.0' : '1.5' })
+  const streakTxt = streak >= STREAK_BONUS_1
+    ? t('game.streakMultiplier', { n: streak, m: getStreakMultiplier(streak).toFixed(1) })
     : null;
 
   const perfectComboTxt = perfectStreak >= 3
     ? t('game.perfectCombo', { n: perfectStreak })
     : null;
 
-  const ctaLabel = isLast ? t('end.title') : t('game.nextCard');
+  const ctaLabel = isLast ? t('game.seeResults') : t('game.nextCard');
 
   return (
     <Animated.View style={[styles.overlay, { opacity }]}>
-      <Animated.View style={[styles.card, { backgroundColor: colors.surface, transform: [{ translateY: slide }] }]}>
-        
-        {/* Zone de défilement interne pour protéger la visibilité du bouton Continuer sur petit écran */}
-        <ScrollView 
-          style={styles.cardScroll} 
+      <Animated.View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, transform: [{ translateY: slide }] }]}>
+        <ScrollView
+          style={styles.cardScroll}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
@@ -110,19 +104,33 @@ export default function ScorePopup({
             </View>
           )}
 
-          <Animated.Text style={[styles.score, { transform: [{ scale: scoreScale }] }]}>
+          <Animated.Text style={[styles.score, { color: colors.primary, transform: [{ scale: scoreScale }] }]}>
             +{score} {t('common.points')}
           </Animated.Text>
-          
-          <Text style={[styles.ecart, { color: ecartColor }]}>{formatEcart(ecart)}</Text>
 
-          {/* Affichage de la date historique exacte */}
+          <Text style={[styles.ecart, { color: ecartColor }]}>
+            {isPerfect ? t('game.exactYear') : t('game.gap', { value: formatYearSpan(ecart) })}
+          </Text>
+
           <View style={[styles.dateExactBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
-            <Text style={[styles.dateExactLabel, { color: colors.textDim }]}>RÉPONSE EXACTE</Text>
+            <Text style={[styles.dateExactLabel, { color: colors.textDim }]}>{t('game.exactAnswer').toUpperCase()}</Text>
             <Text style={[styles.dateExactValue, { color: colors.primary }]}>{formatYear(trueYear)}</Text>
           </View>
 
           <View style={styles.details}>
+            {lifeLost && (
+              <View style={[styles.detailBadge, styles.detailBadgeMalus]}>
+                <Text style={[styles.detailBadgeTxt, { color: '#712B13' }]}>
+                  💔 {t('game.lifeLost', { n: ERROR_ECART })}
+                  {livesLeft !== null ? ` · ${t('game.livesLeft', { n: livesLeft })}` : ''}
+                </Text>
+              </View>
+            )}
+            {expertBonus && (
+              <View style={[styles.detailBadge, styles.detailBadgeBonus]}>
+                <Text style={[styles.detailBadgeTxt, { color: '#1F6F4A' }]}>🎓 {t('game.expertBonus')}</Text>
+              </View>
+            )}
             {perfectComboTxt && (
               <View style={[styles.detailBadge, styles.detailBadgePerfect]}>
                 <Text style={[styles.detailBadgeTxt, { color: '#1F6F4A' }]}>🎯 {perfectComboTxt}</Text>
@@ -146,7 +154,6 @@ export default function ScorePopup({
           </View>
         </ScrollView>
 
-        {/* Boutons fixés de manière stable au bas du composant */}
         <View style={styles.actionBlock}>
           {onShowDetails && (
             <TouchableOpacity
@@ -162,7 +169,6 @@ export default function ScorePopup({
             <Text style={styles.nextBtnTxt}>{ctaLabel}</Text>
           </TouchableOpacity>
         </View>
-
       </Animated.View>
     </Animated.View>
   );
@@ -177,7 +183,7 @@ const styles = StyleSheet.create({
     zIndex: 30,
   },
   card: {
-    borderRadius: 20, padding: 20, width: '85%', maxHeight: '82%', alignItems: 'center',
+    borderRadius: 20, borderWidth: 1, padding: 20, width: '85%', maxHeight: '82%', alignItems: 'center',
     shadowColor: '#000', shadowOffset: { width: 0, height: 8 },
     shadowOpacity: 0.2, shadowRadius: 16, elevation: 12,
   },
@@ -190,9 +196,9 @@ const styles = StyleSheet.create({
     borderRadius: 999, marginBottom: 10,
   },
   perfectBadgeTxt: { color: '#0E9F6E', fontWeight: '800', fontSize: 13, letterSpacing: 0.5 },
-  score: { fontSize: 40, fontWeight: '800', color: '#1D9E75', marginBottom: 4, textAlign: 'center' },
+  score: { fontSize: 40, fontWeight: '800', marginBottom: 4, textAlign: 'center' },
   ecart: { fontSize: 15, fontWeight: '600', marginBottom: 12, textAlign: 'center' },
-  
+
   dateExactBox: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, alignItems: 'center', marginBottom: 14, minWidth: 160 },
   dateExactLabel: { fontSize: 9, fontWeight: '700', letterSpacing: 0.5 },
   dateExactValue: { fontSize: 18, fontWeight: '800', marginTop: 2 },
@@ -202,8 +208,8 @@ const styles = StyleSheet.create({
   detailBadgeBonus:   { backgroundColor: '#E5F4EC' },
   detailBadgePerfect: { backgroundColor: '#D8F0E2', borderWidth: 1, borderColor: '#0E9F6E' },
   detailBadgeMalus:   { backgroundColor: '#FAECE7' },
-  detailBadgeTxt: { fontSize: 12, color: '#633806', fontWeight: '500' },
-  
+  detailBadgeTxt: { fontSize: 12, color: '#633806', fontWeight: '500', textAlign: 'center' },
+
   actionBlock: { width: '100%', marginTop: 10 },
   detailsBtn: {
     width: '100%', borderRadius: 10, borderWidth: 1, paddingVertical: 11,

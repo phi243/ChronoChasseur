@@ -16,7 +16,7 @@
 
 import { FirebaseApp, initializeApp, getApps } from 'firebase/app';
 import {
-  Auth, initializeAuth, getReactNativePersistence,
+  Auth, initializeAuth, Persistence,
   signInAnonymously, onAuthStateChanged, User,
 } from 'firebase/auth';
 import {
@@ -24,6 +24,13 @@ import {
 } from 'firebase/firestore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { WEB_CONFIG, isFirebaseConfigured } from './firebaseConfig';
+
+// `getReactNativePersistence` n'existe que dans la version React Native du SDK
+// (résolue par Metro) ; les types publics de `firebase/auth` ne la déclarent pas.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { getReactNativePersistence } = require('firebase/auth') as {
+  getReactNativePersistence: (storage: typeof AsyncStorage) => Persistence;
+};
 
 interface FirebaseHandles {
   app: FirebaseApp;

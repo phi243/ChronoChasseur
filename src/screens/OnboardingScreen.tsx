@@ -1,14 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  View, Text, StyleSheet, SafeAreaView, StatusBar,
+  View, Text, StyleSheet, StatusBar,
   TouchableOpacity, Animated, ScrollView,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
 import { setOnboardingCompleted } from '../services/settingsService';
+import { calculateScore } from '../utils/scoring';
 
 /**
  * OnboardingScreen interactif (L9 Pack C)
@@ -93,14 +95,8 @@ export default function OnboardingScreen() {
   const onPickYear = (y: number) => {
     setPickedYear(y);
     const ecart = Math.abs(y - TUTORIAL_EVENT.year);
-    // Scoring simplifié pour la démo
-    let score: number;
-    if (ecart === 0) score = 100;
-    else if (ecart <= 5) score = 90;
-    else if (ecart <= 20) score = 70;
-    else if (ecart <= 50) score = 50;
-    else if (ecart <= 150) score = 30;
-    else score = 10;
+    // Même barème que dans les vraies parties.
+    const score = calculateScore(ecart);
     setRevealEcart(ecart);
     setRevealScore(score);
     setStep(3);
@@ -108,11 +104,14 @@ export default function OnboardingScreen() {
 
   const finishOnboarding = async (chosenMode: string | null) => {
     await setOnboardingCompleted(true);
-    if (chosenMode) {
-      navigation.replace('Jeu', { mode: chosenMode });
-    } else {
-      navigation.replace('Accueil');
-    }
+    // On repart d'une pile propre avec l'accueil en dessous : le bouton
+    // « Accueil » de fin de partie et le retour Android y ramènent bien.
+    navigation.reset({
+      index: chosenMode ? 1 : 0,
+      routes: chosenMode
+        ? [{ name: 'Accueil' }, { name: 'Jeu', params: { mode: chosenMode } }]
+        : [{ name: 'Accueil' }],
+    });
   };
 
   // === Étape 0 : Welcome ===

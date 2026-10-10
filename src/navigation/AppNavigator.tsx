@@ -15,14 +15,33 @@ import MultiplayerHomeScreen from '../screens/MultiplayerHomeScreen';
 import MultiplayerLobbyScreen from '../screens/MultiplayerLobbyScreen';
 import MultiplayerGameScreen from '../screens/MultiplayerGameScreen';
 import { useT } from '../i18n/LanguageContext';
+import { useTheme } from '../theme/ThemeContext';
+
+/** Filtres optionnels d'une partie solo (modes Thématique, Siècle ciblé, Pays ciblé). */
+export interface GameFilters {
+  category?: string;
+  yearMin?: number;
+  yearMax?: number;
+  countryKey?: string;
+}
+
+export type GameParams = { mode: string } & GameFilters;
 
 export type RootStackParamList = {
   Onboarding: undefined;
   Accueil: undefined;
-  ModeSelect: { mode: string };
-  Jeu: { mode: string; country?: string; century?: number; era?: string };
+  ModeSelect: { type: 'thematique' | 'siecle' | 'pays' };
+  Jeu: GameParams;
   Duel: undefined;
-  Resultat: { score: number; totalEvents: number; accuracy: number; mode: string };
+  Resultat: {
+    mode: string;
+    filters?: GameFilters;
+    totalScore: number;
+    eventsPlayed: number;
+    maxStreak: number;
+    newBadges?: string[];
+    isNewBest?: boolean;
+  };
   Stats: undefined;
   Badges: undefined;
   Reglages: undefined;
@@ -41,18 +60,20 @@ interface Props {
 
 export default function AppNavigator({ initialRoute }: Props) {
   const t = useT();
+  const { colors } = useTheme();
 
   return (
     <Stack.Navigator
       initialRouteName={initialRoute}
       screenOptions={{
-        headerStyle: { backgroundColor: '#1D9E75' },
+        headerStyle: { backgroundColor: colors.primary },
         headerTintColor: '#fff',
         headerTitleStyle: { fontWeight: '600' },
+        contentStyle: { backgroundColor: colors.background },
       }}
     >
       <Stack.Screen name="Onboarding" component={OnboardingScreen} options={{ headerShown: false }} />
-      <Stack.Screen name="Accueil" component={HomeScreen} options={{ title: t('app.name') }} />
+      <Stack.Screen name="Accueil" component={HomeScreen} options={{ headerShown: false }} />
       <Stack.Screen name="ModeSelect" component={ModeSelectScreen} options={{ title: t('modeSelect.title') }} />
       <Stack.Screen name="Jeu" component={GameScreen} options={{ headerShown: false }} />
       <Stack.Screen name="Duel" component={DuelScreen} options={{ headerShown: false }} />

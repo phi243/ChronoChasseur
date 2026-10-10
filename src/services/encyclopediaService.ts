@@ -233,6 +233,31 @@ export async function getEncyclopediaSummary(
 }
 
 /** Liste des pays disposant d'au moins 1 événement, ordonnée par occurrences DESC. */
+/**
+ * Progression de l'encyclopédie (découverts / total) calculée en SQL, sans
+ * analyser le texte des événements : assez rapide pour l'écran d'accueil.
+ */
+export async function getEncyclopediaProgress(
+  lang: WikiLang = (getLanguagePref() as WikiLang),
+): Promise<{ seen: number; total: number }> {
+  const db = await getDatabase();
+  const totals = await db.getFirstAsync<{ local: number; wiki: number }>(
+    `SELECT (SELECT COUNT(*) FROM events) AS local,
+            (SELECT COUNT(*) FROM wiki_events WHERE lang = ?) AS wiki`,
+    [lang],
+  );
+  const seenRow = await db.getFirstAsync<{ seen: number }>(
+    `SELECT
+       (SELECT COUNT(DISTINCT h.event_id) FROM event_history h
+          JOIN events e ON h.event_source = 'local' AND h.event_id = CAST(e.id AS TEXT))
+     + (SELECT COUNT(DISTINCT h.event_id) FROM event_history h
+          JOIN wiki_events w ON h.event_source = 'wiki' AND h.event_id = w.id AND w.lang = ?)
+       AS seen`,
+    [lang],
+  );
+  return { seen: seenRow?.seen ?? 0, total: (totals?.local ?? 0) + (totals?.wiki ?? 0) };
+}
+
 export function listAvailableCountries(
   byCountry: Record<string, { total: number; seen: number }>
 ): { key: string; label: string; total: number; seen: number }[] {

@@ -1,0 +1,71 @@
+rules_version = '2';
+
+// Règles Firestore de Chrono-Chasseur (multijoueur en ligne).
+// À copier dans : console Firebase → Firestore Database → Règles → Publier
+// (ou : firebase deploy --only firestore:rules).
+//
+// Seule la collection `rooms/{code}` est utilisée. Tout le reste est refusé.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+
+    match /rooms/{code} {
+      function isHost()  { return signedIn() && resource.data.hostUid  == request.auth.uid; }
+      function isGuest() { return signedIn() && resource.data.guestUid == request.auth.uid; }
+      function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+      function validPseudo(p) { return p is string && p.size() >= 1 && p.size() <= 24; }
+
+      // Lire un salon précis par son code, mais pas lister tous les salons.
+      allow get:  if signedIn();
+      allow list: if false;
+
+      // Création par l'hôte (code au format de CODE_ALPHABET).
+      allow create: if signedIn()
+        && code.matches('^[A-HJKMNP-Z2-9]{6}$')
+        && request.resource.data.code == code
+        && request.resource.data.hostUid == request.auth.uid
+        && validPseudo(request.resource.data.hostPseudo)
+        && request.resource.data.guestUid == null
+        && request.resource.data.status == 'waiting';
+
+      // Salle d'attente, côté hôte : tout sauf son identité et le code
+      // (dont le lancement de la partie).
+      allow update: if isHost()
+        && resource.data.status in ['waiting', 'ready']
+        && request.resource.data.hostUid == resource.data.hostUid
+        && request.resource.data.code == resource.data.code;
+
+      // Un invité rejoint un salon libre.
+      allow update: if signedIn()
+        && resource.data.guestUid == null
+        && resource.data.status == 'waiting'
+        && request.resource.data.guestUid == request.auth.uid
+        && validPseudo(request.resource.data.guestPseudo)
+        && request.resource.data.status == 'waiting'
+        && changed().hasOnly(['guestUid', 'guestPseudo', 'guestReady', 'status', 'updatedAt']);
+
+      // Salle d'attente, côté invité : pseudo, prêt / pas prêt, quitter.
+      allow update: if isGuest()
+        && resource.data.status in ['waiting', 'ready']
+        && request.resource.data.status in ['waiting', 'ready']
+        && (request.resource.data.guestUid == request.auth.uid
+            || request.resource.data.guestUid == null)
+        && changed().hasOnly(['guestUid', 'guestPseudo', 'guestReady', 'status', 'updatedAt']);
+
+      // En partie : chaque joueur ne joue que pendant son tour, un coup à la
+      // fois, sans modifier la pioche d'événements.
+      allow update: if resource.data.status == 'playing'
+        && ((isHost()  && resource.data.gameState.activePlayer == 'host')
+         || (isGuest() && resource.data.gameState.activePlayer == 'guest'))
+        && changed().hasOnly(['gameState', 'status', 'updatedAt'])
+        && request.resource.data.status in ['playing', 'finished']
+        && request.resource.data.gameState.currentTurn == resource.data.gameState.currentTurn + 1
+        && request.resource.data.gameState.events == resource.data.gameState.events;
+
+      // Les deux joueurs suppriment le salon en fin de partie ou en quittant.
+      allow delete: if isHost() || isGuest();
+    }
+  }
+}

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity, SafeAreaView, StatusBar,
+  View, Text, StyleSheet, FlatList, TouchableOpacity, StatusBar,
   ActivityIndicator,
 } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
@@ -78,7 +78,7 @@ export default function LeaderboardScreen() {
           </Text>
           <Text style={[styles.rowSub, { color: colors.textDim }]}>
             {eventsLabel}
-            {item.streakMax > 0 ? ` · streak ${item.streakMax}` : ''}
+            {item.streakMax > 0 ? ` · ${t('leaderboard.streakShort', { n: item.streakMax })}` : ''}
             {' · '}{formatDate(item.date, locale)}
           </Text>
         </View>
@@ -87,8 +87,8 @@ export default function LeaderboardScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-      <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
+    <View style={[styles.safe, { backgroundColor: colors.background }]}>
+      <StatusBar barStyle="light-content" backgroundColor={colors.primary} />
 
       <View style={styles.tabs}>
         {MODE_KEYS.map((m) => {
@@ -158,7 +158,7 @@ export default function LeaderboardScreen() {
           contentContainerStyle={styles.list}
         />
       )}
-    </SafeAreaView>
+    </View>
   );
 }
 

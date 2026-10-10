@@ -8,6 +8,9 @@ const es = {
   app: {
     name: 'Chrono-Chasseur',
     tagline: 'Coloca los eventos en la línea del tiempo',
+    loadingSettings: 'Cargando preferencias…',
+    loadingEvents: 'Preparando los eventos…',
+    startupError: 'No se pudo iniciar. Comprueba el espacio disponible e inténtalo de nuevo.',
   },
 
   common: {
@@ -38,6 +41,7 @@ const es = {
     score: 'Puntuación',
     points: 'puntos',
     play: 'Jugar',
+    networkError: 'No se pudo conectar con Wikipedia. Comprueba tu conexión a Internet e inténtalo de nuevo.',
   },
 
   eras: {
@@ -52,14 +56,38 @@ const es = {
   },
 
   modes: {
-    marathon:        { name: 'Maratón',         desc: 'Juega hasta 3 errores.' },
-    sprint:          { name: 'Sprint',          desc: '90 segundos para colocar el máximo de eventos.' },
-    daily:           { name: 'Reto diario',     desc: '7 eventos, los mismos para todos hoy.' },
-    expert:          { name: 'Experto',         desc: 'Sin pistas, puntuaciones duplicadas.' },
-    duel:            { name: 'Duelo',           desc: 'Enfréntate a otro jugador en el mismo dispositivo.' },
-    eraTargeted:     { name: 'Era específica',  desc: 'Una sola era para toda la partida.' },
-    centuryTargeted: { name: 'Siglo específico', desc: 'Un siglo concreto en la línea del tiempo.' },
-    countryTargeted: { name: 'País específico', desc: 'Solo eventos relacionados con un país.' },
+    marathon: {
+      name: 'Maratón',
+      desc: 'Juega hasta 3 errores (más de 100 años de diferencia).',
+    },
+    sprint: {
+      name: 'Sprint',
+      desc: '90 segundos para colocar el máximo de eventos.',
+    },
+    daily: {
+      name: 'Reto diario',
+      desc: '7 eventos, renovados cada día.',
+    },
+    expert: {
+      name: 'Experto',
+      desc: 'Sin pistas ni categorías, 3 vidas, puntos dobles.',
+    },
+    duel: {
+      name: 'Duelo',
+      desc: 'Enfréntate a otro jugador en el mismo dispositivo.',
+    },
+    eraTargeted: {
+      name: 'Era específica',
+      desc: 'Una sola era para toda la partida.',
+    },
+    centuryTargeted: {
+      name: 'Siglo específico',
+      desc: 'Un siglo concreto en la línea del tiempo.',
+    },
+    countryTargeted: {
+      name: 'País específico',
+      desc: 'Solo eventos relacionados con un país.',
+    },
   },
 
   home: {
@@ -81,7 +109,7 @@ const es = {
     modeSprint: 'Sprint',
     modeSprintSub: '90 segundos para máx. eventos',
     modeDaily: 'Reto del día',
-    modeDailySub: '7 eventos, iguales para todos',
+    modeDailySub: '7 eventos, renovados cada día',
     modeExpert: 'Experto',
     modeDuel: 'Duelo local',
     modeTheme: 'Temático',
@@ -100,9 +128,10 @@ const es = {
     encyclopediaProgress: '{{seen}} / {{total}} descubiertos',
     myStats: 'Mis estadísticas',
     myBadges: 'Mis insignias',
-    /* L13 */
     multiplayerSection: 'Jugar en línea',
     multiplayerSub: 'Crea o únete a una sala con otro jugador',
+    xpToNext: 'Faltan {{n}} XP para el nivel {{level}}',
+    dailyComeBack: 'Ya completaste el desafío de hoy. ¡Vuelve mañana para 7 eventos nuevos!',
   },
 
   modeSelect: {
@@ -146,16 +175,15 @@ const es = {
     centuryBC: 'Siglo {{n}} a. C.',
     decade: 'Años {{n}}',
     decadeBC: 'Años {{n}} a. C.',
-    /* L15-HF4 — saisie clavier d'une date */
     enterDate: {
-      button:           '⌨ Escribir una fecha',
-      title:            'Escribir una fecha',
-      subtitle:         'Escribe el año en tu teclado. Activa "a. C." para fechas negativas.',
-      bcToggle:         'a. C.',
-      place:            'Colocar',
-      helperRange:      'Año entre {{min}} y {{max}}.',
+      button: '⌨ Escribir una fecha',
+      title: 'Escribir una fecha',
+      subtitle: 'Escribe el año en tu teclado. Activa "a. C." para fechas negativas.',
+      bcToggle: 'a. C.',
+      place: 'Colocar',
+      helperRange: 'Año entre {{min}} y {{max}}.',
       helperOutOfRange: 'Año fuera del rango del juego.',
-      helperOk:         '✓ {{year}}',
+      helperOk: '✓ {{year}}',
     },
     timelineTitle: 'Línea del tiempo',
     countryNoEventsTitle: 'Sin eventos',
@@ -166,6 +194,32 @@ const es = {
     streakMultiplier: 'Racha ×{{n}} (bonus ×{{m}})',
     perfectCombo: 'Combo perfecto ×{{n}}',
     viewDetails: 'Ver detalles',
+    scoreLabels: {
+      perfect: '¡Perfecto!',
+      excellent: '¡Excelente!',
+      veryGood: '¡Muy bien!',
+      notBad: 'No está mal',
+      approx: 'Aproximado',
+      far: 'Muy lejos',
+    },
+    gap: 'Diferencia: {{value}}',
+    exactYear: '¡Año exacto!',
+    exactAnswer: 'Respuesta correcta',
+    lifeLost: 'Más de {{n}} años de diferencia: pierdes una vida',
+    livesLeft: '{{n}} vida(s) restante(s)',
+    livesA11y: '{{n}} vidas restantes',
+    expertBonus: 'Modo Experto: puntos ×2',
+    seeResults: 'Ver resultados',
+    cardDrag: 'Arrastra la carta a la línea de tiempo',
+    cardRelease: 'Suéltala en la línea de tiempo',
+    pinchHint: 'Pellizca para hacer zoom',
+    zoomIn: 'Acercar',
+    zoomOut: 'Alejar',
+    noEventsTitle: 'No hay eventos disponibles',
+    noEventsBody: 'Ningún evento corresponde a esta elección por ahora. Conéctate a Internet para descargar más o elige otro filtro.',
+    reviewEmptyTitle: 'Nada que repasar',
+    reviewEmptyBody: 'Juega algunas partidas: los eventos mal colocados volverán aquí cuando toque repasarlos.',
+    dailyUnavailableBody: 'No se pudo preparar el desafío de hoy. Inténtalo de nuevo en un momento.',
   },
 
   country: {
@@ -190,8 +244,9 @@ const es = {
     resume: 'Reanudar',
     restart: 'Reiniciar',
     home: 'Inicio',
-    confirmRestart: '¿Reiniciar? Se perderá la puntuación actual.',
-    confirmHome: '¿Salir? Se perderá la puntuación actual.',
+    confirmRestart: '¿Empezar una nueva partida? Tu puntuación actual se guardará.',
+    confirmHome: '¿Volver al inicio? Tu puntuación actual se guardará.',
+    finish: 'Terminar y ver la puntuación',
   },
 
   end: {
@@ -212,7 +267,7 @@ const es = {
     badgesUnlocked: 'Insignia(s) desbloqueada(s)',
     newBadgesUnlocked: '¡Nuevas insignias desbloqueadas!',
     newBadgesShare: 'Nuevas insignias',
-    eventsPlayed: 'Diferencia',
+    eventsPlayed: 'Eventos jugados',
     avgScorePerEvent: 'Puntuación media / evento',
     bestStreak: 'Mejor racha',
     pointsValue: '{{n}} pts',
@@ -233,20 +288,62 @@ const es = {
     emptyTitle: 'Ninguna insignia desbloqueada',
     emptyDesc: 'Juega unas partidas para desbloquear tus primeras insignias. ¡Cada era y cada categoría tiene sus propios trofeos!',
     items: {
-      maitre_antiquite:        { name: 'Maestro de la Antigüedad',     desc: 'Precisión media < 30 años en 20 eventos de la Antigüedad.' },
-      expert_moyen_age:        { name: 'Experto de la Edad Media',     desc: 'Precisión media < 30 años en 20 eventos de la Edad Media.' },
-      cartographe_renaissance: { name: 'Cartógrafo del Renacimiento',  desc: 'Precisión media < 30 años en 20 eventos (1500-1699).' },
-      chroniqueur_lumieres:    { name: 'Cronista de la Ilustración',   desc: 'Precisión media < 30 años en 20 eventos del siglo XVIII.' },
-      erudit_xix:              { name: 'Erudito del siglo XIX',         desc: 'Precisión media < 30 años en 20 eventos del siglo XIX.' },
-      temoin_xxe:              { name: 'Testigo del siglo XX',          desc: 'Precisión media < 30 años en 20 eventos del siglo XX.' },
-      temoin_xxie:             { name: 'Testigo del siglo XXI',         desc: 'Precisión media < 30 años en 20 eventos del siglo XXI.' },
-      premier_pas:             { name: 'Primer paso',                   desc: 'Juega tu primer evento.' },
-      archiviste:              { name: 'Archivero',                     desc: '50 eventos jugados en total.' },
-      historien:               { name: 'Historiador',                   desc: '200 eventos jugados en total.' },
-      marathonien:             { name: 'Maratonista',                   desc: '500 eventos jugados en total.' },
-      perfectionniste:         { name: 'Perfeccionista',                desc: '10 colocaciones seguidas a menos de 5 años.' },
-      oracle:                  { name: 'Oráculo',                       desc: '3 eventos perfectos (0 años de diferencia) en una sesión.' },
-      chasseur_serie:          { name: 'Cazador en serie',              desc: 'Llega a una racha de 20 en una sola sesión.' },
+      maitre_antiquite: {
+        name: 'Maestro de la Antigüedad',
+        desc: 'Precisión media < 30 años en 20 eventos de la Antigüedad.',
+      },
+      expert_moyen_age: {
+        name: 'Experto de la Edad Media',
+        desc: 'Precisión media < 30 años en 20 eventos de la Edad Media.',
+      },
+      cartographe_renaissance: {
+        name: 'Cartógrafo del Renacimiento',
+        desc: 'Precisión media < 30 años en 20 eventos (1500-1699).',
+      },
+      chroniqueur_lumieres: {
+        name: 'Cronista de la Ilustración',
+        desc: 'Precisión media < 30 años en 20 eventos del siglo XVIII.',
+      },
+      erudit_xix: {
+        name: 'Erudito del siglo XIX',
+        desc: 'Precisión media < 30 años en 20 eventos del siglo XIX.',
+      },
+      temoin_xxe: {
+        name: 'Testigo del siglo XX',
+        desc: 'Precisión media < 30 años en 20 eventos del siglo XX.',
+      },
+      temoin_xxie: {
+        name: 'Testigo del siglo XXI',
+        desc: 'Precisión media < 30 años en 20 eventos del siglo XXI.',
+      },
+      premier_pas: {
+        name: 'Primer paso',
+        desc: 'Juega tu primer evento.',
+      },
+      archiviste: {
+        name: 'Archivero',
+        desc: '50 eventos jugados en total.',
+      },
+      historien: {
+        name: 'Historiador',
+        desc: '200 eventos jugados en total.',
+      },
+      marathonien: {
+        name: 'Maratonista',
+        desc: '500 eventos jugados en total.',
+      },
+      perfectionniste: {
+        name: 'Perfeccionista',
+        desc: '10 colocaciones seguidas a menos de 5 años.',
+      },
+      oracle: {
+        name: 'Oráculo',
+        desc: '3 eventos perfectos (0 años de diferencia) en una sesión.',
+      },
+      chasseur_serie: {
+        name: 'Cazador en serie',
+        desc: 'Llega a una racha de 20 en una sola sesión.',
+      },
     },
   },
 
@@ -291,6 +388,7 @@ const es = {
     dateColumn: 'Fecha',
     gamesColumn: 'Partidas',
     yourBest: 'Tu mejor',
+    streakShort: 'racha {{n}}',
   },
 
   settings: {
@@ -336,12 +434,20 @@ const es = {
     langLoading: 'Cargando eventos en {{lang}}…',
     langEventsCount: '{{n}} eventos en {{lang}}',
     langReload: '↻ Recargar eventos en este idioma',
-    /* L13 */
     multiplayerPseudoLabel: 'Apodo multijugador',
     multiplayerPseudoDesc: 'El nombre mostrado a los demás jugadores en las salas en línea (2-16 caracteres).',
     firebaseStatusLabel: 'Estado del multijugador en línea',
-    firebaseStatusOK: 'Configurado y listo',
+    firebaseStatusOK: 'Conectado y listo',
     firebaseStatusMissing: 'Configuración faltante — revisa firebaseConfig.ts',
+    replayTutorial: 'Ver de nuevo el tutorial',
+    resetStats: 'Restablecer estadísticas',
+    resetStatsDesc: 'Puntuaciones, historial, experiencia y repasos',
+    resetBadges: 'Restablecer insignias',
+    resetAll: 'Restablecer todo',
+    resetAllDesc: 'Estadísticas, experiencia e insignias',
+    firebaseStatusConnecting: 'Conectando…',
+    firebaseStatusError: 'Sin conexión o no disponible por ahora',
+    platform: 'Plataforma',
   },
 
   stats: {
@@ -427,20 +533,30 @@ const es = {
     next: 'Siguiente',
     start: 'Empezar',
     skip: 'Omitir',
-    slide1: { title: 'Bienvenido a Chrono-Chasseur', desc: 'Coloca los eventos en la línea del tiempo y gana puntos.' },
-    slide2: { title: 'Varios modos',                  desc: 'Maratón, Sprint, Reto diario, Experto y más.' },
-    slide3: { title: 'Enciclopedia',                   desc: 'Cada evento descubierto enriquece tu colección.' },
-    slide4: { title: '¿Listo?',                        desc: 'Elige un modo, arrastra una carta y ¡intenta colocar bien!' },
+    slide1: {
+      title: 'Bienvenido a Chrono-Chasseur',
+      desc: 'Coloca los eventos en la línea del tiempo y gana puntos.',
+    },
+    slide2: {
+      title: 'Varios modos',
+      desc: 'Maratón, Sprint, Reto diario, Experto y más.',
+    },
+    slide3: {
+      title: 'Enciclopedia',
+      desc: 'Cada evento descubierto enriquece tu colección.',
+    },
+    slide4: {
+      title: '¿Listo?',
+      desc: 'Elige un modo, arrastra una carta y ¡intenta colocar bien!',
+    },
   },
 
-  /* L13 — Sección MULTIJUGADOR en línea */
   multiplayer: {
     title: 'Multijugador en línea',
     subtitle: 'Enfréntate a otro jugador en tiempo real con un código de sala',
     notConfiguredTitle: '⚠️ Configuración faltante',
     notConfiguredBody: 'Para activar el multijugador en línea, el autor de la app debe crear un proyecto Firebase y rellenar el archivo firebaseConfig.ts. Mientras tanto, el resto de modos funcionan con normalidad.',
     firebaseNotReady: 'El multijugador no está listo. Comprueba tu conexión o inténtalo de nuevo en un momento.',
-
     pseudoSection: 'Tu apodo',
     pseudoPlaceholder: 'P. ej. Cleopatra, Napo1769…',
     pseudoHelp: '2 a 16 caracteres. Visible para los demás jugadores.',
@@ -452,18 +568,14 @@ const es = {
     pseudoTooShort: 'El apodo debe tener al menos 2 caracteres.',
     pseudoTooLong: 'El apodo no puede tener más de 16 caracteres.',
     pseudoInvalidChars: 'Caracteres no válidos. Usa letras, dígitos y espacios.',
-
     createSection: 'Crear una sala',
     createBtn: 'Crear una sala',
     createBtnSub: 'Te conviertes en anfitrión — comparte el código con tu rival',
-
     joinSection: 'Unirse a una sala',
     joinBtn: 'Unirse',
     codeLabel: 'Código de la sala',
     codeInvalid: 'Código no válido. Debe tener 6 letras/dígitos.',
-
-    footer: 'Las salas se cierran automáticamente tras inactividad. No se pide ningún dato personal — solo tu apodo.',
-
+    footer: 'La sala se elimina en cuanto termina la partida o un jugador sale. No se piden datos personales, solo tu apodo.',
     lobbyTitle: 'Sala de espera',
     lobbyLoading: 'Conectando a la sala…',
     lobbyFooter: 'Consejo: comparte el código en voz alta o por mensaje. Es válido mientras la sala esté abierta.',
@@ -471,7 +583,6 @@ const es = {
     codeCopied: 'Código copiado al portapapeles',
     codeHint: 'Comparte este código con la persona contra la que quieres jugar.',
     shareMsg: '¡Únete a mí en Chrono-Chasseur! Código de sala: {{code}}',
-
     playersSection: 'Jugadores',
     roleHost: 'Anfitrión',
     roleGuest: 'Invitado',
@@ -479,17 +590,14 @@ const es = {
     statusReady: 'Listo',
     statusJoined: 'Conectado',
     statusWaiting: 'En espera',
-
     readyLabel: 'Estoy listo/a',
     readyDesc: 'Cuando los dos estéis listos, el anfitrión puede iniciar la partida.',
-
     startBtn: '▶ Iniciar partida',
     startWaitingGuest: 'Esperando a un invitado…',
     startWaitingReady: 'El invitado aún no está listo.',
     startReadySub: 'El invitado está listo, ¡adelante!',
     startStubTitle: 'Próximamente',
     startStubBody: 'El juego multijugador llegará en la próxima actualización (L14). Por ahora, el lobby y la invitación por código ya funcionan, así que puedes probar a invitar a un amigo a tu sala.',
-
     cancelRoomTitle: '¿Cancelar esta sala?',
     cancelRoomBody: 'El invitado volverá al inicio del multijugador. Después podrás crear otra.',
     cancelRoomCta: 'Cancelar sala',
@@ -498,7 +606,6 @@ const es = {
     leaveRoomCta: 'Salir',
     hostLeftTitle: 'Sala cerrada',
     hostLeftBody: 'El anfitrión canceló la sala. Volviendo al inicio del multijugador.',
-
     errRoomNotFound: 'No hay ninguna sala con ese código. Verifícalo con el anfitrión.',
     errRoomFull: 'Esta sala ya está completa (máx. 2 jugadores).',
     errRoomInProgress: 'Esta partida ya está en curso.',
@@ -506,29 +613,36 @@ const es = {
     errCreateRetry: 'Error al generar el código. Vuelve a intentarlo.',
     errGeneric: 'Ha ocurrido un error. Vuelve a intentarlo.',
     game: {
-        loading:           'Cargando la partida…',
-        turn:              'Turno {{n}} / {{total}}',
-        yourTurn:          '¡Te toca jugar!',
-        opponentThinking:  'El adversario está pensando…',
-        placed:            '¡Carta colocada!',
-        you:               'Tú',
-        opponentShort:     'Riv.',
-        quit:              'Salir',
-        quitTitle:         '¿Salir de la partida?',
-        quitBody:          'La sala se cerrará y tu adversario volverá a la pantalla de inicio.',
-        quitCta:           'Salir',
-        opponentLeftTitle: 'Rival se fue',
-        opponentLeftBody:  'El rival ha salido de la partida. Puedes volver al inicio multijugador.',
-        finished:          '¡Partida terminada!',
-        youWon:            '¡Ganaste! 🎉',
-        youLost:           'Has perdido…',
-        tie:               '¡Empate!',
-        yourScore:         'Tu puntuación',
-        opponentScore:     'Puntuación rival',
-        ptsSuffix:         'pts',
-        trueYear:          'Año real: {{year}}',
-        bc:                'a. C.',
+      loading: 'Cargando la partida…',
+      turn: 'Turno {{n}} / {{total}}',
+      yourTurn: '¡Te toca jugar!',
+      opponentThinking: 'El adversario está pensando…',
+      placed: '¡Carta colocada!',
+      you: 'Tú',
+      opponentShort: 'Riv.',
+      quit: 'Salir',
+      quitTitle: '¿Salir de la partida?',
+      quitBody: 'La sala se cerrará y tu adversario volverá a la pantalla de inicio.',
+      quitCta: 'Salir',
+      opponentLeftTitle: 'Rival se fue',
+      opponentLeftBody: 'El rival ha salido de la partida. Puedes volver al inicio multijugador.',
+      finished: '¡Partida terminada!',
+      youWon: '¡Ganaste! 🎉',
+      youLost: 'Has perdido…',
+      tie: '¡Empate!',
+      yourScore: 'Tu puntuación',
+      opponentScore: 'Puntuación rival',
+      ptsSuffix: 'pts',
+      trueYear: 'Año real: {{year}}',
+      bc: 'a. C.',
+      errNoEvents: 'No hay suficientes eventos para este modo. Elige otro.',
+      opponentLast: 'Rival: {{guess}} (respuesta {{truth}}) · +{{pts}} pts',
     },
+    stay: 'Quedarme',
+    youTag: '(tú)',
+    lobbyMode: 'Modo de juego',
+    lobbyError: 'Se perdió la conexión con la sala.',
+    modeClassic: 'Clásico',
   },
 
   countries: {
@@ -624,6 +738,71 @@ const es = {
     great: '¡Bien jugado!',
     close: '¡Casi!',
     try: '¿Otra vez?',
+  },
+
+  categories: {
+    science: 'Ciencia y tecnología',
+    politique: 'Política',
+    guerres: 'Guerras',
+    art: 'Arte y cultura',
+    exploration: 'Exploración',
+    sport: 'Deporte',
+    religion: 'Religión',
+    economie: 'Economía',
+    desastre: 'Catástrofes',
+  },
+
+  eventDetail: {
+    exact: '¡Fecha exacta!',
+    gap: 'Te equivocaste por {{value}}',
+    inDetail: 'En detalle',
+    readWikipedia: 'Leer en Wikipedia',
+    learnMore: 'Saber más',
+  },
+
+  playChoice: {
+    subtitle: '¿Cómo quieres jugar?',
+    solo: 'Solo',
+    soloDesc: 'Juega a tu ritmo y supera tu récord',
+    online: 'Sala en línea',
+    onlineDesc: 'Desafía a un amigo en tiempo real con estos ajustes',
+  },
+
+  duel: {
+    player1: 'Jugador 1',
+    player2: 'Jugador 2',
+    p1Short: 'J1',
+    p2Short: 'J2',
+    round: 'Ronda {{n}}/{{total}}',
+    turnOf: 'Turno de {{player}}',
+    passPhone: 'Pasa el teléfono a {{player}}, ¡sin mirar!',
+    start: '{{player}} — Empezar',
+    selectedYear: 'Año elegido',
+    trueYear: 'Fecha real: {{year}}',
+    nextRound: 'Siguiente ronda',
+    wins: '🏆 ¡{{player}} gana!',
+    tie: '🤝 ¡Empate!',
+    replay: 'Jugar de nuevo',
+    quitTitle: '¿Salir del duelo?',
+    quitBody: 'Las puntuaciones de este duelo no se guardarán.',
+  },
+
+  notifications: {
+    channelName: 'Desafío diario',
+    channelDesc: 'Recordatorio del desafío del día',
+    title: '⏳ Tu desafío del día te espera',
+    body: '7 eventos nuevos para colocar en la línea de tiempo. ¿Listo?',
+    everyDayAt: 'Todos los días a las {{time}}',
+    scheduled: 'Programado',
+    askTitle: '¿Activar el recordatorio diario?',
+    askBody: 'Chrono-Chasseur te enviará una sola notificación al día, a las {{time}}, para recordarte tu desafío. Puedes cambiar la hora o desactivarlo cuando quieras en Ajustes.',
+    offerTitle: 'No te pierdas tu desafío del día',
+    allow: 'Permitir',
+    later: 'Más tarde',
+    blockedTitle: 'Notificaciones bloqueadas',
+    blockedBody: 'Las notificaciones de Chrono-Chasseur están desactivadas en los ajustes del teléfono. Ábrelos para permitirlas y vuelve a activar el recordatorio.',
+    openSettings: 'Abrir ajustes',
+    enabledToast: 'Recordatorio activado todos los días a las {{time}}',
   },
 };
 

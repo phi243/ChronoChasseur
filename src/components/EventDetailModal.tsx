@@ -3,7 +3,9 @@ import {
   Modal, View, Text, ScrollView, TouchableOpacity, StyleSheet, Linking, Platform,
 } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
-import { CATEGORIES } from '../constants/game';
+import { getCategoryLabel, getCategoryColor, formatYear } from '../constants/game';
+import { formatYearSpan } from '../utils/scoring';
+import { useT } from '../i18n/LanguageContext';
 
 /**
  * Modal de détail d'un événement (L16) — Défilement fluide et fermeture par clic extérieur
@@ -25,20 +27,6 @@ interface Props {
   onClose: () => void;
 }
 
-function formatYear(year: number): string {
-  if (year === 0) return '0';
-  if (year < 0) return `${Math.abs(year)} av. J.-C.`;
-  return String(year);
-}
-
-function getCategoryLabel(key: string): string {
-  return CATEGORIES.find(c => c.key === key)?.label ?? key;
-}
-
-function getCategoryColor(key: string): string {
-  return CATEGORIES.find(c => c.key === key)?.color ?? '#8A8A8A';
-}
-
 function isTitleSameAsDesc(title: string, desc: string): boolean {
   const normalize = (s: string) =>
     s.trim().toLowerCase().replace(/[.,;:\s…]+$/, '').replace(/\s+/g, ' ');
@@ -50,14 +38,15 @@ function isTitleSameAsDesc(title: string, desc: string): boolean {
 
 export default function EventDetailModal({ visible, event, ecart, onClose }: Props) {
   const { colors } = useTheme();
+  const t = useT();
   if (!event) return null;
 
   const catLabel = getCategoryLabel(event.category);
   const catColor = getCategoryColor(event.category);
 
   const ecartLabel = ecart === 0
-    ? 'Date exacte !'
-    : `Tu étais à ${ecart} an${ecart > 1 ? 's' : ''} d'écart`;
+    ? t('eventDetail.exact')
+    : t('eventDetail.gap', { value: formatYearSpan(ecart) });
 
   const showDesc = !isTitleSameAsDesc(event.title, event.desc);
 
@@ -109,7 +98,7 @@ export default function EventDetailModal({ visible, event, ecart, onClose }: Pro
             {showDesc && (
               <>
                 <View style={[styles.divider, { backgroundColor: colors.border }]} />
-                <Text style={[styles.descLabel, { color: colors.textDim }]}>EN DÉTAIL</Text>
+                <Text style={[styles.descLabel, { color: colors.textDim }]}>{t('eventDetail.inDetail').toUpperCase()}</Text>
                 <Text style={[styles.desc, { color: colors.text }]}>{event.desc}</Text>
               </>
             )}
@@ -121,7 +110,7 @@ export default function EventDetailModal({ visible, event, ecart, onClose }: Pro
                 activeOpacity={0.7}
               >
                 <Text style={[styles.sourceBtnTxt, { color: colors.primary }]}>
-                  {event._source === 'wiki' ? 'Lire sur Wikipédia' : 'En savoir plus'}
+                  {event._source === 'wiki' ? t('eventDetail.readWikipedia') : t('eventDetail.learnMore')}
                 </Text>
                 <Text style={[styles.sourceBtnSub, { color: colors.textDim }]} numberOfLines={1}>
                   {event.source.replace(/^https?:\/\//, '')}
@@ -135,7 +124,7 @@ export default function EventDetailModal({ visible, event, ecart, onClose }: Pro
             onPress={onClose}
             activeOpacity={0.85}
           >
-            <Text style={styles.closeBtnTxt}>Fermer</Text>
+            <Text style={styles.closeBtnTxt}>{t('common.close')}</Text>
           </TouchableOpacity>
         </View>
       </View>

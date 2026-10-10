@@ -1,13 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  View, Text, StyleSheet, SafeAreaView, ScrollView,
+  View, Text, StyleSheet, ScrollView,
   TouchableOpacity, ActivityIndicator, Dimensions,
 } from 'react-native';
 import { LineChart, BarChart, PieChart } from 'react-native-chart-kit';
 import { useTheme } from '../theme/ThemeContext';
 import { useT, useLanguage } from '../i18n/LanguageContext';
+import type { SQLiteDatabase } from 'expo-sqlite';
 import { getDatabase } from '../database/init';
 import Heatmap from '../components/Heatmap';
+import { getCategoryLabel } from '../constants/game';
 import EmptyState from '../components/EmptyState';
 
 /**
@@ -102,7 +104,7 @@ const SESSION_COL_CANDIDATES = {
   date:        ['date', 'played_at', 'created_at', 'timestamp', 'createdAt', 'playedAt'],
 };
 
-async function detectSessionsSchema(db: any): Promise<SessionsSchema> {
+async function detectSessionsSchema(db: SQLiteDatabase): Promise<SessionsSchema> {
   const res: SessionsSchema = {
     hasTable: false,
     modeCol: null, scoreCol: null, placementsCol: null,
@@ -216,16 +218,23 @@ async function loadStats(mode: string): Promise<AggregatedStats> {
   // Top 5 categories via JOIN
   let topCategories: { name: string; count: number }[] = [];
   try {
+    // Événements Wikipédia ET événements intégrés.
     const catRows = await db.getAllAsync<{ category: string; n: number }>(`
-      SELECT w.category AS category, COUNT(*) AS n
-        FROM event_history h
-        JOIN wiki_events w ON w.id = h.event_id
-       WHERE h.event_source = 'wiki' AND w.category IS NOT NULL AND w.category <> ''
-       GROUP BY w.category
-       ORDER BY n DESC
-       LIMIT 5
+      SELECT category, COUNT(*) AS n FROM (
+        SELECT w.category AS category
+          FROM event_history h JOIN wiki_events w ON w.id = h.event_id
+         WHERE h.event_source = 'wiki'
+        UNION ALL
+        SELECT e.category AS category
+          FROM event_history h JOIN events e ON CAST(e.id AS TEXT) = h.event_id
+         WHERE h.event_source = 'local'
+      )
+      WHERE category IS NOT NULL AND category <> ''
+      GROUP BY category
+      ORDER BY n DESC
+      LIMIT 5
     `);
-    topCategories = catRows.map((c) => ({ name: c.category, count: c.n }));
+    topCategories = catRows.map((c) => ({ name: getCategoryLabel(c.category), count: c.n }));
   } catch {
     topCategories = [];
   }
@@ -310,7 +319,7 @@ export default function StatsScreen() {
   const isFilteredEmpty = isEmpty && mode !== 'all';
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+    <View style={[styles.safe, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
         <Text style={[styles.title, { color: colors.text }]}>{t('stats.title')}</Text>
 
@@ -436,7 +445,7 @@ export default function StatsScreen() {
           </>
         )}
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 

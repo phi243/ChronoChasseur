@@ -4,6 +4,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../theme/ThemeContext';
 import { getDatabase } from '../database/init';
 import { useT, useLanguage } from '../i18n/LanguageContext';
+import { localDateString } from '../utils/date';
 
 /**
  * Heatmap calendrier 12 mois (L9 Pack A + L11 navigation + L15-HF3 refresh) —
@@ -88,7 +89,7 @@ function startOfDay(d: Date): Date {
 }
 
 function isoDay(d: Date): string {
-  return d.toISOString().slice(0, 10);
+  return localDateString(d);
 }
 
 /**

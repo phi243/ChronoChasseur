@@ -1,5 +1,7 @@
+import { i18n } from '../i18n';
+
 /**
- * Calcul du score à partir de l'écart en années (formule continue lissée).
+ * Calcul du score à partir de l'écart en années (barème par paliers).
  * Plage : 50 → 1000 pts.
  */
 export function calculateScore(ecart: number): number {
@@ -11,19 +13,40 @@ export function calculateScore(ecart: number): number {
   return 50;
 }
 
+/** Écart maximal (en années) pour qu'un placement prolonge la série. */
+export const STREAK_MAX_ECART = 20;
+/** Série à partir de laquelle le bonus ×1.5 s'applique. */
+export const STREAK_BONUS_1 = 5;
+/** Série à partir de laquelle le bonus ×2 s'applique. */
+export const STREAK_BONUS_2 = 10;
+/**
+ * Au-delà de cet écart, un placement compte comme une « erreur »
+ * (son d'erreur, vie perdue en mode Marathon).
+ */
+export const ERROR_ECART = 100;
+/** Nombre d'erreurs autorisées en mode Marathon. */
+export const MARATHON_LIVES = 3;
+/** Multiplicateur appliqué à tous les points du mode Expert. */
+export const EXPERT_MULTIPLIER = 2;
+
+/** Multiplicateur de série courant (1, 1.5 ou 2). */
+export function getStreakMultiplier(streak: number): number {
+  if (streak >= STREAK_BONUS_2) return 2.0;
+  if (streak >= STREAK_BONUS_1) return 1.5;
+  return 1;
+}
+
 /**
  * Multiplicateur de série :
  *   - x1.5 à partir de 5 placements consécutifs <= 20 ans d'écart
  *   - x2.0 à partir de 10 placements consécutifs
  */
 export function applyStreakMultiplier(score: number, streak: number): number {
-  if (streak >= 10) return Math.round(score * 2.0);
-  if (streak >= 5)  return Math.round(score * 1.5);
-  return score;
+  return Math.round(score * getStreakMultiplier(streak));
 }
 
 /**
- * Type d'indice utilisé par le joueur. Les pénalités sont conformes au mockup :
+ * Type d'indice utilisé par le joueur :
  *   - 'century'  → indice "siècle" : -15 % (le moins puissant)
  *   - 'decade'   → indice "décennie" : -35 % (plus puissant)
  *   - 'era'      → réservé pour un futur indice "ère" : -50 %
@@ -36,18 +59,15 @@ const HINT_MULTIPLIER: Record<HintType, number> = {
   era:     0.50,
 };
 
-/**
- * Applique la pénalité d'indice. Par défaut, c'est l'indice "siècle" (-15 %)
- * pour rester rétro-compatible avec l'ancien appel `applyHintPenalty(score)`.
- */
+/** Applique la pénalité d'indice (par défaut l'indice "siècle", -15 %). */
 export function applyHintPenalty(score: number, hint: HintType = 'century'): number {
   const mult = HINT_MULTIPLIER[hint] ?? 0.85;
   return Math.round(score * mult);
 }
 
 /**
- * Bonus de vitesse (mockup phase 5) : +20 % si le placement est validé en
- * moins de 8 secondes, +10 % si en moins de 15 secondes, sinon 0.
+ * Bonus de vitesse : +20 % si le placement est validé en moins de 8 secondes,
+ * +10 % si en moins de 15 secondes, sinon 0.
  * À appeler APRÈS calculateScore et streak, AVANT applyHintPenalty.
  */
 export function applySpeedBonus(score: number, elapsedSec: number): number {
@@ -63,11 +83,17 @@ export function getScoreColor(ecart: number): string {
   return '#712B13';
 }
 
+/** Appréciation traduite du placement selon l'écart. */
 export function getScoreLabel(ecart: number): string {
-  if (ecart <= 1)   return 'Parfait !';
-  if (ecart <= 5)   return 'Excellent !';
-  if (ecart <= 15)  return 'Très bien !';
-  if (ecart <= 40)  return 'Pas mal';
-  if (ecart <= 100) return 'Approximatif';
-  return 'Loin du compte';
+  if (ecart <= 1)   return i18n.t('game.scoreLabels.perfect');
+  if (ecart <= 5)   return i18n.t('game.scoreLabels.excellent');
+  if (ecart <= 15)  return i18n.t('game.scoreLabels.veryGood');
+  if (ecart <= 40)  return i18n.t('game.scoreLabels.notBad');
+  if (ecart <= 100) return i18n.t('game.scoreLabels.approx');
+  return i18n.t('game.scoreLabels.far');
+}
+
+/** « 1 an » / « 12 ans » dans la langue active. */
+export function formatYearSpan(n: number): string {
+  return `${n} ${n > 1 ? i18n.t('common.yearShortPlural') : i18n.t('common.yearShort')}`;
 }

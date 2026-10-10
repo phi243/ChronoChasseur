@@ -6,10 +6,10 @@
 
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, onSnapshot,
-  serverTimestamp, FieldValue,
+  serverTimestamp, FieldValue, Timestamp,
 } from 'firebase/firestore';
-import { getFirebase, ensureAnonymousAuth } from './firebaseClient';
-import type { LangCode } from './settingsService';
+import { initFirebase, ensureAnonymousAuth, getFirebase as getFirebaseHandles } from './firebaseClient';
+import { getMultiplayerPseudo, setMultiplayerPseudo, type LangCode } from './settingsService';
 
 export type RoomStatus = 'waiting' | 'ready' | 'playing' | 'finished';
 
@@ -26,6 +26,8 @@ export interface RoomData {
   gameFilters: any;           // Paramètres de filtrage associés au mode
   createdAt?:  unknown;
   updatedAt?:  unknown;
+  /** Date d'expiration (politique TTL Firestore : supprime les salons abandonnés). */
+  expiresAt?:  unknown;
 }
 
 export interface CreateRoomResult {
@@ -41,6 +43,8 @@ export interface JoinRoomResult {
 
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const CODE_LENGTH   = 6;
+/** Durée de vie d'un salon : au-delà, la politique TTL Firestore le supprime. */
+const ROOM_TTL_MS   = 24 * 60 * 60 * 1000;
 
 function generateCode(): string {
   let s = '';
@@ -70,7 +74,7 @@ export async function createRoom(
   gameMode: string = 'classique',
   gameFilters: any = {}
 ): Promise<CreateRoomResult> {
-  const fb = getFirebase();
+  const fb = await initFirebase();
   if (!fb) throw new Error('firebase-not-ready');
 
   const uid = await ensureAnonymousAuth();
@@ -98,6 +102,7 @@ export async function createRoom(
       gameFilters,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
+      expiresAt: Timestamp.fromMillis(Date.now() + ROOM_TTL_MS),
     };
 
     await setDoc(ref, data);
@@ -111,7 +116,7 @@ export async function joinRoom(
   rawCode: string,
   pseudo: string,
 ): Promise<JoinRoomResult> {
-  const fb = getFirebase();
+  const fb = await initFirebase();
   if (!fb) throw new Error('firebase-not-ready');
 
   const code = normalizeCode(rawCode);
@@ -165,7 +170,7 @@ export function subscribeRoom(
   code: string,
   cb: (room: RoomData | null, error: string | null) => void,
 ): () => void {
-  const fb = getFirebase();
+  const fb = getFirebaseHandles();
   if (!fb) {
     cb(null, 'firebase-not-ready');
     return () => {};
@@ -189,7 +194,7 @@ export function subscribeRoom(
 }
 
 export async function leaveRoom(code: string): Promise<void> {
-  const fb = getFirebase();
+  const fb = await initFirebase();
   if (!fb) return;
 
   const uid = await ensureAnonymousAuth();
@@ -218,7 +223,7 @@ export async function leaveRoom(code: string): Promise<void> {
 }
 
 export async function markGuestReady(code: string, ready: boolean): Promise<void> {
-  const fb = getFirebase();
+  const fb = await initFirebase();
   if (!fb) return;
 
   const uid = await ensureAnonymousAuth();
@@ -236,6 +241,30 @@ export async function markGuestReady(code: string, ready: boolean): Promise<void
     status: ready ? 'ready' : 'waiting',
     updatedAt: serverTimestamp(),
   });
+}
+
+/** Clé i18n du message à afficher pour une erreur du service multijoueur. */
+export function multiplayerErrorKey(code?: string): string {
+  switch (code) {
+    case 'room-not-found':        return 'multiplayer.errRoomNotFound';
+    case 'room-full':             return 'multiplayer.errRoomFull';
+    case 'room-in-progress':      return 'multiplayer.errRoomInProgress';
+    case 'invalid-code':          return 'multiplayer.codeInvalid';
+    case 'auth-failed':           return 'multiplayer.errAuthFailed';
+    case 'firebase-not-ready':    return 'multiplayer.firebaseNotReady';
+    case 'room-create-collision': return 'multiplayer.errCreateRetry';
+    case 'no-events':             return 'multiplayer.game.errNoEvents';
+    default:                      return 'multiplayer.errGeneric';
+  }
+}
+
+/** Pseudo enregistré, ou un pseudo par défaut créé et mémorisé au premier usage. */
+export async function getOrCreatePseudo(): Promise<string> {
+  const current = getMultiplayerPseudo();
+  if (current) return current;
+  const generated = generateDefaultPseudo();
+  await setMultiplayerPseudo(generated);
+  return generated;
 }
 
 export function generateDefaultPseudo(): string {

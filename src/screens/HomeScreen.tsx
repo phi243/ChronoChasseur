@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity, SafeAreaView,
-  StatusBar, ScrollView, Modal, ActivityIndicator, Alert,
+  View, Text, StyleSheet, TouchableOpacity, StatusBar, ScrollView,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { getBestScore } from '../database/sessions';
@@ -10,155 +10,173 @@ import {
   countAvailableEvents, ensureEnoughEventsForLang, hasPlayedTodayChallenge,
 } from '../services/wikiEventsService';
 import { useTheme } from '../theme/ThemeContext';
-import { getTotalExperience, getLevel, getTitleKey } from '../services/levelService';
+import { getTotalExperience, getLevel, getTitleKey, getXPForLevel } from '../services/levelService';
 import { countDueEvents } from '../services/repetitionService';
-import { getEncyclopediaSummary } from '../services/encyclopediaService';
+import { getEncyclopediaProgress } from '../services/encyclopediaService';
 import { useT, useLanguage } from '../i18n/LanguageContext';
-import { getMultiplayerPseudo, getLanguagePref } from '../services/settingsService';
-import { createRoom, generateDefaultPseudo } from '../services/multiplayerService';
+import { SUPPORTED_LANGUAGES } from '../i18n';
+import { getLanguagePref } from '../services/settingsService';
+import { createRoom, getOrCreatePseudo, multiplayerErrorKey } from '../services/multiplayerService';
+import PlayChoiceModal from '../components/PlayChoiceModal';
+import { useDialog } from '../components/AppDialog';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { WikiLang } from '../services/wikiEventsService';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Accueil'>;
 
-const PRIMARY_MODES = [
-  { key: 'marathon',  titleKey: 'modes.marathon.name', subKey: 'home.modeMarathonSub',  color: '#1D9E75' },
-  { key: 'sprint',    titleKey: 'modes.sprint.name',   subKey: 'home.modeSprintSub',    color: '#D85A30' },
-  { key: 'quotidien', titleKey: 'modes.daily.name',    subKey: 'home.modeDailySub',     color: '#534AB7' },
+/** Nombre d'événements Wikipédia visé par langue avant d'arrêter le téléchargement auto. */
+const TARGET_EVENTS = 400;
+
+interface ModeDef {
+  key: string;
+  titleKey: string;
+  subKey: string;
+  color: string;
+  /** Le mode peut aussi se jouer en salon en ligne. */
+  online?: boolean;
+  /** Écran de choix intermédiaire (catégorie / siècle / pays). */
+  select?: 'thematique' | 'siecle' | 'pays';
+}
+
+const PRIMARY_MODES: ModeDef[] = [
+  { key: 'marathon',  titleKey: 'modes.marathon.name', subKey: 'home.modeMarathonSub', color: '#1D9E75', online: true },
+  { key: 'sprint',    titleKey: 'modes.sprint.name',   subKey: 'home.modeSprintSub',   color: '#D85A30' },
+  { key: 'quotidien', titleKey: 'modes.daily.name',    subKey: 'home.modeDailySub',    color: '#534AB7' },
 ];
 
-const SECONDARY_MODES = [
-  { key: 'expert',      titleKey: 'modes.expert.name',          subKey: 'modes.expert.desc',          color: '#712B13', nav: 'Jeu' },
-  { key: 'thematique',  titleKey: 'home.modeTheme',             subKey: 'home.modeThemeSub',          color: '#085041', nav: 'ModeSelect', navParam: { type: 'thematique' } },
-  { key: 'siecle',      titleKey: 'modes.centuryTargeted.name', subKey: 'modes.centuryTargeted.desc', color: '#1B5E50', nav: 'ModeSelect', navParam: { type: 'siecle' } },
-  { key: 'pays',        titleKey: 'modes.countryTargeted.name', subKey: 'modes.countryTargeted.desc', color: '#A04D1F', nav: 'ModeSelect', navParam: { type: 'pays' } },
-  { key: 'revision',    titleKey: 'home.modeReview',            subKey: 'home.modeReviewSub',         color: '#0C447C', nav: 'Jeu' },
-  { key: 'duel',        titleKey: 'modes.duel.name',            subKey: 'modes.duel.desc',            color: '#633806', nav: 'Duel' },
+const SECONDARY_MODES: ModeDef[] = [
+  { key: 'expert',     titleKey: 'modes.expert.name',          subKey: 'modes.expert.desc',          color: '#712B13', online: true },
+  { key: 'thematique', titleKey: 'home.modeTheme',             subKey: 'home.modeThemeSub',          color: '#085041', select: 'thematique' },
+  { key: 'siecle',     titleKey: 'modes.centuryTargeted.name', subKey: 'modes.centuryTargeted.desc', color: '#1B5E50', select: 'siecle' },
+  { key: 'pays',       titleKey: 'modes.countryTargeted.name', subKey: 'modes.countryTargeted.desc', color: '#A04D1F', select: 'pays' },
+  { key: 'revision',   titleKey: 'home.modeReview',            subKey: 'home.modeReviewSub',         color: '#0C447C' },
+  { key: 'duel',       titleKey: 'modes.duel.name',            subKey: 'modes.duel.desc',            color: '#633806' },
 ];
 
 export default function HomeScreen() {
   const { colors, theme, toggleTheme } = useTheme();
   const navigation = useNavigation<Nav>();
   const t = useT();
+  const dialog = useDialog();
   const { language } = useLanguage();
 
   const [eventCount, setEventCount] = useState(0);
   const [bestScores, setBestScores] = useState<Record<string, number>>({});
   const [dailyDone, setDailyDone] = useState(false);
-  const [level, setLevel] = useState(1);
-  const [levelTitle, setLevelTitle] = useState('');
+  const [xp, setXp] = useState(0);
   const [dueCount, setDueCount] = useState(0);
   const [encyclopedia, setEncyclopedia] = useState<{ seen: number; total: number }>({ seen: 0, total: 0 });
   const [loadingMore, setLoadingMore] = useState(false);
+  const [choice, setChoice] = useState<ModeDef | null>(null);
 
-  // États pour le modal de sélection multijoueur personnalisé
-  const [choiceModalVisible, setChoiceModalVisible] = useState(false);
-  const [selectedModeConfig, setSelectedModeConfig] = useState<any>(null);
-  const [creatingLobby, setCreatingLobby] = useState(false);
+  const level = getLevel(xp);
+  const levelStart = getXPForLevel(level);
+  const levelEnd = getXPForLevel(level + 1);
+  const levelPct = levelEnd > levelStart ? Math.min(1, (xp - levelStart) / (levelEnd - levelStart)) : 1;
+  const langLabel = SUPPORTED_LANGUAGES.find((l) => l.code === language)?.label ?? language;
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     const lang = language as WikiLang;
     const count = await countAvailableEvents(lang);
     setEventCount(count);
 
     const scores: Record<string, number> = {};
-    for (const m of ['marathon', 'sprint', 'quotidien', 'expert']) {
+    for (const m of ['marathon', 'sprint', 'quotidien']) {
       scores[m] = await getBestScore(m);
     }
     setBestScores(scores);
     setDailyDone(await hasPlayedTodayChallenge());
-
-    const xp = await getTotalExperience();
-    const lvl = getLevel(xp);
-    setLevel(lvl);
-    setLevelTitle(t(getTitleKey(lvl)));
-
+    setXp(await getTotalExperience());
     setDueCount(await countDueEvents());
+    try { setEncyclopedia(await getEncyclopediaProgress(lang)); } catch {}
 
-    try {
-      const sum = await getEncyclopediaSummary(lang);
-      setEncyclopedia({ seen: sum.seen, total: sum.total });
-    } catch {}
-
-    if (count < 400) {
+    if (count < TARGET_EVENTS) {
       setLoadingMore(true);
-      ensureEnoughEventsForLang(lang, 400, (n) => setEventCount(n))
+      ensureEnoughEventsForLang(lang, TARGET_EVENTS, (n) => setEventCount(n))
         .catch(() => {})
         .finally(() => setLoadingMore(false));
-    } else {
-      setLoadingMore(false);
     }
-  };
+  }, [language]);
 
-  useFocusEffect(React.useCallback(() => { refresh(); }, [language]));
+  useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
 
-  const openChoiceModal = (key: string, title: string, color: string, isSecondary: boolean, rawModeObj?: any) => {
-    if (key === 'duel') {
-      navigation.navigate('Duel');
+  const onPressMode = (m: ModeDef) => {
+    if (m.key === 'duel') { navigation.navigate('Duel'); return; }
+    if (m.select) { navigation.navigate('ModeSelect', { type: m.select }); return; }
+    if (m.key === 'quotidien' && dailyDone) {
+      dialog.show({ icon: '🗓️', title: t('modes.daily.name'), message: t('home.dailyComeBack') });
       return;
     }
-    if (isSecondary && rawModeObj?.nav === 'ModeSelect') {
-      navigation.navigate('ModeSelect', rawModeObj.navParam);
-      return;
-    }
-    setSelectedModeConfig({ key, title, color });
-    setChoiceModalVisible(true);
+    if (m.online) { setChoice(m); return; }
+    navigation.navigate('Jeu', { mode: m.key });
   };
 
-  const handlePlaySolo = () => {
-    setChoiceModalVisible(false);
-    if (selectedModeConfig) {
-      navigation.navigate('Jeu', { mode: selectedModeConfig.key });
-    }
+  const playSolo = () => {
+    if (!choice) return;
+    const mode = choice.key;
+    setChoice(null);
+    navigation.navigate('Jeu', { mode });
   };
 
-  const handlePlayMultiplayer = async () => {
-    if (!selectedModeConfig) return;
-    setCreatingLobby(true);
+  const playOnline = async () => {
+    if (!choice) return;
     try {
-      const currentPseudo = getMultiplayerPseudo() || generateDefaultPseudo();
-      const langPref = getLanguagePref();
-      const res = await createRoom(currentPseudo, langPref, selectedModeConfig.key, {});
-      setChoiceModalVisible(false);
+      const pseudo = await getOrCreatePseudo();
+      const res = await createRoom(pseudo, getLanguagePref(), choice.key, {});
+      setChoice(null);
       navigation.navigate('MultijoueurLobby', { code: res.code, role: 'host' });
-    } catch (err) {
-      Alert.alert(t('common.error'), t('multiplayer.errGeneric'));
-    } finally {
-      setCreatingLobby(false);
+    } catch (err: any) {
+      dialog.show({ title: t('common.error'), message: t(multiplayerErrorKey(err?.message)) });
     }
   };
 
-  const now = new Date();
-  const dayLabel = now.toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
+  const dayLabel = new Date().toLocaleDateString(language, { day: 'numeric', month: 'long' });
+  const downloading = loadingMore && eventCount < TARGET_EVENTS;
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top']}>
       <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
       <ScrollView contentContainerStyle={styles.scroll}>
 
         <View style={styles.header}>
           <View style={styles.topRow}>
-            <TouchableOpacity style={styles.iconBtn} onPress={toggleTheme}>
-              <Text style={{ color: colors.textDim, fontSize: 13, fontWeight: '700' }}>
-                {theme === 'dark' ? '☀️' : '🌙'}
-              </Text>
+            <TouchableOpacity
+              style={styles.iconBtn}
+              onPress={toggleTheme}
+              accessibilityRole="button"
+              accessibilityLabel={t('settings.themeMode')}
+            >
+              <Text style={styles.iconTxt}>{theme === 'dark' ? '☀️' : '🌙'}</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.navigate('Reglages')}>
-              <Text style={{ color: colors.textDim, fontSize: 18, fontWeight: '700' }}>⚙️</Text>
+            <TouchableOpacity
+              style={styles.iconBtn}
+              onPress={() => navigation.navigate('Reglages')}
+              accessibilityRole="button"
+              accessibilityLabel={t('settings.title')}
+            >
+              <Text style={styles.iconTxt}>⚙️</Text>
             </TouchableOpacity>
           </View>
 
           <Text style={[styles.appTitle, { color: colors.text }]}>{t('app.name')}</Text>
           <Text style={[styles.appSub, { color: colors.textDim }]}>{t('app.tagline')}</Text>
 
-          <Text style={[styles.levelText, { color: colors.primary }]}>
-            {t('home.levelTitle', { level, title: levelTitle })}
-          </Text>
+          <View style={[styles.levelCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.levelText, { color: colors.primary }]}>
+              {t('home.levelTitle', { level, title: t(getTitleKey(level)) })}
+            </Text>
+            <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
+              <View style={[styles.progressFill, { backgroundColor: colors.primary, width: `${Math.round(levelPct * 100)}%` }]} />
+            </View>
+            <Text style={[styles.levelXp, { color: colors.textDim }]}>
+              {t('home.xpToNext', { n: Math.max(0, levelEnd - xp), level: level + 1 })}
+            </Text>
+          </View>
 
           <View style={[styles.countBadge, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={[styles.countText, { color: colors.textDim }]}>
               {t('home.eventsAvailable', { n: eventCount })}
-              {loadingMore || eventCount < 400 ? ` — ${t('home.loadingForLang')}` : ''}
+              {downloading ? ` — ${t('home.loadingForLang', { lang: langLabel })}` : ''}
             </Text>
           </View>
         </View>
@@ -173,22 +191,23 @@ export default function HomeScreen() {
                 backgroundColor: colors.surface,
                 borderColor: colors.border,
                 borderLeftColor: isDailyDone ? colors.border : m.color,
-                opacity: isDailyDone ? 0.6 : 1,
+                opacity: isDailyDone ? 0.65 : 1,
               }]}
-              onPress={() => !isDailyDone && openChoiceModal(m.key, t(m.titleKey), m.color, false)}
-              activeOpacity={isDailyDone ? 1 : 0.75}
+              onPress={() => onPressMode(m)}
+              activeOpacity={0.75}
+              accessibilityRole="button"
             >
               <View style={{ flex: 1 }}>
                 <Text style={[styles.modeTitle, { color: isDailyDone ? colors.textDim : m.color }]}>
                   {t(m.titleKey)}
-                  {m.key === 'quotidien' && ` — ${dayLabel}`}
+                  {m.key === 'quotidien' ? ` — ${dayLabel}` : ''}
                 </Text>
                 <Text style={[styles.modeSub, { color: colors.textDim }]}>
-                  {isDailyDone ? t('home.dailyAlreadyPlayed') : t(m.subKey)}
+                  {isDailyDone ? `✓ ${t('home.dailyAlreadyPlayed')}` : t(m.subKey)}
                 </Text>
                 {bestScores[m.key] > 0 && (
-                  <Text style={{ fontSize: 11, color: m.color, marginTop: 4, fontWeight: '600' }}>
-                    {t('home.bestScore', { n: bestScores[m.key] })}
+                  <Text style={[styles.bestTxt, { color: m.color }]}>
+                    {t('home.bestScore', { n: bestScores[m.key].toLocaleString() })}
                   </Text>
                 )}
               </View>
@@ -208,13 +227,13 @@ export default function HomeScreen() {
                   backgroundColor: colors.surface,
                   borderColor: colors.border,
                   borderTopColor: m.color,
-                  borderTopWidth: 3,
                 }]}
-                onPress={() => openChoiceModal(m.key, t(m.titleKey), m.color, true, m)}
+                onPress={() => onPressMode(m)}
                 activeOpacity={0.75}
+                accessibilityRole="button"
               >
                 <View style={styles.secHeader}>
-                  <Text style={[styles.secTitle, { color: m.color }]}>{t(m.titleKey)}</Text>
+                  <Text style={[styles.secTitle, { color: m.color }]} numberOfLines={1}>{t(m.titleKey)}</Text>
                   {showBadge && (
                     <View style={[styles.dueBadge, { backgroundColor: m.color }]}>
                       <Text style={styles.dueBadgeTxt}>{dueCount > 99 ? '99+' : dueCount}</Text>
@@ -231,19 +250,14 @@ export default function HomeScreen() {
           {t('home.multiplayerSection').toUpperCase()}
         </Text>
         <TouchableOpacity
-          style={[styles.multiplayerBtn, {
-            backgroundColor: colors.surface,
-            borderColor: colors.border,
-            borderLeftColor: '#A04D1F',
-          }]}
+          style={[styles.wideCard, { backgroundColor: colors.surface, borderColor: colors.border, borderLeftColor: '#A04D1F', borderLeftWidth: 4 }]}
           onPress={() => navigation.navigate('MultijoueurAccueil')}
           activeOpacity={0.75}
+          accessibilityRole="button"
         >
           <View style={{ flex: 1 }}>
-            <Text style={[styles.multiplayerTitle, { color: '#A04D1F' }]}>🌐 {t('multiplayer.title')}</Text>
-            <Text style={[styles.multiplayerSub, { color: colors.textDim }]}>
-              {t('home.multiplayerSub')}
-            </Text>
+            <Text style={[styles.wideTitle, { color: '#A04D1F' }]}>🌐 {t('multiplayer.title')}</Text>
+            <Text style={[styles.wideSub, { color: colors.textDim }]}>{t('home.multiplayerSub')}</Text>
           </View>
           <Text style={[styles.arrow, { color: '#A04D1F' }]}>›</Text>
         </TouchableOpacity>
@@ -251,13 +265,14 @@ export default function HomeScreen() {
         <Text style={[styles.sectionLabel, { color: colors.textDim, marginTop: 20 }]}>{t('home.discovery').toUpperCase()}</Text>
 
         <TouchableOpacity
-          style={[styles.encyclopediaBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          style={[styles.wideCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
           onPress={() => navigation.navigate('Encyclopedie')}
           activeOpacity={0.75}
+          accessibilityRole="button"
         >
           <View style={{ flex: 1 }}>
-            <Text style={[styles.encyclopediaTitle, { color: colors.text }]}>📚 {t('encyclopedia.title')}</Text>
-            <Text style={[styles.encyclopediaSub, { color: colors.textDim }]}>
+            <Text style={[styles.wideTitle, { color: colors.text }]}>📚 {t('encyclopedia.title')}</Text>
+            <Text style={[styles.wideSub, { color: colors.textDim }]}>
               {encyclopedia.total > 0
                 ? t('home.encyclopediaProgress', { seen: encyclopedia.seen, total: encyclopedia.total })
                 : t('encyclopedia.subtitle')}
@@ -275,141 +290,81 @@ export default function HomeScreen() {
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.encyclopediaBtn, { backgroundColor: colors.surface, borderColor: colors.border, marginTop: 8 }]}
+          style={[styles.wideCard, { backgroundColor: colors.surface, borderColor: colors.border, marginTop: 8 }]}
           onPress={() => navigation.navigate('Classement')}
           activeOpacity={0.75}
+          accessibilityRole="button"
         >
           <View style={{ flex: 1 }}>
-            <Text style={[styles.encyclopediaTitle, { color: colors.text }]}>🏆 {t('leaderboard.title')}</Text>
-            <Text style={[styles.encyclopediaSub, { color: colors.textDim }]}>{t('leaderboard.subtitle')}</Text>
+            <Text style={[styles.wideTitle, { color: colors.text }]}>🏆 {t('leaderboard.title')}</Text>
+            <Text style={[styles.wideSub, { color: colors.textDim }]}>{t('leaderboard.subtitle')}</Text>
           </View>
           <Text style={[styles.arrow, { color: colors.primary }]}>›</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
-          style={[styles.statsBtn, { borderColor: colors.border, marginTop: 16 }]}
-          onPress={() => navigation.navigate('Stats')}
-        >
-          <Text style={[styles.statsBtnTxt, { color: colors.primary }]}>{t('home.myStats')}</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.statsBtn, { borderColor: colors.border, marginTop: 8 }]}
-          onPress={() => navigation.navigate('Badges')}
-        >
-          <Text style={[styles.statsBtnTxt, { color: colors.primary }]}>{t('home.myBadges')}</Text>
-        </TouchableOpacity>
-
+        <View style={styles.bottomRow}>
+          <TouchableOpacity
+            style={[styles.bottomBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
+            onPress={() => navigation.navigate('Stats')}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.bottomBtnTxt, { color: colors.primary }]}>📊 {t('home.myStats')}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.bottomBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
+            onPress={() => navigation.navigate('Badges')}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.bottomBtnTxt, { color: colors.primary }]}>🏅 {t('home.myBadges')}</Text>
+          </TouchableOpacity>
+        </View>
       </ScrollView>
 
-      {/* MODAL PERSONNALISÉ DE SÉLECTION DE TYPE DE PARTIE */}
-      <Modal
-        visible={choiceModalVisible}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setChoiceModalVisible(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            {selectedModeConfig && (
-              <>
-                <View style={[styles.modalHeaderStrip, { backgroundColor: selectedModeConfig.color }]} />
-                <Text style={[styles.modalTitle, { color: colors.text }]}>{selectedModeConfig.title}</Text>
-                <Text style={[styles.modalSubtitle, { color: colors.textDim }]}>
-                  {t('multiplayer.subtitle')}
-                </Text>
-
-                <View style={styles.modalButtonContainer}>
-                  <TouchableOpacity 
-                    style={[styles.modalBtn, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]} 
-                    onPress={handlePlaySolo}
-                  >
-                    <Text style={[styles.modalBtnIcon, { color: selectedModeConfig.color }]}>👤</Text>
-                    <View style={styles.modalBtnTextContainer}>
-                      <Text style={[styles.modalBtnTitle, { color: colors.text }]}>Mode Solo</Text>
-                      <Text style={[styles.modalBtnDesc, { color: colors.textDim }]}>Affronte le temps et bats ton record personnel</Text>
-                    </View>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity 
-                    style={[styles.modalBtn, { backgroundColor: colors.background, borderColor: selectedModeConfig.color, borderWidth: 1.5 }]} 
-                    onPress={handlePlayMultiplayer}
-                    disabled={creatingLobby}
-                  >
-                    {creatingLobby ? (
-                      <ActivityIndicator color={selectedModeConfig.color} style={{ marginHorizontal: 12 }} />
-                    ) : (
-                      <Text style={styles.modalBtnIcon}>⚔️</Text>
-                    )}
-                    <View style={styles.modalBtnTextContainer}>
-                      <Text style={[styles.modalBtnTitle, { color: selectedModeConfig.color }]}>Salon en Ligne</Text>
-                      <Text style={[styles.modalBtnDesc, { color: colors.textDim }]}>Défie un ami en temps réel sur ce thème</Text>
-                    </View>
-                  </TouchableOpacity>
-                </View>
-
-                <TouchableOpacity 
-                  style={[styles.modalCloseBtn, { backgroundColor: colors.border }]} 
-                  onPress={() => setChoiceModalVisible(false)}
-                >
-                  <Text style={[styles.modalCloseBtnTxt, { color: colors.text }]}>{t('common.cancel')}</Text>
-                </TouchableOpacity>
-              </>
-            )}
-          </View>
-        </View>
-      </Modal>
-
+      <PlayChoiceModal
+        visible={!!choice}
+        title={choice ? t(choice.titleKey) : ''}
+        color={choice?.color ?? colors.primary}
+        onClose={() => setChoice(null)}
+        onSolo={playSolo}
+        onOnline={playOnline}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  scroll: { paddingHorizontal: 16, paddingBottom: 32, paddingTop: 12 },
-  header: { alignItems: 'center', marginBottom: 24 },
-  topRow: { width: '100%', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  iconBtn: { padding: 8 },
-  appTitle: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
-  appSub: { fontSize: 13, marginTop: 4, marginBottom: 8 },
-  levelText: { fontSize: 13, fontWeight: '600', marginBottom: 12 },
+  scroll: { paddingHorizontal: 16, paddingBottom: 32, paddingTop: 4 },
+  header: { alignItems: 'center', marginBottom: 20 },
+  topRow: { width: '100%', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  iconBtn: { padding: 10 },
+  iconTxt: { fontSize: 20 },
+  appTitle: { fontSize: 28, fontWeight: '800', letterSpacing: -0.5 },
+  appSub: { fontSize: 13, marginTop: 4, marginBottom: 14, textAlign: 'center' },
+  levelCard: { width: '100%', borderRadius: 14, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 12, marginBottom: 10 },
+  levelText: { fontSize: 14, fontWeight: '700', marginBottom: 8 },
+  levelXp: { fontSize: 11, marginTop: 6 },
   countBadge: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 5 },
-  countText: { fontSize: 12, fontWeight: '500' },
-  sectionLabel: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 10 },
+  countText: { fontSize: 12, fontWeight: '500', textAlign: 'center' },
+  sectionLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 0.8, marginBottom: 10 },
   modeCard: { borderRadius: 12, borderWidth: 1, borderLeftWidth: 4, padding: 16, marginBottom: 10, flexDirection: 'row', alignItems: 'center' },
   modeTitle: { fontSize: 16, fontWeight: '700', marginBottom: 3 },
   modeSub: { fontSize: 12, marginBottom: 2 },
+  bestTxt: { fontSize: 11, marginTop: 4, fontWeight: '600' },
   arrow: { fontSize: 26, marginLeft: 10 },
-  gridSecondary: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 10 },
-  secondaryCard: { borderRadius: 12, borderWidth: 1, padding: 14, width: '47%', minHeight: 80 },
-  secHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  secTitle: { fontSize: 14, fontWeight: '700' },
+  gridSecondary: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10, marginBottom: 10 },
+  secondaryCard: { borderRadius: 12, borderWidth: 1, borderTopWidth: 3, padding: 14, width: '48.5%', minHeight: 86 },
+  secHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, gap: 6 },
+  secTitle: { fontSize: 14, fontWeight: '700', flexShrink: 1 },
   secSub: { fontSize: 11, lineHeight: 16 },
   dueBadge: { minWidth: 22, height: 22, borderRadius: 11, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6 },
   dueBadgeTxt: { color: '#fff', fontSize: 11, fontWeight: '700' },
-  multiplayerBtn: { borderRadius: 12, borderWidth: 1, borderLeftWidth: 4, padding: 16, flexDirection: 'row', alignItems: 'center' },
-  multiplayerTitle: { fontSize: 15, fontWeight: '700', marginBottom: 3 },
-  multiplayerSub:   { fontSize: 12 },
-  encyclopediaBtn: { borderRadius: 12, borderWidth: 1, padding: 16, flexDirection: 'row', alignItems: 'center' },
-  encyclopediaTitle: { fontSize: 15, fontWeight: '700', marginBottom: 3 },
-  encyclopediaSub:   { fontSize: 12 },
-  progressTrack:     { height: 5, borderRadius: 3, overflow: 'hidden' },
-  progressFill:      { height: '100%', borderRadius: 3 },
-  statsBtn: { marginTop: 12, alignItems: 'center', paddingVertical: 14, borderRadius: 12, borderWidth: 1 },
-  statsBtnTxt: { fontSize: 14, fontWeight: '600' },
-
-  // Styles du Modal Personnalisé de choix de mode
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.56)', justifyContent: 'center', alignItems: 'center', padding: 24 },
-  modalBox: { width: '100%', maxWidth: 360, borderRadius: 20, borderWidth: 1, overflow: 'hidden', paddingBottom: 20, alignItems: 'center', elevation: 20, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
-  modalHeaderStrip: { width: '100%', height: 6 },
-  modalTitle: { fontSize: 22, fontWeight: '800', marginTop: 20, textAlign: 'center' },
-  modalSubtitle: { fontSize: 13, marginTop: 4, marginBottom: 20, textAlign: 'center', paddingHorizontal: 20 },
-  modalButtonContainer: { width: '100%', paddingHorizontal: 16, gap: 12, marginBottom: 20 },
-  modalBtn: { width: '100%', flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 14 },
-  modalBtnIcon: { fontSize: 24, marginHorizontal: 10 },
-  modalBtnTextContainer: { flex: 1 },
-  modalBtnTitle: { fontSize: 16, fontWeight: '700', marginBottom: 2 },
-  modalBtnDesc: { fontSize: 11, lineHeight: 15 },
-  modalCloseBtn: { paddingVertical: 12, paddingHorizontal: 32, borderRadius: 12, minWidth: 120, alignItems: 'center' },
-  modalCloseBtnTxt: { fontSize: 14, fontWeight: '700' },
+  wideCard: { borderRadius: 12, borderWidth: 1, padding: 16, flexDirection: 'row', alignItems: 'center' },
+  wideTitle: { fontSize: 15, fontWeight: '700', marginBottom: 3 },
+  wideSub: { fontSize: 12 },
+  progressTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 3 },
+  bottomRow: { flexDirection: 'row', gap: 10, marginTop: 16 },
+  bottomBtn: { flex: 1, alignItems: 'center', paddingVertical: 14, borderRadius: 12, borderWidth: 1 },
+  bottomBtnTxt: { fontSize: 14, fontWeight: '600' },
 });

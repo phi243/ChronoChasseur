@@ -1,19 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, ScrollView, StatusBar, Share, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, StatusBar, Share } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme } from '../theme/ThemeContext';
-import { getUnlockedBadges, Badge } from '../services/badgeService';
+import {
+  getUnlockedBadges, Badge, BADGE_ICONS, getBadgeName, getBadgeDescription,
+} from '../services/badgeService';
 import { useT } from '../i18n/LanguageContext';
-
-/**
- * EndScreen — L10
- *
- * L10 fix : tout le contenu est maintenant dans un ScrollView avec un
- * paddingBottom suffisant, pour eviter que le bouton "Accueil" soit coupe
- * en bas de l'ecran (cas des telephones avec barre de navigation gestuelle
- * ou notch important, ou parties avec plusieurs badges debloques + stats).
- */
+import { useDialog } from '../components/AppDialog';
+import { useReminderPermission } from '../hooks/useReminderPermission';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Resultat'>;
 
@@ -29,13 +25,6 @@ const MODE_TO_KEY: Record<string, string> = {
   duel:       'modes.duel.name',
 };
 
-const BADGE_ICONS: Record<string, string> = {
-  maitre_antiquite: '🏛️', expert_moyen_age: '🏰', cartographe_renaissance: '🧭',
-  chroniqueur_lumieres: '📜', erudit_xix: '🎩', temoin_xxe: '📻', temoin_xxie: '📱',
-  premier_pas: '🌱', archiviste: '📚', historien: '📖', marathonien: '🏃',
-  perfectionniste: '🎯', oracle: '👁️', chasseur_serie: '🔥',
-};
-
 function getRankKey(score: number, events: number): string {
   if (events === 0) return 'end.rankBeginner';
   const avg = score / events;
@@ -49,21 +38,31 @@ function getRankKey(score: number, events: number): string {
 export default function EndScreen({ route, navigation }: Props) {
   const { colors, theme } = useTheme();
   const t = useT();
-  const { mode, totalScore, eventsPlayed, maxStreak, newBadges } = route.params;
+  const dialog = useDialog();
+  const { offerReminderOnce } = useReminderPermission();
+  const { mode, filters, totalScore, eventsPlayed, maxStreak, newBadges, isNewBest } = route.params;
   const avg = eventsPlayed > 0 ? Math.round(totalScore / eventsPlayed) : 0;
   const rank = t(getRankKey(totalScore, eventsPlayed));
   const modeLabel = t(MODE_TO_KEY[mode] ?? 'modes.marathon.name');
+  const canReplay = mode !== 'quotidien';
 
   const [unlockedDetails, setUnlockedDetails] = useState<Badge[]>([]);
 
   useEffect(() => {
     if (newBadges && newBadges.length > 0) {
       getUnlockedBadges().then((allBadges) => {
-        const details = allBadges.filter(b => newBadges.includes(b.id));
-        setUnlockedDetails(details);
+        setUnlockedDetails(allBadges.filter((b) => newBadges.includes(b.id)));
       });
     }
   }, [newBadges]);
+
+  // Après le défi du jour, on propose (une seule fois) le rappel quotidien.
+  useEffect(() => {
+    if (mode !== 'quotidien' || eventsPlayed === 0) return;
+    const tm = setTimeout(() => { offerReminderOnce().catch(() => {}); }, 900);
+    return () => clearTimeout(tm);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const STATS = [
     { label: t('end.eventsPlayed'),       value: String(eventsPlayed) },
@@ -79,38 +78,40 @@ export default function EndScreen({ route, navigation }: Props) {
         `${t('end.bestStreak')} : ${maxStreak} · ${t('end.rank')} : ${rank}`,
       ];
       if (unlockedDetails.length > 0) {
-        lines.push(`${t('end.newBadgesShare')} : ${unlockedDetails.map(b => `${BADGE_ICONS[b.id] ?? '🏅'} ${b.label}`).join(', ')}`);
+        lines.push(`${t('end.newBadgesShare')} : ${unlockedDetails.map((b) => `${BADGE_ICONS[b.id] ?? '🏅'} ${getBadgeName(b)}`).join(', ')}`);
       }
       lines.push('', '#ChronoChasseur');
       await Share.share({ message: lines.join('\n') });
     } catch (e: any) {
-      Alert.alert(t('common.share'), e?.message ?? t('common.error'));
+      dialog.show({ title: t('common.share'), message: e?.message ?? t('common.error') });
     }
   };
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-      <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.primary} />
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
+    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
+      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={[styles.topBand, { backgroundColor: colors.primary }]}>
           <Text style={styles.topMode}>{modeLabel}</Text>
           <Text style={styles.topTitle}>{t('end.gameOver')}</Text>
           <Text style={styles.topScore}>{totalScore.toLocaleString()}</Text>
           <Text style={styles.topScoreLbl}>{t('end.totalPoints')}</Text>
+          {isNewBest && (
+            <View style={styles.newBestPill}>
+              <Text style={styles.newBestTxt}>⭐ {t('end.bestScoreNew')}</Text>
+            </View>
+          )}
         </View>
 
         {unlockedDetails.length > 0 && (
-          <View style={[styles.badgeUnlockContainer, { backgroundColor: '#FFD700' + '20', borderColor: '#FFD700' }]}>
+          <View style={[styles.badgeUnlockContainer, { backgroundColor: '#FFD70020', borderColor: '#FFD700' }]}>
             <Text style={styles.badgeUnlockTitle}>🏆 {t('end.newBadgesUnlocked')}</Text>
-            {unlockedDetails.map(b => (
+            {unlockedDetails.map((b) => (
               <View key={b.id} style={styles.badgeUnlockRow}>
                 <Text style={styles.badgeUnlockIcon}>{BADGE_ICONS[b.id] || '⭐'}</Text>
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.badgeUnlockLabel, { color: colors.text }]}>{b.label}</Text>
-                  <Text style={[styles.badgeUnlockDesc, { color: colors.textDim }]}>{b.description}</Text>
+                  <Text style={[styles.badgeUnlockLabel, { color: colors.text }]}>{getBadgeName(b)}</Text>
+                  <Text style={[styles.badgeUnlockDesc, { color: colors.textDim }]}>{getBadgeDescription(b)}</Text>
                 </View>
               </View>
             ))}
@@ -123,8 +124,11 @@ export default function EndScreen({ route, navigation }: Props) {
         </View>
 
         <View style={[styles.statsCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          {STATS.map((s) => (
-            <View key={s.label} style={[styles.statRow, { borderBottomColor: colors.border }]}>
+          {STATS.map((s, i) => (
+            <View
+              key={s.label}
+              style={[styles.statRow, { borderBottomColor: colors.border, borderBottomWidth: i < STATS.length - 1 ? 1 : 0 }]}
+            >
               <Text style={[styles.statLabel, { color: colors.textDim }]}>{s.label}</Text>
               <Text style={[styles.statValue, { color: colors.text }]}>{s.value}</Text>
             </View>
@@ -135,11 +139,19 @@ export default function EndScreen({ route, navigation }: Props) {
           <TouchableOpacity style={[styles.shareBtn, { borderColor: colors.primary }]} onPress={handleShare}>
             <Text style={[styles.shareBtnTxt, { color: colors.primary }]}>📤  {t('end.share')}</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.replayBtn, { backgroundColor: colors.primary }]} onPress={() => navigation.replace('Jeu', { mode })}>
-            <Text style={styles.replayBtnTxt}>↻  {t('end.replay')}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.homeBtn, { backgroundColor: colors.surface, borderColor: colors.border }]} onPress={() => navigation.popToTop()}>
-            <Text style={[styles.homeBtnTxt, { color: colors.textDim }]}>{t('pause.home')}</Text>
+          {canReplay && (
+            <TouchableOpacity
+              style={[styles.replayBtn, { backgroundColor: colors.primary }]}
+              onPress={() => navigation.replace('Jeu', { mode, ...(filters ?? {}) })}
+            >
+              <Text style={styles.replayBtnTxt}>↻  {t('end.replay')}</Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            style={[styles.homeBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            onPress={() => navigation.popToTop()}
+          >
+            <Text style={[styles.homeBtnTxt, { color: colors.text }]}>{t('pause.home')}</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -149,13 +161,14 @@ export default function EndScreen({ route, navigation }: Props) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  // L10 — paddingBottom genereux pour ne jamais couper le bouton "Accueil"
   scrollContent: { paddingBottom: 48, flexGrow: 1 },
-  topBand: { alignItems: 'center', paddingTop: 32, paddingBottom: 36, paddingHorizontal: 20 },
-  topMode: { fontSize: 12, color: 'rgba(255,255,255,0.7)', fontWeight: '600', letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 6 },
+  topBand: { alignItems: 'center', paddingTop: 32, paddingBottom: 36, paddingHorizontal: 20, marginHorizontal: 16, marginTop: 12, borderRadius: 20 },
+  topMode: { fontSize: 12, color: 'rgba(255,255,255,0.8)', fontWeight: '600', letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 6 },
   topTitle: { fontSize: 18, color: '#fff', fontWeight: '500', marginBottom: 16 },
   topScore: { fontSize: 56, color: '#fff', fontWeight: '800', lineHeight: 60 },
-  topScoreLbl: { fontSize: 14, color: 'rgba(255,255,255,0.7)', marginTop: 4 },
+  topScoreLbl: { fontSize: 14, color: 'rgba(255,255,255,0.8)', marginTop: 4 },
+  newBestPill: { marginTop: 14, backgroundColor: 'rgba(255,255,255,0.22)', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 },
+  newBestTxt: { color: '#fff', fontWeight: '800', fontSize: 13 },
 
   badgeUnlockContainer: { marginHorizontal: 20, marginTop: 20, borderRadius: 14, padding: 16, borderWidth: 1 },
   badgeUnlockTitle: { fontSize: 14, fontWeight: '800', color: '#B8860B', marginBottom: 12, textAlign: 'center' },
@@ -170,7 +183,7 @@ const styles = StyleSheet.create({
   statsCard: { marginHorizontal: 20, marginTop: 16, borderRadius: 14, borderWidth: 1, overflow: 'hidden' },
   statRow: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingHorizontal: 18, paddingVertical: 14, borderBottomWidth: 1,
+    paddingHorizontal: 18, paddingVertical: 14,
   },
   statLabel: { fontSize: 14 },
   statValue: { fontSize: 14, fontWeight: '600' },

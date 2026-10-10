@@ -1,3 +1,4 @@
+import type { SQLiteDatabase } from 'expo-sqlite';
 import { getDatabase } from '../database/init';
 import { getDueEvents } from '../services/repetitionService';
 import { getEraDistribution, getLanguagePref } from '../services/settingsService';
@@ -54,7 +55,7 @@ const DEFAULT_EXCLUDE_RECENT = 50;
 /**
  * Récupère les couples (event_source, event_id) des N dernières parties.
  */
-async function getRecentEventKeys(db: any, limit: number): Promise<Set<string>> {
+async function getRecentEventKeys(db: SQLiteDatabase, limit: number): Promise<Set<string>> {
   if (limit <= 0) return new Set();
   const rows = await db.getAllAsync<{ event_source: string; event_id: string }>(
     `SELECT event_source, event_id FROM event_history
@@ -62,7 +63,7 @@ async function getRecentEventKeys(db: any, limit: number): Promise<Set<string>> 
      LIMIT ?`,
     [limit]
   );
-  return new Set(rows.map((r: any) => `${r.event_source}:${r.event_id}`));
+  return new Set(rows.map((r) => `${r.event_source}:${r.event_id}`));
 }
 
 /**
@@ -70,7 +71,7 @@ async function getRecentEventKeys(db: any, limit: number): Promise<Set<string>> 
  * Filtre côté JS pour exclure les IDs récents.
  */
 async function pickRandomFiltered(
-  db: any,
+  db: SQLiteDatabase,
   table: 'events' | 'wiki_events',
   where: string,
   params: (string | number)[],
@@ -194,6 +195,10 @@ export async function getRandomEvent(filter?: EventFilter): Promise<EventData | 
   const total = lc + wc;
 
   if (total === 0) {
+    // Mode filtré (catégorie / siècle) sans aucun événement correspondant :
+    // on ne triche pas en servant un événement hors filtre, l'écran de jeu
+    // affichera « aucun événement disponible ».
+    if (filter?.category || userPickedRange) return null;
     // Fallback 1 : tirage sans filtres ères mais en gardant lang sur wiki.
     const wcAny = await db.getFirstAsync<{ c: number }>(
       `SELECT COUNT(*) as c FROM wiki_events WHERE lang = ?`, [lang]

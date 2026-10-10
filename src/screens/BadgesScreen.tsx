@@ -1,26 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
-import { getUnlockedBadges, Badge } from '../services/badgeService';
+import { getUnlockedBadges, Badge, BADGE_ICONS, getBadgeName, getBadgeDescription } from '../services/badgeService';
 import { useT, useLanguage } from '../i18n/LanguageContext';
 import EmptyState from '../components/EmptyState';
-
-const BADGE_ICONS: Record<string, string> = {
-  maitre_antiquite:        '🏛️',
-  expert_moyen_age:        '🏰',
-  cartographe_renaissance: '🧭',
-  chroniqueur_lumieres:    '📜',
-  erudit_xix:              '🎩',
-  temoin_xxe:              '📻',
-  temoin_xxie:             '📱',
-  premier_pas:             '🌱',
-  archiviste:              '📚',
-  historien:               '📖',
-  marathonien:             '🏃',
-  perfectionniste:         '🎯',
-  oracle:                  '👁️',
-  chasseur_serie:          '🔥',
-};
 
 const LOCALE_FOR_LANG: Record<string, string> = {
   fr: 'fr-FR',
@@ -50,34 +33,26 @@ export default function BadgesScreen() {
   // L9 Pack A — empty state quand aucun badge n'a encore été débloqué
   if (loaded && unlockedCount === 0 && badges.length > 0) {
     return (
-      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-        <Text style={[styles.title, { color: colors.text, padding: 16 }]}>
-          {t('badges.title')}
-        </Text>
+      <View style={[styles.safe, { backgroundColor: colors.background }]}>
         <EmptyState
           emoji="🏅"
           title={t('badges.emptyTitle')}
           description={t('badges.emptyDesc')}
         />
-      </SafeAreaView>
+      </View>
     );
   }
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+    <View style={[styles.safe, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <Text style={[styles.title, { color: colors.text }]}>{t('badges.title')}</Text>
         <Text style={[styles.subtitle, { color: colors.textDim }]}>
           {t('badges.counter', { unlocked: unlockedCount, total: badges.length })}
         </Text>
         <View style={styles.grid}>
           {badges.map((badge) => {
-            const nameKey = `badges.items.${badge.id}.name`;
-            const descKey = `badges.items.${badge.id}.desc`;
-            const tName = t(nameKey);
-            const tDesc = t(descKey);
-            const labelToShow = tName === nameKey || tName.startsWith('[missing') ? badge.label : tName;
-            const descToShow = tDesc === descKey || tDesc.startsWith('[missing') ? badge.description : tDesc;
+            const labelToShow = getBadgeName(badge);
+            const descToShow = getBadgeDescription(badge);
 
             return (
               <View
@@ -114,7 +89,7 @@ export default function BadgesScreen() {
           })}
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -123,16 +98,17 @@ const styles = StyleSheet.create({
   scroll: { padding: 16 },
   title: { fontSize: 22, fontWeight: '700' },
   subtitle: { fontSize: 13, marginTop: 4, marginBottom: 16 },
-  grid: { gap: 12 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
   badgeCard: {
+    width: '48.5%',
     borderRadius: 12,
     borderWidth: 1,
     padding: 16,
     alignItems: 'center',
   },
   badgeIcon: { fontSize: 32, marginBottom: 8 },
-  badgeLabel: { fontSize: 16, fontWeight: '700', marginBottom: 4 },
-  badgeDesc: { fontSize: 13, marginBottom: 8, textAlign: 'center' },
+  badgeLabel: { fontSize: 15, fontWeight: '700', marginBottom: 4, textAlign: 'center' },
+  badgeDesc: { fontSize: 12, marginBottom: 8, textAlign: 'center' },
   badgeDate: { fontSize: 11 },
   lockedText: { fontSize: 13, fontStyle: 'italic' },
 });

@@ -2,38 +2,51 @@
   "expo": {
     "name": "Chrono-Chasseur",
     "slug": "ChronoChasseur",
-    "version": "1.6.5",
+    "version": "1.7.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "splash": {
-      "image": "./assets/splash.png",
+      "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#FAF5EB"
     },
     "userInterfaceStyle": "automatic",
-    "assetBundlePatterns": ["**/*"],
     "android": {
       "package": "com.drexaxm.ChronoChasseur",
-      "versionCode": 26,
+      "versionCode": 27,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#FAF5EB"
-      }
+      },
+      "permissions": [
+        "POST_NOTIFICATIONS",
+        "VIBRATE"
+      ],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.drexaxm.ChronoChasseur",
-      "buildNumber": "26"
+      "buildNumber": "27"
     },
-    "plugins": ["expo-sqlite"],
+    "plugins": [
+      "expo-sqlite",
+      "expo-localization",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#C8A24B"
+        }
+      ],
+      "./plugins/withReleaseSigning"
+    ],
     "extra": {
       "eas": {
         "projectId": "54e846bd-4eba-4962-93e5-942e47e7ae63"
       }
-    },
-    "notification": {
-      "icon": "./assets/notification-icon.png",
-      "color": "#C8A24B"
     }
   }
 }

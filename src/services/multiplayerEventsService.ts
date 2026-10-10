@@ -5,7 +5,7 @@
  */
 
 import { getDatabase } from '../database/init';
-import { stripDates, enrichTitle } from './wikiEventsService';
+import { enrichTitle } from './wikiEventsService';
 import { extractCountry } from '../utils/country';
 import type { WikiLang } from './wikiEventsService';
 
@@ -106,9 +106,9 @@ export async function pickMultiplayerEvents(
   return picked.map<MultiplayerEvent>(({ row, src }) => {
     const rawTitle = (row.title ?? '').trim();
     const rawDesc  = (row.desc  ?? '').trim();
-    const stripped = stripDates(rawTitle, rawDesc, row.year);
-    const title = enrichTitle(stripped.title, stripped.desc);
-    let desc  = stripped.desc;
+    // Texte intact : la carte masque elle-même les indices de date à l'affichage.
+    const title = enrichTitle(rawTitle, rawDesc);
+    let desc  = rawDesc;
     if (desc.length > MAX_DESC_CHARS) {
       desc = desc.slice(0, MAX_DESC_CHARS - 1).trimEnd() + '…';
     }

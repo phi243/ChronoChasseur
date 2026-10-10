@@ -1,72 +1,105 @@
-import React from 'react';
-import { Modal, View, Text, TouchableOpacity, StyleSheet, Alert } from 'react-native';
+import React, { useState } from 'react';
+import { Modal, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
 
 interface PauseModalProps {
   visible: boolean;
+  /** true dès qu'au moins un événement a été joué (« Terminer » a alors un sens). */
+  canFinish?: boolean;
   onResume: () => void;
   onRestart: () => void;
   onHome: () => void;
+  onFinish?: () => void;
 }
 
+type PendingAction = 'restart' | 'home' | null;
+
 /**
- * Modal de pause (L7 — Pack B Polish).
+ * Menu pause : Reprendre / Terminer et voir le score / Recommencer / Accueil.
  *
- * Affichage :
- *   - Titre « Pause / Paused / 已暂停 / etc. »
- *   - 3 boutons : Reprendre / Recommencer / Accueil
- *   - Confirm dialogs natifs sur Recommencer + Accueil pour éviter les pertes de score accidentelles.
- *
- * Toutes les chaînes passent par `useT()` → traduction automatique selon la langue active.
+ * Les confirmations s'affichent DANS la carte (pas de boîte système grise),
+ * pour garder la même apparence que le reste de l'app.
  */
-export default function PauseModal({ visible, onResume, onRestart, onHome }: PauseModalProps) {
+export default function PauseModal({
+  visible, canFinish = false, onResume, onRestart, onHome, onFinish,
+}: PauseModalProps) {
   const { colors } = useTheme();
   const t = useT();
+  const [pending, setPending] = useState<PendingAction>(null);
 
-  const confirmRestart = () => {
-    Alert.alert(t('pause.title'), t('pause.confirmRestart'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      { text: t('pause.restart'), style: 'destructive', onPress: onRestart },
-    ]);
-  };
-
-  const confirmHome = () => {
-    Alert.alert(t('pause.title'), t('pause.confirmHome'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      { text: t('pause.home'), style: 'destructive', onPress: onHome },
-    ]);
-  };
+  const close = () => { setPending(null); onResume(); };
+  const run = (fn: () => void) => { setPending(null); fn(); };
 
   return (
-    <Modal transparent visible={visible} animationType="fade" onRequestClose={onResume}>
-      <View style={[styles.backdrop, { backgroundColor: 'rgba(0,0,0,0.55)' }]}>
+    <Modal transparent visible={visible} animationType="fade" statusBarTranslucent onRequestClose={close}>
+      <View style={styles.backdrop}>
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Text style={[styles.title, { color: colors.text }]}>{t('pause.title')}</Text>
+          <View style={[styles.strip, { backgroundColor: colors.primary }]} />
+          {pending ? (
+            <View style={styles.inner}>
+              <Text style={[styles.title, { color: colors.text }]}>
+                {pending === 'restart' ? t('pause.restart') : t('pause.home')}
+              </Text>
+              <Text style={[styles.message, { color: colors.textDim }]}>
+                {pending === 'restart' ? t('pause.confirmRestart') : t('pause.confirmHome')}
+              </Text>
+              <View style={styles.row}>
+                <TouchableOpacity
+                  style={[styles.btn, styles.flex, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}
+                  onPress={() => setPending(null)}
+                  activeOpacity={0.85}
+                >
+                  <Text style={[styles.btnText, { color: colors.text }]}>{t('common.cancel')}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.btn, styles.flex, { backgroundColor: colors.primary }]}
+                  onPress={() => run(pending === 'restart' ? onRestart : onHome)}
+                  activeOpacity={0.85}
+                >
+                  <Text style={[styles.btnText, { color: '#fff' }]}>{t('common.confirm')}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : (
+            <View style={styles.inner}>
+              <Text style={[styles.title, { color: colors.text }]}>{t('pause.title')}</Text>
 
-          <TouchableOpacity
-            style={[styles.btn, { backgroundColor: colors.primary }]}
-            onPress={onResume}
-            activeOpacity={0.85}
-          >
-            <Text style={[styles.btnText, { color: '#fff' }]}>▶  {t('pause.resume')}</Text>
-          </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.btn, { backgroundColor: colors.primary }]}
+                onPress={close}
+                activeOpacity={0.85}
+              >
+                <Text style={[styles.btnText, { color: '#fff' }]}>▶  {t('pause.resume')}</Text>
+              </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[styles.btn, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}
-            onPress={confirmRestart}
-            activeOpacity={0.85}
-          >
-            <Text style={[styles.btnText, { color: colors.text }]}>↻  {t('pause.restart')}</Text>
-          </TouchableOpacity>
+              {canFinish && onFinish && (
+                <TouchableOpacity
+                  style={[styles.btn, { backgroundColor: colors.background, borderColor: colors.primary, borderWidth: 1.5 }]}
+                  onPress={() => run(onFinish)}
+                  activeOpacity={0.85}
+                >
+                  <Text style={[styles.btnText, { color: colors.primary }]}>🏁  {t('pause.finish')}</Text>
+                </TouchableOpacity>
+              )}
 
-          <TouchableOpacity
-            style={[styles.btn, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}
-            onPress={confirmHome}
-            activeOpacity={0.85}
-          >
-            <Text style={[styles.btnText, { color: colors.text }]}>⌂  {t('pause.home')}</Text>
-          </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.btn, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}
+                onPress={() => setPending('restart')}
+                activeOpacity={0.85}
+              >
+                <Text style={[styles.btnText, { color: colors.text }]}>↻  {t('pause.restart')}</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.btn, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}
+                onPress={() => setPending('home')}
+                activeOpacity={0.85}
+              >
+                <Text style={[styles.btnText, { color: colors.text }]}>⌂  {t('pause.home')}</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
       </View>
     </Modal>
@@ -74,21 +107,14 @@ export default function PauseModal({ visible, onResume, onRestart, onHome }: Pau
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  card: {
-    width: '100%',
-    maxWidth: 360,
-    borderRadius: 18,
-    padding: 22,
-    borderWidth: 1,
-    gap: 12,
-  },
-  title: { fontSize: 22, fontWeight: '800', textAlign: 'center', marginBottom: 8 },
-  btn: {
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
+  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: 'rgba(0,0,0,0.55)' },
+  card: { width: '100%', maxWidth: 360, borderRadius: 20, borderWidth: 1, overflow: 'hidden' },
+  strip: { height: 6, width: '100%' },
+  inner: { padding: 22, gap: 12 },
+  title: { fontSize: 22, fontWeight: '800', textAlign: 'center', marginBottom: 4 },
+  message: { fontSize: 14, lineHeight: 20, textAlign: 'center', marginBottom: 4 },
+  row: { flexDirection: 'row', gap: 10 },
+  flex: { flex: 1 },
+  btn: { paddingVertical: 14, paddingHorizontal: 16, borderRadius: 12, alignItems: 'center' },
   btnText: { fontSize: 16, fontWeight: '700' },
 });

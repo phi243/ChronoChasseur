@@ -1,6 +1,6 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { i18n, setLanguage as applyLanguage, detectDeviceLanguage, LangCode, SUPPORTED_LANGUAGES } from './index';
-import { getSettings, setLanguagePref } from '../services/settingsService';
+import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { i18n, setLanguage as applyLanguage, LangCode, SUPPORTED_LANGUAGES } from './index';
+import { getLanguagePref, setLanguagePref } from '../services/settingsService';
 
 interface LanguageContextValue {
   language: LangCode;
@@ -12,45 +12,31 @@ interface LanguageContextValue {
 
 const LanguageContext = createContext<LanguageContextValue | null>(null);
 
+/**
+ * Fournit la langue active. Les réglages sont déjà chargés par App.tsx avant
+ * le montage (et la langue du téléphone détectée au premier lancement), donc
+ * on initialise l'état de façon synchrone — pas de flash en français.
+ */
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [language, setLanguageState] = useState<LangCode>('fr');
+  const [language, setLanguageState] = useState<LangCode>(() => {
+    const initial = getLanguagePref();
+    applyLanguage(initial);
+    return initial;
+  });
   const [bumpKey, setBumpKey] = useState(0);
 
-  // Au boot : on lit la pref persistée (settingsService) ; à défaut, langue OS.
-  useEffect(() => {
-    (async () => {
-      try {
-        const s = await getSettings();
-        const stored = s.language as LangCode | undefined;
-        if (stored && SUPPORTED_LANGUAGES.some((l) => l.code === stored)) {
-          applyLanguage(stored);
-          setLanguageState(stored);
-        } else {
-          const detected = detectDeviceLanguage();
-          applyLanguage(detected);
-          setLanguageState(detected);
-        }
-      } catch {
-        applyLanguage('fr');
-        setLanguageState('fr');
-      } finally {
-        setBumpKey((k) => k + 1);
-      }
-    })();
-  }, []);
-
-  const setLanguage = async (code: LangCode) => {
+  const setLanguage = useCallback(async (code: LangCode) => {
     applyLanguage(code);
     setLanguageState(code);
     setBumpKey((k) => k + 1);
     try {
       await setLanguagePref(code);
     } catch {}
-  };
+  }, []);
 
   const value = useMemo<LanguageContextValue>(
     () => ({ language, setLanguage, availableLanguages: SUPPORTED_LANGUAGES, bumpKey }),
-    [language, bumpKey]
+    [language, bumpKey, setLanguage],
   );
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
@@ -62,13 +48,17 @@ export function useLanguage(): LanguageContextValue {
   return ctx;
 }
 
+type TFunction = (key: string, params?: Record<string, string | number>) => string;
+
 /**
- * Hook utilitaire : raccourci pour `t(key, params)` qui forces un re-render
- * automatique quand la langue change (via `bumpKey`).
+ * Hook de traduction. La fonction renvoyée change d'identité quand la langue
+ * change, ce qui suffit à re-rendre (et à recalculer les `useMemo([t])`).
  */
-export function useT(): (key: string, params?: Record<string, string | number>) => string {
+export function useT(): TFunction {
   const { bumpKey } = useLanguage();
-  // bumpKey est lu pour déclencher re-render ; pas besoin de l'utiliser dans la fct
-  void bumpKey;
-  return (key: string, params?: Record<string, string | number>) => i18n.t(key, params);
+  return useMemo<TFunction>(
+    () => (key, params) => i18n.t(key, params),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [bumpKey],
+  );
 }

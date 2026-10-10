@@ -1,25 +1,11 @@
 import React, { forwardRef, useImperativeHandle, useRef, useState, useEffect } from 'react';
-import { View, Text, StyleSheet, NativeSyntheticEvent, NativeScrollEvent, Animated } from 'react-native';
+import { View, Text, StyleSheet, NativeSyntheticEvent, NativeScrollEvent, Animated, TouchableOpacity } from 'react-native';
 import { PinchGestureHandler, State, ScrollView, PanGestureHandler } from 'react-native-gesture-handler';
-import { START_YEAR, END_YEAR, EXTRA_PADDING, ERAS } from '../constants/game';
+import { START_YEAR, END_YEAR, EXTRA_PADDING, ERAS, getEraLabel, formatYear } from '../constants/game';
 import { useT } from '../i18n/LanguageContext';
 
 const PERIODS = ERAS;
 const NUM_ERAS = PERIODS.length;
-
-/**
- * Mapping ERAS.key -> clé i18n. Si l'ère n'a pas de clé connue, on retombe
- * sur le label hardcodé (sécurité).
- */
-const ERA_KEY_TO_I18N: Record<string, string> = {
-  antiquite:   'eras.antiquity',
-  moyenage:    'eras.middleAges',
-  renaissance: 'eras.renaissance',
-  lumieres:    'eras.enlightenment',
-  xix:         'eras.nineteenth',
-  xx:          'eras.twentieth',
-  xxi:         'eras.twentyFirst',
-};
 
 /**
  * Allocation visuelle :
@@ -33,7 +19,12 @@ const TIMELINE_HEIGHT      = 130;         // hauteur visible du composant
 const ERA_BAND_HEIGHT      = 22;          // bande de couleur en haut
 const PIN_HEIGHT           = TIMELINE_HEIGHT - ERA_BAND_HEIGHT - 10; // pin clipped
 
-const TICK_LABEL_BOX_WIDTH = 70;          // largeur du conteneur de label (pour centrage)
+const TICK_LABEL_BOX_WIDTH = 92;          // largeur du conteneur de label (pour centrage)
+const MIN_TICK_SPACING     = 96;          // écart minimal entre deux graduations (px)
+const TICK_INTERVALS       = [1, 2, 5, 10, 25, 50, 100, 200, 250, 500, 1000];
+const CONTAINER_PADDING    = 20;          // marge horizontale autour du cadre
+const MIN_SCALE            = 1;
+const MAX_SCALE            = 30;
 
 export interface TimelineHandle {
   getLayout: () => Promise<{
@@ -62,21 +53,7 @@ const Timeline = forwardRef<TimelineHandle, Props>(
 
     const t = useT();
 
-    const eraLabel = (era: typeof PERIODS[0]): string => {
-      const key = ERA_KEY_TO_I18N[era.key];
-      if (!key) return era.label;
-      const translated = t(key);
-      // i18n-js renvoie `[missing "xxx" translation]` si la clé est introuvable.
-      // Dans ce cas on retombe sur le label hardcodé.
-      if (typeof translated === 'string' && translated.startsWith('[missing')) return era.label;
-      return translated;
-    };
-
-    const trueLabel = t('end.bestStreak') ? t('common.success') : 'Vrai';
-    // ↑ on n'utilise pas vraiment trueLabel ; "Vrai" reste affiché en mini badge.
-    // Pour rester compatible avec les écrans existants, on garde le mot "Vrai"
-    // (court, multi-langues, sans clé manquante). Si tu veux le traduire on
-    // ajoutera `game.realLabel` plus tard.
+    const eraLabel = (era: typeof PERIODS[0]): string => getEraLabel(era.key);
 
     const scrollRef    = useRef<ScrollView>(null);
     const pinchRef     = useRef(null);
@@ -120,12 +97,28 @@ const Timeline = forwardRef<TimelineHandle, Props>(
       return Math.round(era.yearMin + yearOffset);
     };
 
+    /** Position de défilement à appliquer dès que la nouvelle largeur est rendue. */
+    const pendingScrollX = useRef<number | null>(null);
+
+    /** Applique un zoom en gardant fixe le point `anchorX` (relatif au cadre visible). */
+    const applyZoom = (fromScale: number, fromScrollX: number, toScale: number, anchorX: number) => {
+      const newScale = Math.max(MIN_SCALE, Math.min(toScale, MAX_SCALE));
+      const ratio = newScale / fromScale;
+      const maxScroll = Math.max(0, NUM_ERAS * BASE_PIXELS_PER_ERA * newScale + EXTRA_PADDING - containerWidth);
+      const target = Math.max(0, Math.min((fromScrollX + anchorX) * ratio - anchorX, maxScroll));
+      pendingScrollX.current = target;
+      setScale(newScale);
+      scrollRef.current?.scrollTo({ x: target, animated: false });
+    };
+
     const onPinchStateChange = (event: any) => {
       if (event.nativeEvent.state === State.ACTIVE) {
         pinchActive.current = true;
         baseScale.current   = scale;
         baseScrollX.current = scrollXRef.current;
-        pinchFocalX.current = event.nativeEvent.focalX;
+        // focalX est relatif au conteneur (qui a une marge intérieure) : on le
+        // ramène au repère du cadre de la frise.
+        pinchFocalX.current = Math.max(0, Math.min(containerWidth, event.nativeEvent.focalX - CONTAINER_PADDING));
       } else if (event.nativeEvent.state === State.END || event.nativeEvent.state === State.CANCELLED) {
         pinchActive.current = false;
       }
@@ -133,15 +126,19 @@ const Timeline = forwardRef<TimelineHandle, Props>(
 
     const onPinchEvent = (event: any) => {
       if (!pinchActive.current) return;
-      const newScale = Math.max(1, Math.min(baseScale.current * event.nativeEvent.scale, 30));
-      setScale(newScale);
-      const ratio = newScale / baseScale.current;
-      const focalX = pinchFocalX.current;
-      let newScrollX = (baseScrollX.current + focalX) * ratio - focalX;
-      const newPxPerEra = BASE_PIXELS_PER_ERA * newScale;
-      const maxScroll = Math.max(0, NUM_ERAS * newPxPerEra + EXTRA_PADDING - containerWidth);
-      newScrollX = Math.max(0, Math.min(newScrollX, maxScroll));
-      scrollRef.current?.scrollTo({ x: newScrollX, animated: false });
+      applyZoom(baseScale.current, baseScrollX.current, baseScale.current * event.nativeEvent.scale, pinchFocalX.current);
+    };
+
+    /** Boutons − / + : zoom centré sur le milieu de la frise visible. */
+    const zoomBy = (factor: number) => {
+      applyZoom(scale, scrollXRef.current, scale * factor, containerWidth / 2);
+    };
+
+    const onContentSizeChange = () => {
+      if (pendingScrollX.current !== null) {
+        scrollRef.current?.scrollTo({ x: pendingScrollX.current, animated: false });
+        if (!pinchActive.current) pendingScrollX.current = null;
+      }
     };
 
     const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -152,11 +149,13 @@ const Timeline = forwardRef<TimelineHandle, Props>(
     useImperativeHandle(ref, () => ({
       getLayout: () =>
         new Promise((resolve) => {
-          if (containerRef.current) {
-            containerRef.current.measureInWindow((x, y, width, height) =>
-              resolve({ x, y, width, height, contentWidth: CONTENT_WIDTH, scrollX: scrollXRef.current })
-            );
+          if (!containerRef.current) {
+            resolve({ x: 0, y: -10000, width: 0, height: 0, contentWidth: CONTENT_WIDTH, scrollX: scrollXRef.current });
+            return;
           }
+          containerRef.current.measureInWindow((x, y, width, height) =>
+            resolve({ x, y, width, height, contentWidth: CONTENT_WIDTH, scrollX: scrollXRef.current })
+          );
         }),
       scrollToYear: (year: number) => {
         const x = getXForYear(year);
@@ -203,17 +202,9 @@ const Timeline = forwardRef<TimelineHandle, Props>(
 
       // Cible : ~70-100 px entre 2 ticks (label 4-5 chars + marge)
       // interval (en années) = ~80 / eraPxPerYear, arrondi à une "belle" valeur
-      let interval: number;
-      if      (eraPxPerYear >= 80)   interval = 1;
-      else if (eraPxPerYear >= 35)   interval = 2;
-      else if (eraPxPerYear >= 14)   interval = 5;
-      else if (eraPxPerYear >= 7)    interval = 10;
-      else if (eraPxPerYear >= 3.5)  interval = 25;
-      else if (eraPxPerYear >= 1.4)  interval = 50;
-      else if (eraPxPerYear >= 0.7)  interval = 100;
-      else if (eraPxPerYear >= 0.35) interval = 200;
-      else if (eraPxPerYear >= 0.14) interval = 500;
-      else                           interval = 1000;
+      // Plus petit intervalle « rond » laissant au moins MIN_TICK_SPACING px entre
+      // deux graduations (les libellés « 2500 av. J.-C. » ne se chevauchent pas).
+      const interval = TICK_INTERVALS.find((i) => i * eraPxPerYear >= MIN_TICK_SPACING) ?? 1000;
 
       const ticks: number[] = [];
       const start = Math.ceil(era.yearMin / interval) * interval;
@@ -241,7 +232,30 @@ const Timeline = forwardRef<TimelineHandle, Props>(
         onHandlerStateChange={onPinchStateChange}
       >
         <View style={styles.container}>
-          <Text style={styles.titleSection}>{t('game.timelineTitle').toUpperCase()}</Text>
+          <View style={styles.titleRow}>
+            <Text style={styles.titleSection}>{t('game.timelineTitle').toUpperCase()}</Text>
+            <Text style={styles.zoomHint} numberOfLines={1}>{t('game.pinchHint')}</Text>
+            <TouchableOpacity
+              style={[styles.zoomBtn, scale <= MIN_SCALE && styles.zoomBtnDisabled]}
+              onPress={() => zoomBy(0.5)}
+              disabled={scale <= MIN_SCALE}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={t('game.zoomOut')}
+            >
+              <Text style={styles.zoomBtnTxt}>−</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.zoomBtn, scale >= MAX_SCALE && styles.zoomBtnDisabled]}
+              onPress={() => zoomBy(2)}
+              disabled={scale >= MAX_SCALE}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={t('game.zoomIn')}
+            >
+              <Text style={styles.zoomBtnTxt}>+</Text>
+            </TouchableOpacity>
+          </View>
           <View
             ref={containerRef}
             style={styles.timelineBox}
@@ -254,6 +268,7 @@ const Timeline = forwardRef<TimelineHandle, Props>(
               scrollEnabled={!isDraggingPin}
               showsHorizontalScrollIndicator={false}
               onScroll={handleScroll}
+              onContentSizeChange={onContentSizeChange}
               scrollEventThrottle={16}
             >
               <View style={[styles.timeline, { width: CONTENT_WIDTH }]}>
@@ -273,11 +288,19 @@ const Timeline = forwardRef<TimelineHandle, Props>(
                         borderRightWidth: i < NUM_ERAS - 1 ? 1 : 0,
                         borderColor: 'rgba(0,0,0,0.18)',
                         justifyContent: 'center',
-                        alignItems: 'center',
                         overflow: 'hidden',
                       }}
                     >
-                      <Text style={styles.eraBandLabel} numberOfLines={1} adjustsFontSizeToFit>
+                      {/* Libellé « collant » : reste visible même quand l'ère est très zoomée. */}
+                      <Text
+                        style={[styles.eraBandLabel, {
+                          marginLeft: pixelsPerEra <= containerWidth
+                            ? 0
+                            : Math.max(6, Math.min(scrollX - i * pixelsPerEra + 6, pixelsPerEra - 140)),
+                          textAlign: pixelsPerEra <= containerWidth ? 'center' : 'left',
+                        }]}
+                        numberOfLines={1}
+                      >
                         {eraLabel(p)}
                       </Text>
                     </View>
@@ -288,9 +311,14 @@ const Timeline = forwardRef<TimelineHandle, Props>(
                 <View style={[styles.line, { width: NUM_ERAS * pixelsPerEra }]} />
 
                 {/* ===== Ticks par-ère (label CENTRÉ sur le tick) ===== */}
-                {PERIODS.flatMap((era) =>
-                  buildEraTicks(era).map((year) => {
+                {PERIODS.flatMap((era, eraIdx) => {
+                  // Ne dessine que les ères visibles (± un écran) : zoom fluide même à ×30.
+                  const eraLeft = eraIdx * pixelsPerEra;
+                  const margin = Math.max(containerWidth, 300);
+                  if (eraLeft + pixelsPerEra < scrollX - margin || eraLeft > scrollX + containerWidth + margin) return [];
+                  return buildEraTicks(era).map((year) => {
                     const posX = getXForYear(year);
+                    if (posX < scrollX - margin || posX > scrollX + containerWidth + margin) return null;
                     return (
                       <View
                         key={`${era.key}-${year}`}
@@ -301,12 +329,12 @@ const Timeline = forwardRef<TimelineHandle, Props>(
                       >
                         <View style={styles.tickLine} />
                         <Text style={styles.tickLabel} numberOfLines={1}>
-                          {year < 0 ? `${Math.abs(year)} ${t('common.bc')}` : year}
+                          {formatYear(year)}
                         </Text>
                       </View>
                     );
-                  })
-                )}
+                  });
+                })}
 
                 {/* ===== Marqueur joueur (orange) ===== */}
                 {playerMarkerX !== null && (
@@ -319,7 +347,7 @@ const Timeline = forwardRef<TimelineHandle, Props>(
                     <Animated.View style={[styles.playerMarkerContainer, { left: playerMarkerX - 20 }]}>
                       {!showResult && (
                         <View style={styles.tooltip}>
-                          <Text style={styles.tooltipText}>~ {Math.round(playerYear!)} ?</Text>
+                          <Text style={styles.tooltipText} numberOfLines={1}>~ {formatYear(Math.round(playerYear!))}</Text>
                         </View>
                       )}
                       <View style={styles.playerMarkerLine} />
@@ -350,7 +378,12 @@ const Timeline = forwardRef<TimelineHandle, Props>(
 
 const styles = StyleSheet.create({
   container:    { paddingHorizontal: 20, marginTop: 10 },
-  titleSection: { color: '#4A6B8C', fontSize: 12, fontWeight: '700', marginBottom: 8, letterSpacing: 1 },
+  titleRow:     { flexDirection: 'row', alignItems: 'center', marginBottom: 6, gap: 8 },
+  titleSection: { color: '#4A6B8C', fontSize: 12, fontWeight: '700', letterSpacing: 1 },
+  zoomHint:     { flex: 1, color: '#7A8CA3', fontSize: 10, textAlign: 'right' },
+  zoomBtn:      { width: 30, height: 26, borderRadius: 6, backgroundColor: '#131F33', alignItems: 'center', justifyContent: 'center' },
+  zoomBtnDisabled: { opacity: 0.35 },
+  zoomBtnTxt:   { color: '#fff', fontSize: 16, fontWeight: '800', lineHeight: 18 },
   timelineBox:  { height: TIMELINE_HEIGHT, backgroundColor: '#131F33', borderRadius: 8, overflow: 'hidden' },
   timeline:     { height: '100%', position: 'relative', paddingTop: ERA_BAND_HEIGHT + 4 },
 
@@ -386,12 +419,12 @@ const styles = StyleSheet.create({
   playerMarkerLine: { width: 3, height: PIN_HEIGHT - 22, backgroundColor: '#F2994A', marginTop: 22 },
   tooltip: {
     backgroundColor: '#F2994A',
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
     paddingVertical: 3,
     borderRadius: 6,
     position: 'absolute',
     top: 0,
-    width: 70,
+    minWidth: 70,
     alignItems: 'center',
   },
   tooltipText: { color: '#fff', fontSize: 11, fontWeight: 'bold' },

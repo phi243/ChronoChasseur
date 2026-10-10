@@ -22,10 +22,11 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity, SafeAreaView,
-  StatusBar, ScrollView, TextInput, ActivityIndicator, Alert,
+  View, Text, StyleSheet, TouchableOpacity,
+  StatusBar, ScrollView, TextInput, ActivityIndicator,
   KeyboardAvoidingView, Platform, findNodeHandle,
 } from 'react-native';
+import { useDialog } from '../components/AppDialog';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
@@ -36,7 +37,7 @@ import {
 } from '../services/settingsService';
 import {
   createRoom, joinRoom, normalizeCode, isValidCode,
-  validatePseudo, generateDefaultPseudo,
+  validatePseudo, generateDefaultPseudo, multiplayerErrorKey,
 } from '../services/multiplayerService';
 import {
   initFirebase, isFirebaseReady, ensureAnonymousAuth,
@@ -49,7 +50,9 @@ export default function MultiplayerHomeScreen() {
   const { colors, theme } = useTheme();
   const navigation = useNavigation<Nav>();
   const t = useT();
+  const dialog = useDialog();
   const { language } = useLanguage();
+  const showError = (message: string) => dialog.show({ title: t('common.error'), message });
 
   const [pseudo, setPseudo] = useState<string>(getMultiplayerPseudo() || '');
   const [editing, setEditing] = useState<boolean>(!getMultiplayerPseudo());
@@ -123,15 +126,15 @@ export default function MultiplayerHomeScreen() {
   const onSavePseudo = async () => {
     const err = validatePseudo(pseudoDraft);
     if (err === 'too-short') {
-      Alert.alert(t('common.error'), t('multiplayer.pseudoTooShort'));
+      showError(t('multiplayer.pseudoTooShort'));
       return;
     }
     if (err === 'too-long') {
-      Alert.alert(t('common.error'), t('multiplayer.pseudoTooLong'));
+      showError(t('multiplayer.pseudoTooLong'));
       return;
     }
     if (err === 'invalid-chars') {
-      Alert.alert(t('common.error'), t('multiplayer.pseudoInvalidChars'));
+      showError(t('multiplayer.pseudoInvalidChars'));
       return;
     }
     const trimmed = pseudoDraft.trim();
@@ -142,12 +145,12 @@ export default function MultiplayerHomeScreen() {
 
   const onCreate = async () => {
     if (!pseudo) {
-      Alert.alert(t('common.error'), t('multiplayer.pseudoRequired'));
+      showError(t('multiplayer.pseudoRequired'));
       setEditing(true);
       return;
     }
     if (!fbReady) {
-      Alert.alert(t('common.error'), t('multiplayer.firebaseNotReady'));
+      showError(t('multiplayer.firebaseNotReady'));
       return;
     }
     setBusy('create');
@@ -155,7 +158,7 @@ export default function MultiplayerHomeScreen() {
       const res = await createRoom(pseudo, language as any);
       navigation.replace('MultijoueurLobby', { code: res.code, role: 'host' });
     } catch (err: any) {
-      Alert.alert(t('common.error'), errLabel(t, err?.message));
+      showError(t(multiplayerErrorKey(err?.message)));
     } finally {
       setBusy(null);
     }
@@ -163,17 +166,17 @@ export default function MultiplayerHomeScreen() {
 
   const onJoin = async () => {
     if (!pseudo) {
-      Alert.alert(t('common.error'), t('multiplayer.pseudoRequired'));
+      showError(t('multiplayer.pseudoRequired'));
       setEditing(true);
       return;
     }
     if (!fbReady) {
-      Alert.alert(t('common.error'), t('multiplayer.firebaseNotReady'));
+      showError(t('multiplayer.firebaseNotReady'));
       return;
     }
     const code = normalizeCode(joinCode);
     if (!isValidCode(code)) {
-      Alert.alert(t('common.error'), t('multiplayer.codeInvalid'));
+      showError(t('multiplayer.codeInvalid'));
       return;
     }
     setBusy('join');
@@ -181,18 +184,15 @@ export default function MultiplayerHomeScreen() {
       await joinRoom(code, pseudo);
       navigation.replace('MultijoueurLobby', { code, role: 'guest' });
     } catch (err: any) {
-      Alert.alert(t('common.error'), errLabel(t, err?.message));
+      showError(t(multiplayerErrorKey(err?.message)));
     } finally {
       setBusy(null);
     }
   };
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-      <StatusBar
-        barStyle={theme === 'dark' ? 'light-content' : 'dark-content'}
-        backgroundColor={colors.background}
-      />
+    <View style={[styles.safe, { backgroundColor: colors.background }]}>
+      <StatusBar barStyle="light-content" backgroundColor={colors.primary} />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'padding'}
         keyboardVerticalOffset={Platform.OS === 'android' ? 24 : 0}
@@ -343,24 +343,8 @@ export default function MultiplayerHomeScreen() {
           </Text>
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </View>
   );
-}
-
-/**
- * Traduit un code d'erreur du service multiplayer en libellé i18n.
- */
-function errLabel(t: (k: string) => string, code?: string): string {
-  switch (code) {
-    case 'room-not-found':      return t('multiplayer.errRoomNotFound');
-    case 'room-full':           return t('multiplayer.errRoomFull');
-    case 'room-in-progress':    return t('multiplayer.errRoomInProgress');
-    case 'invalid-code':        return t('multiplayer.codeInvalid');
-    case 'auth-failed':         return t('multiplayer.errAuthFailed');
-    case 'firebase-not-ready':  return t('multiplayer.firebaseNotReady');
-    case 'room-create-collision': return t('multiplayer.errCreateRetry');
-    default:                    return t('multiplayer.errGeneric');
-  }
 }
 
 const styles = StyleSheet.create({

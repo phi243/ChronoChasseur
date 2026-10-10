@@ -10,6 +10,9 @@ const en = {
   app: {
     name: 'Chrono-Chasseur',
     tagline: 'Place events on the timeline',
+    loadingSettings: 'Loading preferences…',
+    loadingEvents: 'Preparing events…',
+    startupError: 'Startup failed. Check available storage and try again.',
   },
 
   common: {
@@ -40,6 +43,7 @@ const en = {
     score: 'Score',
     points: 'points',
     play: 'Play',
+    networkError: 'Could not reach Wikipedia. Check your Internet connection and try again.',
   },
 
   eras: {
@@ -54,14 +58,38 @@ const en = {
   },
 
   modes: {
-    marathon:        { name: 'Marathon',        desc: 'Play until 3 mistakes.' },
-    sprint:          { name: 'Sprint',          desc: '90 seconds to place as many events as you can.' },
-    daily:           { name: 'Daily challenge', desc: '7 events, the same for everyone today.' },
-    expert:          { name: 'Expert',          desc: 'No hints, doubled scores.' },
-    duel:            { name: 'Duel',            desc: 'Play against another player on the same device.' },
-    eraTargeted:     { name: 'Era focused',     desc: 'Just one era for the whole game.' },
-    centuryTargeted: { name: 'Century focused', desc: 'A specific century on the timeline.' },
-    countryTargeted: { name: 'Country focused', desc: 'Only events related to a country.' },
+    marathon: {
+      name: 'Marathon',
+      desc: 'Play until 3 mistakes (off by more than 100 years).',
+    },
+    sprint: {
+      name: 'Sprint',
+      desc: '90 seconds to place as many events as you can.',
+    },
+    daily: {
+      name: 'Daily challenge',
+      desc: '7 events, renewed every day.',
+    },
+    expert: {
+      name: 'Expert',
+      desc: 'No hints or categories, 3 lives, double points.',
+    },
+    duel: {
+      name: 'Duel',
+      desc: 'Play against another player on the same device.',
+    },
+    eraTargeted: {
+      name: 'Era focused',
+      desc: 'Just one era for the whole game.',
+    },
+    centuryTargeted: {
+      name: 'Century focused',
+      desc: 'A specific century on the timeline.',
+    },
+    countryTargeted: {
+      name: 'Country focused',
+      desc: 'Only events related to a country.',
+    },
   },
 
   home: {
@@ -83,7 +111,7 @@ const en = {
     modeSprint: 'Sprint',
     modeSprintSub: '90 seconds for max events',
     modeDaily: 'Daily challenge',
-    modeDailySub: '7 events, same for everyone',
+    modeDailySub: '7 events, renewed every day',
     modeExpert: 'Expert',
     modeDuel: 'Local duel',
     modeTheme: 'Themed',
@@ -102,9 +130,10 @@ const en = {
     encyclopediaProgress: '{{seen}} / {{total}} discovered',
     myStats: 'My stats',
     myBadges: 'My badges',
-    /* L13 */
     multiplayerSection: 'Play online',
     multiplayerSub: 'Create or join a room with another player',
+    xpToNext: '{{n}} XP to reach level {{level}}',
+    dailyComeBack: 'You already completed today\'s challenge. Come back tomorrow for 7 new events!',
   },
 
   modeSelect: {
@@ -148,16 +177,15 @@ const en = {
     centuryBC: '{{n}}th century BC',
     decade: '{{n}}s',
     decadeBC: '{{n}}s BC',
-    /* L15-HF4 — saisie clavier d'une date */
     enterDate: {
-      button:           '⌨ Type a date',
-      title:            'Type a date',
-      subtitle:         'Type the year on your keyboard. Toggle "BC" for negative dates.',
-      bcToggle:         'BC',
-      place:            'Place',
-      helperRange:      'Year between {{min}} and {{max}}.',
+      button: '⌨ Type a date',
+      title: 'Type a date',
+      subtitle: 'Type the year on your keyboard. Toggle "BC" for negative dates.',
+      bcToggle: 'BC',
+      place: 'Place',
+      helperRange: 'Year between {{min}} and {{max}}.',
       helperOutOfRange: 'Year is outside the game range.',
-      helperOk:         '✓ {{year}}',
+      helperOk: '✓ {{year}}',
     },
     timelineTitle: 'Timeline',
     countryNoEventsTitle: 'No events',
@@ -168,6 +196,32 @@ const en = {
     streakMultiplier: 'Streak ×{{n}} (bonus ×{{m}})',
     perfectCombo: 'Perfect combo ×{{n}}',
     viewDetails: 'View details',
+    scoreLabels: {
+      perfect: 'Perfect!',
+      excellent: 'Excellent!',
+      veryGood: 'Very good!',
+      notBad: 'Not bad',
+      approx: 'Rough guess',
+      far: 'Way off',
+    },
+    gap: 'Off by {{value}}',
+    exactYear: 'Exact year!',
+    exactAnswer: 'Correct answer',
+    lifeLost: 'Off by more than {{n}} years: one life lost',
+    livesLeft: '{{n}} live(s) left',
+    livesA11y: '{{n}} lives left',
+    expertBonus: 'Expert mode: points ×2',
+    seeResults: 'See results',
+    cardDrag: 'Drag the card onto the timeline',
+    cardRelease: 'Drop it on the timeline',
+    pinchHint: 'Pinch to zoom',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    noEventsTitle: 'No events available',
+    noEventsBody: 'No event matches this choice yet. Go online to download more, or pick another filter.',
+    reviewEmptyTitle: 'Nothing to review',
+    reviewEmptyBody: 'Play a few games: misplaced events will come back here when it is time to review them.',
+    dailyUnavailableBody: 'Today\'s challenge could not be prepared. Please try again in a moment.',
   },
 
   country: {
@@ -192,8 +246,9 @@ const en = {
     resume: 'Resume',
     restart: 'Restart',
     home: 'Home',
-    confirmRestart: 'Restart? Current score will be lost.',
-    confirmHome: 'Quit? Current score will be lost.',
+    confirmRestart: 'Start a new game? Your current score will be saved.',
+    confirmHome: 'Go back home? Your current score will be saved.',
+    finish: 'Finish and see score',
   },
 
   end: {
@@ -214,7 +269,7 @@ const en = {
     badgesUnlocked: 'Badge(s) unlocked',
     newBadgesUnlocked: 'New badges unlocked!',
     newBadgesShare: 'New badges',
-    eventsPlayed: 'Gap',
+    eventsPlayed: 'Events played',
     avgScorePerEvent: 'Average score / event',
     bestStreak: 'Best streak',
     pointsValue: '{{n}} pts',
@@ -235,20 +290,62 @@ const en = {
     emptyTitle: 'No badges unlocked yet',
     emptyDesc: 'Play a few games to unlock your first badges. Every era and category has its own trophies to win!',
     items: {
-      maitre_antiquite:        { name: 'Master of Antiquity',         desc: 'Average accuracy < 30 years over 20 Antiquity events.' },
-      expert_moyen_age:        { name: 'Middle Ages Expert',          desc: 'Average accuracy < 30 years over 20 Middle Ages events.' },
-      cartographe_renaissance: { name: 'Renaissance Cartographer',    desc: 'Average accuracy < 30 years over 20 events (1500-1699).' },
-      chroniqueur_lumieres:    { name: 'Chronicler of the Enlightenment', desc: 'Average accuracy < 30 years over 20 18th-century events.' },
-      erudit_xix:              { name: '19th-Century Scholar',        desc: 'Average accuracy < 30 years over 20 19th-century events.' },
-      temoin_xxe:              { name: '20th-Century Witness',        desc: 'Average accuracy < 30 years over 20 20th-century events.' },
-      temoin_xxie:             { name: '21st-Century Witness',        desc: 'Average accuracy < 30 years over 20 21st-century events.' },
-      premier_pas:             { name: 'First Step',                  desc: 'Play your first event.' },
-      archiviste:              { name: 'Archivist',                   desc: '50 events played total.' },
-      historien:               { name: 'Historian',                   desc: '200 events played total.' },
-      marathonien:             { name: 'Marathoner',                  desc: '500 events played total.' },
-      perfectionniste:         { name: 'Perfectionist',               desc: '10 consecutive placements under 5 years.' },
-      oracle:                  { name: 'Oracle',                      desc: '3 perfect events (0-year gap) in one session.' },
-      chasseur_serie:          { name: 'Serial Hunter',               desc: 'Reach a streak of 20 in a single session.' },
+      maitre_antiquite: {
+        name: 'Master of Antiquity',
+        desc: 'Average accuracy < 30 years over 20 Antiquity events.',
+      },
+      expert_moyen_age: {
+        name: 'Middle Ages Expert',
+        desc: 'Average accuracy < 30 years over 20 Middle Ages events.',
+      },
+      cartographe_renaissance: {
+        name: 'Renaissance Cartographer',
+        desc: 'Average accuracy < 30 years over 20 events (1500-1699).',
+      },
+      chroniqueur_lumieres: {
+        name: 'Chronicler of the Enlightenment',
+        desc: 'Average accuracy < 30 years over 20 18th-century events.',
+      },
+      erudit_xix: {
+        name: '19th-Century Scholar',
+        desc: 'Average accuracy < 30 years over 20 19th-century events.',
+      },
+      temoin_xxe: {
+        name: '20th-Century Witness',
+        desc: 'Average accuracy < 30 years over 20 20th-century events.',
+      },
+      temoin_xxie: {
+        name: '21st-Century Witness',
+        desc: 'Average accuracy < 30 years over 20 21st-century events.',
+      },
+      premier_pas: {
+        name: 'First Step',
+        desc: 'Play your first event.',
+      },
+      archiviste: {
+        name: 'Archivist',
+        desc: '50 events played total.',
+      },
+      historien: {
+        name: 'Historian',
+        desc: '200 events played total.',
+      },
+      marathonien: {
+        name: 'Marathoner',
+        desc: '500 events played total.',
+      },
+      perfectionniste: {
+        name: 'Perfectionist',
+        desc: '10 consecutive placements under 5 years.',
+      },
+      oracle: {
+        name: 'Oracle',
+        desc: '3 perfect events (0-year gap) in one session.',
+      },
+      chasseur_serie: {
+        name: 'Serial Hunter',
+        desc: 'Reach a streak of 20 in a single session.',
+      },
     },
   },
 
@@ -293,6 +390,7 @@ const en = {
     dateColumn: 'Date',
     gamesColumn: 'Games',
     yourBest: 'Your best',
+    streakShort: 'streak {{n}}',
   },
 
   settings: {
@@ -338,12 +436,20 @@ const en = {
     langLoading: 'Loading events in {{lang}}…',
     langEventsCount: '{{n}} events in {{lang}}',
     langReload: '↻ Reload events in this language',
-    /* L13 */
     multiplayerPseudoLabel: 'Multiplayer nickname',
     multiplayerPseudoDesc: 'The name shown to other players in online rooms (2-16 characters).',
     firebaseStatusLabel: 'Online multiplayer status',
-    firebaseStatusOK: 'Configured and ready',
+    firebaseStatusOK: 'Connected and ready',
     firebaseStatusMissing: 'Configuration missing — see firebaseConfig.ts',
+    replayTutorial: 'Replay the tutorial',
+    resetStats: 'Reset statistics',
+    resetStatsDesc: 'Scores, history, experience and reviews',
+    resetBadges: 'Reset badges',
+    resetAll: 'Reset everything',
+    resetAllDesc: 'Statistics, experience and badges',
+    firebaseStatusConnecting: 'Connecting…',
+    firebaseStatusError: 'Offline or unavailable right now',
+    platform: 'Platform',
   },
 
   stats: {
@@ -429,20 +535,30 @@ const en = {
     next: 'Next',
     start: 'Start',
     skip: 'Skip',
-    slide1: { title: 'Welcome to Chrono-Chasseur', desc: 'Place events on the timeline and earn points.' },
-    slide2: { title: 'Several modes',              desc: 'Marathon, Sprint, Daily challenge, Expert, and more.' },
-    slide3: { title: 'Encyclopedia',               desc: 'Every event discovered grows your collection.' },
-    slide4: { title: 'Ready?',                     desc: 'Pick a mode, drag a card, and try to land just right!' },
+    slide1: {
+      title: 'Welcome to Chrono-Chasseur',
+      desc: 'Place events on the timeline and earn points.',
+    },
+    slide2: {
+      title: 'Several modes',
+      desc: 'Marathon, Sprint, Daily challenge, Expert, and more.',
+    },
+    slide3: {
+      title: 'Encyclopedia',
+      desc: 'Every event discovered grows your collection.',
+    },
+    slide4: {
+      title: 'Ready?',
+      desc: 'Pick a mode, drag a card, and try to land just right!',
+    },
   },
 
-  /* L13 — Online MULTIPLAYER section */
   multiplayer: {
     title: 'Online multiplayer',
     subtitle: 'Play against another player in real time via a room code',
     notConfiguredTitle: '⚠️ Configuration missing',
     notConfiguredBody: 'To enable online multiplayer, the app author must create a Firebase project and fill in the firebaseConfig.ts file. Meanwhile, every other mode keeps working normally.',
     firebaseNotReady: 'Multiplayer is not ready. Check your connection or try again in a moment.',
-
     pseudoSection: 'Your nickname',
     pseudoPlaceholder: 'e.g. Cleopatra, Napo1769…',
     pseudoHelp: '2 to 16 characters. Visible to other players.',
@@ -454,18 +570,14 @@ const en = {
     pseudoTooShort: 'Nickname must be at least 2 characters.',
     pseudoTooLong: 'Nickname must be at most 16 characters.',
     pseudoInvalidChars: 'Invalid characters. Use letters, digits and spaces.',
-
     createSection: 'Create a room',
     createBtn: 'Create a room',
     createBtnSub: 'You become the host — share the code with your opponent',
-
     joinSection: 'Join a room',
     joinBtn: 'Join',
     codeLabel: 'Room code',
     codeInvalid: 'Invalid code. It must be 6 letters/digits.',
-
-    footer: 'Rooms auto-close after inactivity. No personal data is requested — just your nickname.',
-
+    footer: 'The room is deleted as soon as the game ends or a player leaves. No personal data is required, just your nickname.',
     lobbyTitle: 'Waiting room',
     lobbyLoading: 'Connecting to the room…',
     lobbyFooter: 'Tip: share the code by voice or in a message. It stays valid as long as the room is open.',
@@ -473,7 +585,6 @@ const en = {
     codeCopied: 'Code copied to clipboard',
     codeHint: 'Share this code with the person you want to play against.',
     shareMsg: 'Join me on Chrono-Chasseur! Room code: {{code}}',
-
     playersSection: 'Players',
     roleHost: 'Host',
     roleGuest: 'Guest',
@@ -481,17 +592,14 @@ const en = {
     statusReady: 'Ready',
     statusJoined: 'Joined',
     statusWaiting: 'Waiting',
-
-    readyLabel: "I'm ready",
+    readyLabel: 'I\'m ready',
     readyDesc: 'When both of you are ready, the host can start the game.',
-
     startBtn: '▶ Start the game',
     startWaitingGuest: 'Waiting for a guest…',
     startWaitingReady: 'The guest is not ready yet.',
     startReadySub: 'The guest is ready — go ahead!',
     startStubTitle: 'Coming soon',
     startStubBody: 'Multiplayer gameplay will arrive in the next update (L14). For now, the lobby and code-based invitation already work — so you can already test inviting a friend to your room.',
-
     cancelRoomTitle: 'Cancel this room?',
     cancelRoomBody: 'The guest will be sent back to the multiplayer home. You can create a new one afterwards.',
     cancelRoomCta: 'Cancel room',
@@ -500,7 +608,6 @@ const en = {
     leaveRoomCta: 'Leave',
     hostLeftTitle: 'Room closed',
     hostLeftBody: 'The host cancelled the room. Back to multiplayer home.',
-
     errRoomNotFound: 'No room with this code. Double-check with the host.',
     errRoomFull: 'This room is already full (2 players max).',
     errRoomInProgress: 'This game is already in progress.',
@@ -508,29 +615,36 @@ const en = {
     errCreateRetry: 'Code generation error. Try again.',
     errGeneric: 'Something went wrong. Try again.',
     game: {
-        loading:           'Loading the game…',
-        turn:              'Turn {{n}} / {{total}}',
-        yourTurn:          'Your turn!',
-        opponentThinking:  'Opponent is thinking…',
-        placed:            'Card placed!',
-        you:               'You',
-        opponentShort:     'Opp.',
-        quit:              'Quit',
-        quitTitle:         'Quit the game?',
-        quitBody:          'The room will be closed and your opponent will go back to the home screen.',
-        quitCta:           'Quit',
-        opponentLeftTitle: 'Opponent left',
-        opponentLeftBody:  'Your opponent quit the game. You can go back to the multiplayer home.',
-        finished:          'Game over!',
-        youWon:            'You won! 🎉',
-        youLost:           'You lost…',
-        tie:               'Draw!',
-        yourScore:         'Your score',
-        opponentScore:     'Opponent score',
-        ptsSuffix:         'pts',
-        trueYear:          'True year: {{year}}',
-        bc:                'BC',
+      loading: 'Loading the game…',
+      turn: 'Turn {{n}} / {{total}}',
+      yourTurn: 'Your turn!',
+      opponentThinking: 'Opponent is thinking…',
+      placed: 'Card placed!',
+      you: 'You',
+      opponentShort: 'Opp.',
+      quit: 'Quit',
+      quitTitle: 'Quit the game?',
+      quitBody: 'The room will be closed and your opponent will go back to the home screen.',
+      quitCta: 'Quit',
+      opponentLeftTitle: 'Opponent left',
+      opponentLeftBody: 'Your opponent quit the game. You can go back to the multiplayer home.',
+      finished: 'Game over!',
+      youWon: 'You won! 🎉',
+      youLost: 'You lost…',
+      tie: 'Draw!',
+      yourScore: 'Your score',
+      opponentScore: 'Opponent score',
+      ptsSuffix: 'pts',
+      trueYear: 'True year: {{year}}',
+      bc: 'BC',
+      errNoEvents: 'Not enough events for this mode. Pick another one.',
+      opponentLast: 'Opponent: {{guess}} (answer {{truth}}) · +{{pts}} pts',
     },
+    stay: 'Stay',
+    youTag: '(you)',
+    lobbyMode: 'Game mode',
+    lobbyError: 'The connection to the room was lost.',
+    modeClassic: 'Classic',
   },
 
   countries: {
@@ -626,6 +740,71 @@ const en = {
     great: 'Well played!',
     close: 'So close!',
     try: 'Try again?',
+  },
+
+  categories: {
+    science: 'Science & Tech',
+    politique: 'Politics',
+    guerres: 'Wars',
+    art: 'Art & Culture',
+    exploration: 'Exploration',
+    sport: 'Sport',
+    religion: 'Religion',
+    economie: 'Economy',
+    desastre: 'Disasters',
+  },
+
+  eventDetail: {
+    exact: 'Exact date!',
+    gap: 'You were off by {{value}}',
+    inDetail: 'In detail',
+    readWikipedia: 'Read on Wikipedia',
+    learnMore: 'Learn more',
+  },
+
+  playChoice: {
+    subtitle: 'How do you want to play?',
+    solo: 'Solo',
+    soloDesc: 'Play at your own pace and beat your record',
+    online: 'Online room',
+    onlineDesc: 'Challenge a friend in real time with these settings',
+  },
+
+  duel: {
+    player1: 'Player 1',
+    player2: 'Player 2',
+    p1Short: 'P1',
+    p2Short: 'P2',
+    round: 'Round {{n}}/{{total}}',
+    turnOf: '{{player}}\'s turn',
+    passPhone: 'Hand the phone to {{player}}, no peeking!',
+    start: '{{player}} — Start',
+    selectedYear: 'Selected year',
+    trueYear: 'Actual date: {{year}}',
+    nextRound: 'Next round',
+    wins: '🏆 {{player}} wins!',
+    tie: '🤝 It\'s a tie!',
+    replay: 'Play again',
+    quitTitle: 'Leave the duel?',
+    quitBody: 'The scores of this duel will not be kept.',
+  },
+
+  notifications: {
+    channelName: 'Daily challenge',
+    channelDesc: 'Reminder for the daily challenge',
+    title: '⏳ Your daily challenge is waiting',
+    body: '7 new events to place on the timeline. Ready?',
+    everyDayAt: 'Every day at {{time}}',
+    scheduled: 'Scheduled',
+    askTitle: 'Turn on the daily reminder?',
+    askBody: 'Chrono-Chasseur will send you a single notification per day, at {{time}}, to remind you of your challenge. You can change the time or turn it off anytime in Settings.',
+    offerTitle: 'Never miss your daily challenge',
+    allow: 'Allow',
+    later: 'Not now',
+    blockedTitle: 'Notifications blocked',
+    blockedBody: 'Chrono-Chasseur notifications are turned off in your phone settings. Open them to allow notifications, then turn the reminder back on.',
+    openSettings: 'Open settings',
+    enabledToast: 'Reminder set every day at {{time}}',
   },
 };
 

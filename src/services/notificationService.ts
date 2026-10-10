@@ -4,6 +4,7 @@ import {
   isDailyReminderEnabled, getReminderTime,
 } from './settingsService';
 import { hasPlayedTodayChallenge } from './wikiEventsService';
+import { i18n } from '../i18n';
 
 const DAILY_NOTIF_ID = 'daily-challenge-reminder';
 const ANDROID_CHANNEL = 'daily-challenge';
@@ -15,13 +16,11 @@ const ANDROID_CHANNEL = 'daily-challenge';
 export function setupNotificationHandler() {
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
-      shouldShowAlert: true,
       shouldPlaySound: true,
       shouldSetBadge: false,
-      // RN/Expo SDK 51+ — ces deux clés remplacent shouldShowAlert dans certaines versions
       shouldShowBanner: true,
       shouldShowList: true,
-    } as any),
+    }),
   });
 }
 
@@ -32,25 +31,38 @@ export function setupNotificationHandler() {
 export async function ensureAndroidChannel(): Promise<void> {
   if (Platform.OS !== 'android') return;
   await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL, {
-    name: 'Défi quotidien',
-    description: 'Rappel pour le défi du jour',
+    name: i18n.t('notifications.channelName'),
+    description: i18n.t('notifications.channelDesc'),
     importance: Notifications.AndroidImportance.DEFAULT,
     vibrationPattern: [0, 200, 100, 200],
     lightColor: '#1D9E75',
   });
 }
 
+export interface NotificationPermissionState {
+  granted: boolean;
+  /** false quand le système ne réaffichera plus sa demande (refus définitif). */
+  canAskAgain: boolean;
+}
+
+/** État actuel de l'autorisation, SANS afficher de demande. */
+export async function getNotificationPermission(): Promise<NotificationPermissionState> {
+  const { status, canAskAgain } = await Notifications.getPermissionsAsync();
+  return { granted: status === 'granted', canAskAgain: canAskAgain !== false };
+}
+
 /**
- * Demande la permission de notif (Android 13+ et iOS).
- * Renvoie true si accordée.
+ * Affiche la demande système (Android 13+ / iOS). À n'appeler QU'APRÈS
+ * l'écran explicatif de l'app (cf. hooks/useReminderPermission), jamais
+ * « à froid » au démarrage.
  */
-export async function requestNotificationPermission(): Promise<boolean> {
-  const { status: existing } = await Notifications.getPermissionsAsync();
-  if (existing === 'granted') return true;
-  const { status } = await Notifications.requestPermissionsAsync({
-    ios: { allowAlert: true, allowSound: false, allowBadge: false },
+export async function requestNotificationPermission(): Promise<NotificationPermissionState> {
+  const current = await getNotificationPermission();
+  if (current.granted || !current.canAskAgain) return current;
+  const { status, canAskAgain } = await Notifications.requestPermissionsAsync({
+    ios: { allowAlert: true, allowSound: true, allowBadge: false },
   });
-  return status === 'granted';
+  return { granted: status === 'granted', canAskAgain: canAskAgain !== false };
 }
 
 /**
@@ -74,29 +86,29 @@ export async function rescheduleDailyReminder(): Promise<void> {
 
   if (!isDailyReminderEnabled()) return;
 
-  const granted = await requestNotificationPermission();
+  // Pas de demande ici : la permission est obtenue via l'écran explicatif.
+  const { granted } = await getNotificationPermission();
   if (!granted) return;
 
   await ensureAndroidChannel();
 
   const { hour, minute } = getReminderTime();
 
-  // Évite de notifier si défi déjà joué aujourd'hui ET que l'heure est déjà passée :
-  // dans ce cas la prochaine occurrence sera demain naturellement (trigger répété),
-  // donc rien de spécial à faire.
+  // Déclencheur « DAILY » : seul type de répétition quotidienne accepté sur
+  // Android (l'ancien format { hour, minute, repeats } y est refusé).
   await Notifications.scheduleNotificationAsync({
     identifier: DAILY_NOTIF_ID,
     content: {
-      title: '⏳ Défi quotidien Chrono-Chasseur',
-      body: 'Les événements du jour t\'attendent — gagne ton XP avant minuit !',
+      title: i18n.t('notifications.title'),
+      body: i18n.t('notifications.body'),
       sound: 'default',
     },
     trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.DAILY,
       hour,
       minute,
-      repeats: true,
       channelId: ANDROID_CHANNEL,
-    } as any,
+    },
   });
 }
 
@@ -117,9 +129,10 @@ export async function getNextNotificationInfo(): Promise<string | null> {
   if (!ours) return null;
   const t: any = ours.trigger;
   if (typeof t?.hour === 'number' && typeof t?.minute === 'number') {
-    return `Tous les jours à ${String(t.hour).padStart(2, '0')}:${String(t.minute).padStart(2, '0')}`;
+    const time = `${String(t.hour).padStart(2, '0')}:${String(t.minute).padStart(2, '0')}`;
+    return i18n.t('notifications.everyDayAt', { time });
   }
-  return 'Programmée';
+  return i18n.t('notifications.scheduled');
 }
 
 /**

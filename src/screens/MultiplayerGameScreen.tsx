@@ -1,152 +1,99 @@
 /**
- * src/screens/MultiplayerGameScreen.tsx — L15 + L15-HF4 + L15-HF4b
+ * Écran de jeu multijoueur en ligne (tour par tour).
  *
- * Écran de jeu multijoueur en ligne (tour-par-tour).
- *
- * L15-HF4 — Trois corrections :
- *   1. **Scores J1/J2 sous le bandeau de notification** : sur Android, le
- *      `SafeAreaView` de `react-native` ne couvre PAS la status bar. On
- *      ajoute `paddingTop = StatusBar.currentHeight` au header pour que les
- *      scores soient bien sous la barre système.
- *   2. **Saisie directe d'une date** : un bouton « ⌨︎ Saisir une date »
- *      ouvre un modal (`DateInputModal`) où le joueur tape l'année au
- *      clavier (avec un toggle « av. J.-C. » pour les dates négatives).
- *      Sur validation, on appelle directement `submitPlacement` avec
- *      l'année tapée (pas d'étape de confirmation intermédiaire en
- *      multijoueur, contrairement au solo).
- *   3. **Layout aligné sur le solo (HF4b)** : la frise est désormais en
- *      HAUT (sous le header) et la carte en BAS — comme dans `GameScreen`
- *      en solo. Avant la frise était en bas, ce qui était incohérent.
- *      La carte se drag du bas vers la frise du haut, dans les deux modes.
- *
- * Architecture :
- *   - Schéma `gameState` posé par `multiplayerGameService.startGame()` :
- *     events[10], currentTurn 0..9, activePlayer 'host'|'guest', scores.
- *   - Chaque joueur voit la même carte au même moment ; seul l'actif peut
- *     drag-and-dropper sur la frise. Quand il release, on calcule l'écart
- *     côté client, on appelle `submitPlacement()` qui passe le tour à l'autre.
- *   - Quand `currentTurn >= 10`, le service passe `status='finished'`.
- *
- * Améliorations L15 par rapport à L14 (livré par l'IA précédente) :
- *
- *   1. **i18n COMPLÈTE** — Plus aucune chaîne en dur. Tout via `useT()` avec
- *      la sous-section `multiplayer.game.*`. Affichage correct dans les 5
- *      langues (FR/EN/ES/ZH/TR).
- *
- *   2. **Bouton « Quitter » TOUJOURS VISIBLE** — en haut à droite. Confirme
- *      via Alert, puis supprime le doc Firestore (peu importe que tu sois
- *      hôte ou invité). L'adversaire reçoit immédiatement gameState=null et
- *      voit l'écran "L'adversaire a quitté la partie".
- *
- *   3. **Écran ABANDON DÉDIÉ** — Quand `gameState` passe à null après avoir
- *      été non-null (= adversaire a quitté), on affiche un écran clair avec
- *      "L'adversaire a quitté la partie" + bouton "Retour", au lieu d'un
- *      Alert qui se ferme et navigate sans contexte.
- *
- *   4. **Feedback visuel post-placement** — Après chaque placement, on
- *      affiche pendant 1.8 s un overlay avec la vraie année et les points
- *      gagnés, AVANT que le tour passe (utile sur le tour-par-tour pour
- *      que chacun comprenne ce qui s'est passé chez l'autre).
- *
- *   5. **Garde-fou drag inactif** — Au tour de l'adversaire, la carte est
- *      bien désactivée (déjà OK en L14 via `disabled={!isMyTurn}`), mais en
- *      L15 on grise aussi visuellement la carte + on affiche "L'adversaire
- *      réfléchit…" en gros.
+ *   - `gameState` (posé par `multiplayerGameService.startGame()`) contient la
+ *     pioche d'événements, le tour courant, le joueur actif et les scores.
+ *   - Seul le joueur actif peut glisser la carte sur la frise (ou saisir une
+ *     date) ; le placement est envoyé par `submitPlacement()` qui passe la main.
+ *   - Les points suivent le même barème que le solo (`calculateScore`).
+ *   - Chaque joueur voit le dernier coup de l'adversaire (sa réponse, la
+ *     vraie date et les points), pour suivre la partie.
+ *   - Quitter supprime le salon : l'adversaire voit « adversaire parti ».
+ *     Une fois la partie terminée, la suppression du salon par l'un des deux
+ *     joueurs n'efface pas l'écran de résultats de l'autre.
  */
 
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, SafeAreaView, ActivityIndicator, Alert,
-  TouchableOpacity, StatusBar, Platform,
+  View, Text, StyleSheet, ActivityIndicator, TouchableOpacity, StatusBar,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRoute, useNavigation, useFocusEffect } from '@react-navigation/native';
+import type { RouteProp } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { doc, deleteDoc } from 'firebase/firestore';
 
 import Timeline, { TimelineHandle } from '../components/Timeline';
 import DraggableEventCard from '../components/DraggableEventCard';
 import DateInputModal from '../components/DateInputModal';
+import { useDialog } from '../components/AppDialog';
 import {
   subscribeGameState, submitPlacement, GameState,
 } from '../services/multiplayerGameService';
 import { getFirebase } from '../services/firebaseClient';
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
-import { START_YEAR, END_YEAR } from '../constants/game';
-
-/** L15-HF4 — hauteur de la status bar Android (0 sur iOS, le SafeAreaView le gère). */
-const ANDROID_STATUS_BAR_H = Platform.OS === 'android' ? (StatusBar.currentHeight || 0) : 0;
+import { START_YEAR, END_YEAR, formatYear } from '../constants/game';
+import { calculateScore } from '../utils/scoring';
+import type { RootStackParamList } from '../navigation/AppNavigator';
 
 /** Durée d'affichage du feedback (vraie année + points) après placement. */
 const FEEDBACK_MS = 1800;
+/** Écart max (ans) pour qu'un placement soit compté comme « correct ». */
+const CORRECT_ECART = 10;
+
+type Nav = NativeStackNavigationProp<RootStackParamList, 'MultijoueurGame'>;
+type RouteT = RouteProp<RootStackParamList, 'MultijoueurGame'>;
 
 export default function MultiplayerGameScreen() {
   const { colors, theme } = useTheme();
-  const route = useRoute<any>();
-  const navigation = useNavigation<any>();
+  const route = useRoute<RouteT>();
+  const navigation = useNavigation<Nav>();
   const t = useT();
-  const { code, role } = route.params as { code: string; role: 'host' | 'guest' };
+  const dialog = useDialog();
+  const { code, role } = route.params;
+  const opponentRole = role === 'host' ? 'guest' : 'host';
 
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [status, setStatus]       = useState<string | null>(null);
-  /** True dès qu'on a reçu un snapshot non-null une fois. Sert à distinguer
-   *  "salon pas encore prêt" de "salon disparu". */
-  const [ever, setEver]           = useState<boolean>(false);
-  /** Salon supprimé pendant qu'on jouait (= adversaire a quitté). */
   const [opponentLeft, setOpponentLeft] = useState<boolean>(false);
-  /** Feedback visuel après mon placement (avant le tick du tour suivant). */
-  const [feedback, setFeedback]   = useState<{
-    trueYear: number; guessedYear: number; points: number;
-  } | null>(null);
-  /** Empêche les double-submit (drag plusieurs fois pendant FEEDBACK_MS). */
+  const [feedback, setFeedback]   = useState<{ trueYear: number; points: number } | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
-  /** L15-HF4 — modal de saisie directe d'une date au clavier. */
   const [dateInputVisible, setDateInputVisible] = useState<boolean>(false);
+  const [overDrop, setOverDrop] = useState(false);
 
   const timelineRef = useRef<TimelineHandle>(null);
-  const feedbackTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Un snapshot a déjà été reçu (distingue « pas encore chargé » de « supprimé »). */
+  const everRef = useRef(false);
+  const statusRef = useRef<string | null>(null);
+  /** Sortie volontaire en cours : ne pas redemander de confirmation. */
+  const leavingRef = useRef(false);
 
-  // ===== Souscription au gameState =====
+  // ===== Souscription au salon =====
   useEffect(() => {
     const unsub = subscribeGameState(code, (gs, st) => {
       if (gs == null && st == null) {
-        // Le doc n'existe plus. Si on avait déjà reçu des données avant,
-        // c'est que l'adversaire a quitté.
-        if (ever) {
-          setOpponentLeft(true);
-        }
+        // Salon supprimé : abandon de l'adversaire, sauf si la partie était finie
+        // (dans ce cas on garde l'écran de résultats affiché).
+        if (everRef.current && statusRef.current !== 'finished') setOpponentLeft(true);
         return;
       }
       if (gs) {
         setGameState(gs);
-        setEver(true);
+        everRef.current = true;
       }
-      if (st) setStatus(st);
+      if (st) {
+        setStatus(st);
+        statusRef.current = st;
+      }
     });
     return () => unsub();
-  }, [code, ever]);
+  }, [code]);
 
-  // Cleanup du timer de feedback à la sortie.
-  useEffect(() => {
-    return () => {
-      if (feedbackTimerRef.current) {
-        clearTimeout(feedbackTimerRef.current);
-      }
-    };
+  useEffect(() => () => {
+    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
   }, []);
-
-  // Block du back système Android pendant la partie — on demande confirmation.
-  useFocusEffect(
-    useCallback(() => {
-      const sub = navigation.addListener('beforeRemove', (e: any) => {
-        // Si on a déjà quitté volontairement (status finished + bouton OK)
-        // ou si l'adversaire est parti, on laisse passer.
-        if (status === 'finished' || opponentLeft) return;
-        e.preventDefault();
-        confirmQuit(() => navigation.dispatch(e.data.action));
-      });
-      return sub;
-    }, [navigation, status, opponentLeft]),
-  );
 
   const deleteRoom = useCallback(async (): Promise<void> => {
     try {
@@ -154,118 +101,112 @@ export default function MultiplayerGameScreen() {
       if (!fb) return;
       await deleteDoc(doc(fb.db, 'rooms', code));
     } catch {
-      /* salon déjà supprimé → on s'en moque */
+      /* salon déjà supprimé */
     }
   }, [code]);
 
-  const confirmQuit = useCallback((onConfirm: () => void) => {
-    Alert.alert(
-      t('multiplayer.game.quitTitle'),
-      t('multiplayer.game.quitBody'),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('multiplayer.game.quitCta'),
-          style: 'destructive',
-          onPress: async () => {
-            await deleteRoom();
-            onConfirm();
-          },
-        },
-      ],
-    );
-  }, [t, deleteRoom]);
+  const confirmQuit = useCallback(async (onConfirm: () => void) => {
+    const ok = await dialog.confirm({
+      title: t('multiplayer.game.quitTitle'),
+      message: t('multiplayer.game.quitBody'),
+      confirmText: t('multiplayer.game.quitCta'),
+      cancelText: t('multiplayer.stay'),
+      destructive: true,
+    });
+    if (!ok) return;
+    leavingRef.current = true;
+    await deleteRoom();
+    onConfirm();
+  }, [dialog, t, deleteRoom]);
 
-  const onQuit = useCallback(() => {
-    confirmQuit(() => navigation.replace('MultijoueurAccueil'));
-  }, [confirmQuit, navigation]);
+  // Retour système Android pendant la partie : on demande confirmation.
+  useFocusEffect(
+    useCallback(() => {
+      const sub = navigation.addListener('beforeRemove', (e) => {
+        if (leavingRef.current || statusRef.current === 'finished' || opponentLeft) return;
+        e.preventDefault();
+        confirmQuit(() => navigation.dispatch(e.data.action));
+      });
+      return sub;
+    }, [navigation, opponentLeft, confirmQuit]),
+  );
 
-  const onBackFromOpponentLeft = useCallback(() => {
+  const goHome = useCallback(() => {
+    leavingRef.current = true;
     navigation.replace('MultijoueurAccueil');
   }, [navigation]);
 
   const onFinishBack = useCallback(async () => {
-    // À la fin, on supprime aussi le salon (le perdant ET le gagnant
-    // libèrent la ressource). deleteDoc est idempotent côté Firestore.
+    leavingRef.current = true;
     await deleteRoom();
     navigation.replace('MultijoueurAccueil');
   }, [deleteRoom, navigation]);
 
-  /**
-   * Soumet un placement (commun au drag-and-drop ET à la saisie clavier).
-   * Calcule l'écart, les points, affiche le feedback puis transmet à Firestore.
-   */
+  /** Envoie un placement (glisser-déposer ou saisie clavier). */
   const performPlacement = useCallback(async (guessedYear: number) => {
-    if (submitting) return;
-    if (!gameState) return;
+    if (submitting || !gameState) return;
     const currentEventIndex = gameState.currentTurn;
     const currentEvent = gameState.events[currentEventIndex];
-    if (!currentEvent) return;
-    if (gameState.activePlayer !== role) return;
+    if (!currentEvent || gameState.activePlayer !== role) return;
 
     const ecart   = Math.abs(currentEvent.year - guessedYear);
-    const correct = ecart <= 10;
-    const points  = Math.max(0, 100 - ecart);
+    const points  = calculateScore(ecart);
 
     setSubmitting(true);
-    setFeedback({
-      trueYear: currentEvent.year,
-      guessedYear,
-      points,
-    });
+    setFeedback({ trueYear: currentEvent.year, points });
+    timelineRef.current?.scrollToYear(currentEvent.year);
 
     try {
-      await submitPlacement(code, role, currentEventIndex, guessedYear, correct, points);
+      await submitPlacement(code, role, currentEventIndex, guessedYear, ecart <= CORRECT_ECART, points);
     } catch {
-      // Si la transaction échoue (rare), on annule juste le feedback local
-      // et on laisse le joueur retenter.
+      dialog.toast(t('multiplayer.errGeneric'));
+      setFeedback(null);
+      setSubmitting(false);
+      return;
     }
 
-    // Laisser le feedback visible avant de passer la main.
     if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
     feedbackTimerRef.current = setTimeout(() => {
       setFeedback(null);
       setSubmitting(false);
     }, FEEDBACK_MS);
-  }, [submitting, gameState, role, code]);
+  }, [submitting, gameState, role, code, dialog, t]);
 
-  // ===== Drag handler =====
-  const handleDrop = useCallback(async (x: number, _y: number) => {
+  const handleDragMove = useCallback((_x: number, y: number) => {
+    timelineRef.current?.getLayout().then((l) => {
+      setOverDrop(y >= l.y - 50 && y <= l.y + l.height + 50);
+    });
+  }, []);
+
+  // Seul un lâcher SUR la frise compte (un lâcher ailleurs ne joue pas le coup).
+  const handleDrop = useCallback(async (x: number, y: number) => {
+    setOverDrop(false);
     if (!gameState || !timelineRef.current) return;
     const layout = await timelineRef.current.getLayout();
-    const relativeX = x - layout.x + layout.scrollX;
-    const guessedYear = timelineRef.current.getYearForX(relativeX);
-    await performPlacement(guessedYear);
+    if (y < layout.y - 50 || y > layout.y + layout.height + 50) return;
+    const guessed = timelineRef.current.getYearForX(x - layout.x + layout.scrollX);
+    await performPlacement(Math.min(END_YEAR, Math.max(START_YEAR, guessed)));
   }, [gameState, performPlacement]);
 
-  // L15-HF4 — callback du modal de saisie clavier.
   const onDateConfirmed = useCallback((year: number) => {
     setDateInputVisible(false);
     void performPlacement(year);
   }, [performPlacement]);
 
-  // ===== Rendus conditionnels =====
+  const statusBar = (
+    <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
+  );
 
   // 1) L'adversaire a quitté pendant la partie.
   if (opponentLeft) {
     return (
-      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background, paddingTop: ANDROID_STATUS_BAR_H }]}>
-        <StatusBar
-          barStyle={theme === 'dark' ? 'light-content' : 'dark-content'}
-          backgroundColor={colors.background}
-        />
+      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+        {statusBar}
         <View style={styles.center}>
-          <Text style={[styles.endTitle, { color: '#D85A30' }]}>
-            {t('multiplayer.game.opponentLeftTitle')}
-          </Text>
-          <Text style={[styles.endBody, { color: colors.text }]}>
-            {t('multiplayer.game.opponentLeftBody')}
-          </Text>
-          <TouchableOpacity
-            style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
-            onPress={onBackFromOpponentLeft}
-            activeOpacity={0.85}
-          >
+          <Text style={styles.endIcon}>🚪</Text>
+          <Text style={[styles.endTitle, { color: '#D85A30' }]}>{t('multiplayer.game.opponentLeftTitle')}</Text>
+          <Text style={[styles.endBody, { color: colors.text }]}>{t('multiplayer.game.opponentLeftBody')}</Text>
+          <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: colors.primary }]} onPress={goHome} activeOpacity={0.85}>
             <Text style={styles.primaryBtnTxt}>{t('common.back')}</Text>
           </TouchableOpacity>
         </View>
@@ -276,72 +217,47 @@ export default function MultiplayerGameScreen() {
   // 2) Chargement initial.
   if (!gameState) {
     return (
-      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background, paddingTop: ANDROID_STATUS_BAR_H }]}>
+      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+        {statusBar}
         <View style={styles.center}>
           <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={[styles.loadingTxt, { color: colors.textDim }]}>
-            {t('multiplayer.game.loading')}
-          </Text>
+          <Text style={[styles.loadingTxt, { color: colors.textDim }]}>{t('multiplayer.game.loading')}</Text>
         </View>
       </SafeAreaView>
     );
   }
 
+  const myScore  = role === 'host' ? gameState.hostScore  : gameState.guestScore;
+  const oppScore = role === 'host' ? gameState.guestScore : gameState.hostScore;
+
   // 3) Partie terminée → écran de fin.
   if (status === 'finished') {
-    const myScore       = role === 'host' ? gameState.hostScore  : gameState.guestScore;
-    const opponentScore = role === 'host' ? gameState.guestScore : gameState.hostScore;
-    const isWinner = myScore > opponentScore;
-    const isTie    = myScore === opponentScore;
-
-    const headline = isTie
-      ? t('multiplayer.game.tie')
-      : isWinner
-        ? t('multiplayer.game.youWon')
-        : t('multiplayer.game.youLost');
-    const headlineColor = isTie ? colors.text : (isWinner ? '#4CAF50' : '#D85A30');
+    const isWinner = myScore > oppScore;
+    const isTie    = myScore === oppScore;
+    const headline = isTie ? t('multiplayer.game.tie') : isWinner ? t('multiplayer.game.youWon') : t('multiplayer.game.youLost');
+    const headlineColor = isTie ? colors.text : (isWinner ? '#2E9E5B' : '#D85A30');
 
     return (
-      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background, paddingTop: ANDROID_STATUS_BAR_H }]}>
-        <StatusBar
-          barStyle={theme === 'dark' ? 'light-content' : 'dark-content'}
-          backgroundColor={colors.background}
-        />
+      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+        {statusBar}
         <View style={styles.center}>
-          <Text style={[styles.endTitle, { color: colors.text }]}>
-            {t('multiplayer.game.finished')}
-          </Text>
-          <Text style={[styles.endHeadline, { color: headlineColor }]}>
-            {headline}
-          </Text>
+          <Text style={styles.endIcon}>{isTie ? '🤝' : isWinner ? '🏆' : '🎯'}</Text>
+          <Text style={[styles.endTitle, { color: colors.text }]}>{t('multiplayer.game.finished')}</Text>
+          <Text style={[styles.endHeadline, { color: headlineColor }]}>{headline}</Text>
 
-          <View style={[styles.scoreCard, {
-            backgroundColor: colors.surface, borderColor: colors.border,
-          }]}>
+          <View style={[styles.scoreCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <View style={styles.scoreRow}>
-              <Text style={[styles.scoreLabel, { color: colors.textDim }]}>
-                {t('multiplayer.game.yourScore')}
-              </Text>
-              <Text style={[styles.scoreValue, { color: colors.text }]}>
-                {myScore} {t('multiplayer.game.ptsSuffix')}
-              </Text>
+              <Text style={[styles.scoreLabel, { color: colors.textDim }]}>{t('multiplayer.game.yourScore')}</Text>
+              <Text style={[styles.scoreValue, { color: colors.text }]}>{myScore.toLocaleString()} {t('multiplayer.game.ptsSuffix')}</Text>
             </View>
             <View style={[styles.scoreSep, { backgroundColor: colors.border }]} />
             <View style={styles.scoreRow}>
-              <Text style={[styles.scoreLabel, { color: colors.textDim }]}>
-                {t('multiplayer.game.opponentScore')}
-              </Text>
-              <Text style={[styles.scoreValue, { color: colors.text }]}>
-                {opponentScore} {t('multiplayer.game.ptsSuffix')}
-              </Text>
+              <Text style={[styles.scoreLabel, { color: colors.textDim }]}>{t('multiplayer.game.opponentScore')}</Text>
+              <Text style={[styles.scoreValue, { color: colors.text }]}>{oppScore.toLocaleString()} {t('multiplayer.game.ptsSuffix')}</Text>
             </View>
           </View>
 
-          <TouchableOpacity
-            style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
-            onPress={onFinishBack}
-            activeOpacity={0.85}
-          >
+          <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: colors.primary }]} onPress={onFinishBack} activeOpacity={0.85}>
             <Text style={styles.primaryBtnTxt}>{t('common.back')}</Text>
           </TouchableOpacity>
         </View>
@@ -351,114 +267,97 @@ export default function MultiplayerGameScreen() {
 
   // 4) Partie en cours.
   const isMyTurn = gameState.activePlayer === role && !feedback;
-  const currentEventIndex = gameState.currentTurn;
-  const currentEvent = gameState.events[currentEventIndex];
+  const currentEvent = gameState.events[gameState.currentTurn];
 
-  const myScore = role === 'host' ? gameState.hostScore  : gameState.guestScore;
-  const oppScore = role === 'host' ? gameState.guestScore : gameState.hostScore;
+  // Dernier coup de l'adversaire (affiché quand c'est à moi de jouer).
+  const oppPlacements = gameState.placements?.[opponentRole] ?? [];
+  const lastOpp = oppPlacements.length > 0 ? oppPlacements[oppPlacements.length - 1] : null;
+  const lastOppEvent = lastOpp ? gameState.events[lastOpp.eventIndex] : null;
+  const showLastOpp = !!(lastOpp && lastOppEvent && isMyTurn && lastOpp.eventIndex === gameState.currentTurn - 1);
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background, paddingTop: ANDROID_STATUS_BAR_H }]}>
-      <StatusBar
-        barStyle={theme === 'dark' ? 'light-content' : 'dark-content'}
-        backgroundColor={colors.background}
-      />
+    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+      {statusBar}
 
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <View style={styles.headerRow}>
           <View style={{ flex: 1 }}>
             <Text style={[styles.turnTxt, { color: colors.text }]}>
-              {t('multiplayer.game.turn')
-                .replace('{{n}}', String(gameState.currentTurn + 1))
-                .replace('{{total}}', String(gameState.events.length))}
+              {t('multiplayer.game.turn', { n: gameState.currentTurn + 1, total: gameState.events.length })}
             </Text>
-            <Text style={[styles.statusTxt, {
-              color: isMyTurn ? colors.primary : '#D85A30',
-            }]}>
+            <Text style={[styles.statusTxt, { color: isMyTurn ? colors.primary : '#D85A30' }]}>
               {feedback
                 ? t('multiplayer.game.placed')
-                : (isMyTurn
-                    ? t('multiplayer.game.yourTurn')
-                    : t('multiplayer.game.opponentThinking'))}
+                : (isMyTurn ? t('multiplayer.game.yourTurn') : t('multiplayer.game.opponentThinking'))}
             </Text>
           </View>
           <TouchableOpacity
             style={[styles.quitBtn, { borderColor: colors.border }]}
-            onPress={onQuit}
+            onPress={() => confirmQuit(goHome)}
             activeOpacity={0.7}
           >
-            <Text style={[styles.quitBtnTxt, { color: colors.text }]}>
-              {t('multiplayer.game.quit')}
-            </Text>
+            <Text style={[styles.quitBtnTxt, { color: colors.text }]}>{t('multiplayer.game.quit')}</Text>
           </TouchableOpacity>
         </View>
 
         <View style={styles.scoreBoard}>
           <View style={styles.scoreBoardItem}>
-            <Text style={[styles.scoreBoardLabel, { color: colors.textDim }]}>
-              {t('multiplayer.game.you')}
-            </Text>
-            <Text style={[styles.scoreBoardValue, { color: colors.text }]}>
-              {myScore}
-            </Text>
+            <Text style={[styles.scoreBoardLabel, { color: colors.textDim }]}>{t('multiplayer.game.you')}</Text>
+            <Text style={[styles.scoreBoardValue, { color: colors.text }]}>{myScore.toLocaleString()}</Text>
           </View>
-          <View style={styles.scoreBoardSeparator} />
+          <View style={[styles.scoreBoardSeparator, { backgroundColor: colors.border }]} />
           <View style={styles.scoreBoardItem}>
-            <Text style={[styles.scoreBoardLabel, { color: colors.textDim }]}>
-              {t('multiplayer.game.opponentShort')}
-            </Text>
-            <Text style={[styles.scoreBoardValue, { color: colors.text }]}>
-              {oppScore}
-            </Text>
+            <Text style={[styles.scoreBoardLabel, { color: colors.textDim }]}>{t('multiplayer.game.opponentShort')}</Text>
+            <Text style={[styles.scoreBoardValue, { color: colors.text }]}>{oppScore.toLocaleString()}</Text>
           </View>
         </View>
       </View>
 
-      {/* L15-HF4b — Frise EN HAUT (comme dans le solo), juste sous le header. */}
       <View style={styles.timelineContainer}>
-        <Timeline ref={timelineRef} />
+        <Timeline ref={timelineRef} highlight={overDrop} />
       </View>
 
+      {showLastOpp && lastOpp && lastOppEvent && (
+        <View style={[styles.lastMove, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Text style={[styles.lastMoveTxt, { color: colors.textDim }]} numberOfLines={2}>
+            {t('multiplayer.game.opponentLast', {
+              guess: formatYear(lastOpp.guessedYear),
+              truth: formatYear(lastOppEvent.year),
+              pts: lastOpp.points,
+            })}
+          </Text>
+        </View>
+      )}
+
       <View style={styles.cardContainer}>
-        {/* Bouton clavier au-dessus de la carte (zone facile à atteindre). */}
-        {isMyTurn && !feedback && (
+        {isMyTurn && (
           <TouchableOpacity
             style={[styles.keyboardBtn, { backgroundColor: colors.surface, borderColor: colors.primary }]}
             onPress={() => setDateInputVisible(true)}
             activeOpacity={0.8}
           >
-            <Text style={[styles.keyboardBtnTxt, { color: colors.primary }]}>
-              {t('game.enterDate.button')}
-            </Text>
+            <Text style={[styles.keyboardBtnTxt, { color: colors.primary }]}>{t('game.enterDate.button')}</Text>
           </TouchableOpacity>
         )}
 
         {currentEvent && (
-          <View style={{ opacity: isMyTurn ? 1 : 0.55 }}>
+          <View style={{ opacity: isMyTurn ? 1 : 0.55, width: '100%' }}>
             <DraggableEventCard
               event={currentEvent}
               disabled={!isMyTurn}
               onDrop={handleDrop}
-              onDragMove={() => {}}
+              onDragMove={handleDragMove}
             />
           </View>
         )}
 
-        {feedback && currentEvent && (
+        {feedback && (
           <View
             pointerEvents="none"
-            style={[styles.feedbackOverlay, {
-              backgroundColor: colors.surface, borderColor: colors.primary,
-            }]}
+            style={[styles.feedbackOverlay, { backgroundColor: colors.surface, borderColor: colors.primary }]}
           >
             <Text style={[styles.feedbackTrue, { color: colors.text }]}>
-              {t('multiplayer.game.trueYear')
-                .replace(
-                  '{{year}}',
-                  feedback.trueYear < 0
-                    ? `${Math.abs(feedback.trueYear)} ${t('multiplayer.game.bc')}`
-                    : String(feedback.trueYear),
-                )}
+              {t('multiplayer.game.trueYear', { year: formatYear(feedback.trueYear) })}
             </Text>
             <Text style={[styles.feedbackPoints, { color: colors.primary }]}>
               +{feedback.points} {t('multiplayer.game.ptsSuffix')}
@@ -467,7 +366,6 @@ export default function MultiplayerGameScreen() {
         )}
       </View>
 
-      {/* L15-HF4 — modal de saisie clavier. */}
       <DateInputModal
         visible={dateInputVisible}
         minYear={START_YEAR}
@@ -486,7 +384,6 @@ const styles = StyleSheet.create({
   safe:   { flex: 1 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
 
-  // L15-HF4 — bouton de saisie clavier (au-dessus de la carte, sous la frise).
   keyboardBtn: {
     marginBottom: 14, alignSelf: 'center',
     paddingVertical: 8, paddingHorizontal: 16,
@@ -494,29 +391,23 @@ const styles = StyleSheet.create({
   },
   keyboardBtnTxt: { fontSize: 13, fontWeight: '700' },
 
-  // ===== Header =====
   header:    { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10, borderBottomWidth: 1 },
   headerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   turnTxt:   { fontSize: 18, fontWeight: '800' },
   statusTxt: { fontSize: 13, fontWeight: '600', marginTop: 4 },
-  quitBtn:   {
-    borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6,
-  },
+  quitBtn:   { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 },
   quitBtnTxt: { fontSize: 12, fontWeight: '700', letterSpacing: 0.3 },
 
-  scoreBoard: {
-    flexDirection: 'row', alignItems: 'center', marginTop: 10,
-    paddingTop: 8, gap: 12,
-  },
+  scoreBoard: { flexDirection: 'row', alignItems: 'center', marginTop: 10, paddingTop: 8, gap: 12 },
   scoreBoardItem:      { flex: 1, alignItems: 'center' },
   scoreBoardLabel:     { fontSize: 10, fontWeight: '700', letterSpacing: 0.5, textTransform: 'uppercase' },
   scoreBoardValue:     { fontSize: 22, fontWeight: '800', marginTop: 2 },
-  scoreBoardSeparator: { width: 1, height: 28, backgroundColor: 'rgba(127,127,127,0.3)' },
+  scoreBoardSeparator: { width: 1, height: 28 },
 
-  // ===== Timeline (HF4b : en HAUT, sous le header) =====
   timelineContainer: { paddingTop: 6, paddingBottom: 4 },
+  lastMove: { marginHorizontal: 20, marginTop: 6, borderRadius: 10, borderWidth: 1, paddingVertical: 8, paddingHorizontal: 12 },
+  lastMoveTxt: { fontSize: 12, textAlign: 'center' },
 
-  // ===== Card + feedback (HF4b : en BAS) =====
   cardContainer: { flex: 1, padding: 20, justifyContent: 'center', alignItems: 'center' },
   feedbackOverlay: {
     position: 'absolute', alignSelf: 'center', top: 20,
@@ -529,14 +420,11 @@ const styles = StyleSheet.create({
   feedbackTrue:   { fontSize: 16, fontWeight: '700' },
   feedbackPoints: { fontSize: 24, fontWeight: '800', marginTop: 6 },
 
-  // ===== Écran de fin / abandon =====
+  endIcon:     { fontSize: 44, marginBottom: 8 },
   endTitle:    { fontSize: 26, fontWeight: '800', marginBottom: 8, textAlign: 'center' },
   endHeadline: { fontSize: 22, fontWeight: '800', marginBottom: 20, textAlign: 'center' },
   endBody:     { fontSize: 15, lineHeight: 21, textAlign: 'center', marginBottom: 24 },
-  scoreCard:   {
-    width: '100%', maxWidth: 340, borderRadius: 14, borderWidth: 1,
-    padding: 16, marginBottom: 24,
-  },
+  scoreCard:   { width: '100%', maxWidth: 340, borderRadius: 14, borderWidth: 1, padding: 16, marginBottom: 24 },
   scoreRow:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 6 },
   scoreLabel:  { fontSize: 13, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.4 },
   scoreValue:  { fontSize: 22, fontWeight: '800' },

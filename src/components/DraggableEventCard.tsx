@@ -1,29 +1,27 @@
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useRef, useEffect, useState, useMemo } from 'react';
 import {
   View, Text, StyleSheet, Animated, PanResponder, ScrollView,
-  GestureResponderEvent, PanResponderGestureState,
+  PanResponderGestureState, useWindowDimensions,
 } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
-import { CATEGORIES } from '../constants/game';
+import { getCategoryLabel, getCategoryColor } from '../constants/game';
+import { maskYearHints } from '../utils/spoiler';
+import { useT } from '../i18n/LanguageContext';
 
 /**
- * Carte d'événement glissable sur la frise (Hotfix L6).
+ * Carte d'événement à glisser sur la frise.
  *
- * Corrections vs version L6 initiale :
- * - BUG : après avoir glissé la 1re carte, on ne pouvait plus glisser les
- *   suivantes. Cause = stale closure du PanResponder.
- *   Le PanResponder est créé une seule fois (useRef) avec les valeurs des
- *   props CAPTURÉES À LA 1RE MONTÉE. Quand le card remonte avec gameState
- *   = 'result' puis 'playing', `disabled` était bloqué à TRUE.
- *   Fix : on stocke `disabled`, `onDrop`, `onDragMove` dans des refs
- *   mises à jour à chaque render, et le PanResponder lit la valeur
- *   COURANTE via `*Ref.current`.
- * - Le titre est maintenant numberOfLines={4} (au lieu de 3) pour limiter
- *   les coupures. La hauteur max de la card est aussi un peu plus généreuse.
+ *   - Zone HAUTE (poignée + catégorie + titre) : on l'attrape pour glisser.
+ *   - Zone BASSE (description) : défile verticalement, n'est PAS glissable,
+ *     pour pouvoir lire un long texte sans déplacer la carte.
  *
- * Architecture inchangée :
- * - Zone HAUT (handle + catégorie + titre) = drag.
- * - Zone BAS (description scrollable) = scroll, NON draggable.
+ * Les indices de date (année, siècle, décennie…) sont masqués par « ???? »
+ * pendant la partie (`maskYearHints`), quelle que soit l'origine de l'événement
+ * (base intégrée, Wikipédia, défi du jour, multijoueur).
+ *
+ * Gestes : le glisser ne peut pas être interrompu par un défilement parent
+ * (`onPanResponderTerminationRequest → false`), et la position de lâcher est
+ * lue dans l'état du geste (`moveX/moveY`), plus fiable que l'évènement natif.
  */
 
 interface EventLike {
@@ -39,24 +37,25 @@ interface Props {
   onDragMove: (absX: number, absY: number) => void;
   disabled?: boolean;
   showCategory?: boolean;
-}
-
-function getCatLabel(key: string): string {
-  return CATEGORIES.find(c => c.key === key)?.label ?? key;
-}
-function getCatColor(key: string): string {
-  return CATEGORIES.find(c => c.key === key)?.color ?? '#8A8A8A';
+  /** false pour afficher le texte sans masque (jamais pendant une partie). */
+  maskDates?: boolean;
 }
 
 export default function DraggableEventCard({
-  event, onDrop, onDragMove, disabled, showCategory = true,
+  event, onDrop, onDragMove, disabled, showCategory = true, maskDates = true,
 }: Props) {
-  const { colors, theme } = useTheme();
-  const isDark = theme === 'dark';
+  const { colors } = useTheme();
+  const t = useT();
+  const { height: windowHeight } = useWindowDimensions();
   const pan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   const [isDragging, setIsDragging] = useState(false);
 
-  // ===== Refs synchronisées sur les props (FIX stale closure) =====
+  // Taille adaptée à l'écran : plus de place pour lire sur les grands écrans,
+  // carte compacte sur les petits pour que tout tienne sans chevauchement.
+  const cardMaxHeight = Math.round(Math.max(200, Math.min(380, windowHeight * 0.38)));
+  const descMaxHeight = Math.max(70, cardMaxHeight - 130);
+
+  // Refs synchronisées sur les props (le PanResponder est créé une seule fois).
   const disabledRef = useRef<boolean>(!!disabled);
   const onDropRef = useRef(onDrop);
   const onDragMoveRef = useRef(onDragMove);
@@ -64,72 +63,80 @@ export default function DraggableEventCard({
   useEffect(() => { onDropRef.current = onDrop; }, [onDrop]);
   useEffect(() => { onDragMoveRef.current = onDragMove; }, [onDragMove]);
 
-  // Reset translation quand l'événement change
+  // Remise en place quand l'événement change.
   useEffect(() => {
     pan.stopAnimation();
     pan.setValue({ x: 0, y: 0 });
     setIsDragging(false);
-  }, [event.title, event.year]);
+  }, [event.title, event.year, pan]);
+
+  const springBack = () => {
+    Animated.spring(pan, { toValue: { x: 0, y: 0 }, useNativeDriver: false, friction: 7 }).start();
+  };
 
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => !disabledRef.current,
-      onMoveShouldSetPanResponder: (_, gesture) => {
-        if (disabledRef.current) return false;
-        // Seuil minimal pour éviter les captures accidentelles
-        return Math.abs(gesture.dx) > 5 || Math.abs(gesture.dy) > 5;
+      onMoveShouldSetPanResponder: (_, g) =>
+        !disabledRef.current && (Math.abs(g.dx) > 4 || Math.abs(g.dy) > 4),
+      onPanResponderTerminationRequest: () => false,
+      onShouldBlockNativeResponder: () => true,
+      onPanResponderGrant: () => setIsDragging(true),
+      onPanResponderMove: (_e, g: PanResponderGestureState) => {
+        pan.setValue({ x: g.dx, y: g.dy });
+        onDragMoveRef.current(g.moveX, g.moveY);
       },
-      onPanResponderGrant: () => {
-        setIsDragging(true);
-      },
-      onPanResponderMove: (e: GestureResponderEvent, gesture: PanResponderGestureState) => {
-        pan.setValue({ x: gesture.dx, y: gesture.dy });
-        onDragMoveRef.current(e.nativeEvent.pageX, e.nativeEvent.pageY);
-      },
-      onPanResponderRelease: (e: GestureResponderEvent) => {
-        onDropRef.current(e.nativeEvent.pageX, e.nativeEvent.pageY);
-        Animated.spring(pan, {
-          toValue: { x: 0, y: 0 },
-          useNativeDriver: false,
-          friction: 7,
-        }).start();
+      onPanResponderRelease: (_e, g: PanResponderGestureState) => {
+        // Un simple appui (sans déplacement) ne doit pas compter comme un lâcher.
+        if (Math.abs(g.dx) > 4 || Math.abs(g.dy) > 4) onDropRef.current(g.moveX, g.moveY);
+        springBack();
         setIsDragging(false);
       },
       onPanResponderTerminate: () => {
-        Animated.spring(pan, {
-          toValue: { x: 0, y: 0 },
-          useNativeDriver: false,
-          friction: 7,
-        }).start();
+        springBack();
         setIsDragging(false);
       },
-    })
+    }),
   ).current;
 
-  const catLabel = getCatLabel(event.category);
-  const catColor = getCatColor(event.category);
+  const catLabel = getCategoryLabel(event.category);
+  const catColor = getCategoryColor(event.category);
 
-  const cardBg = isDark ? '#1A2233' : '#FFFFFF';
+  const title = useMemo(
+    () => (maskDates ? maskYearHints(event.title, event.year) : event.title),
+    [event.title, event.year, maskDates],
+  );
+  const desc = useMemo(
+    () => (maskDates ? maskYearHints(event.desc ?? '', event.year) : event.desc ?? ''),
+    [event.desc, event.year, maskDates],
+  );
 
   return (
     <Animated.View
       style={[
         styles.card,
         {
-          backgroundColor: cardBg,
+          maxHeight: cardMaxHeight,
+          backgroundColor: colors.surface,
           borderColor: isDragging ? colors.primary : colors.border,
           borderWidth: isDragging ? 2 : 1,
           transform: pan.getTranslateTransform(),
-          elevation: isDragging ? 12 : 4,
+          elevation: isDragging ? 14 : 4,
           shadowOpacity: isDragging ? 0.25 : 0.1,
+          zIndex: isDragging ? 50 : 1,
         },
       ]}
     >
-      {/* ===== Zone DRAG (handle + catégorie + titre) ===== */}
-      <View {...panResponder.panHandlers} style={styles.dragZone}>
-        <View style={[styles.handleBar, { backgroundColor: colors.border }]} />
-        <Text style={[styles.dragHint, { color: colors.textDim }]}>
-          {isDragging ? 'Relâchez sur la frise' : 'Glissez vers la frise'}
+      {/* ===== Zone à attraper ===== */}
+      <View
+        {...panResponder.panHandlers}
+        style={styles.dragZone}
+        accessibilityRole="adjustable"
+        accessibilityHint={t('game.cardDrag')}
+      >
+        <View style={[styles.handleBar, { backgroundColor: isDragging ? colors.primary : colors.border }]} />
+        <Text style={[styles.dragHint, { color: isDragging ? colors.primary : colors.textDim }]}>
+          {isDragging ? t('game.cardRelease') : `✋ ${t('game.cardDrag')}`}
         </Text>
 
         {showCategory && (
@@ -138,22 +145,27 @@ export default function DraggableEventCard({
           </View>
         )}
 
-        <Text style={[styles.title, { color: colors.text }]} numberOfLines={4}>
-          {event.title}
+        <Text style={[styles.title, { color: colors.text }]} numberOfLines={3}>
+          {title}
         </Text>
       </View>
 
-      {/* ===== Zone SCROLL (description, NON draggable) ===== */}
-      <View style={[styles.descSep, { backgroundColor: colors.border }]} />
-      <ScrollView
-        style={styles.descContainer}
-        contentContainerStyle={styles.descContent}
-        nestedScrollEnabled={true}
-        showsVerticalScrollIndicator={true}
-        scrollEnabled={!isDragging}
-      >
-        <Text style={[styles.desc, { color: colors.textDim }]}>{event.desc}</Text>
-      </ScrollView>
+      {/* ===== Description (défilable, non glissable) ===== */}
+      {desc ? (
+        <>
+          <View style={[styles.descSep, { backgroundColor: colors.border }]} />
+          <ScrollView
+            style={[styles.descContainer, { maxHeight: descMaxHeight }]}
+            contentContainerStyle={styles.descContent}
+            nestedScrollEnabled
+            persistentScrollbar
+            showsVerticalScrollIndicator
+            scrollEnabled={!isDragging}
+          >
+            <Text style={[styles.desc, { color: colors.textDim }]}>{desc}</Text>
+          </ScrollView>
+        </>
+      ) : null}
     </Animated.View>
   );
 }
@@ -161,7 +173,6 @@ export default function DraggableEventCard({
 const styles = StyleSheet.create({
   card: {
     width: '100%',
-    maxHeight: 300,
     borderRadius: 16,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
@@ -174,12 +185,9 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
     alignItems: 'center',
   },
-  handleBar: {
-    width: 40, height: 4, borderRadius: 2,
-    marginBottom: 6,
-  },
+  handleBar: { width: 44, height: 5, borderRadius: 3, marginBottom: 6 },
   dragHint: {
-    fontSize: 10, fontWeight: '600', letterSpacing: 0.4,
+    fontSize: 10, fontWeight: '700', letterSpacing: 0.4,
     textTransform: 'uppercase', marginBottom: 8,
   },
   catPill: {
@@ -189,17 +197,9 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   catTxt: { fontSize: 9, fontWeight: '700', letterSpacing: 0.5 },
-  title: {
-    alignSelf: 'flex-start',
-    fontSize: 16, fontWeight: '700', lineHeight: 21,
-  },
+  title: { alignSelf: 'flex-start', fontSize: 16, fontWeight: '700', lineHeight: 21 },
   descSep: { height: 1, marginHorizontal: 16 },
-  descContainer: {
-    maxHeight: 120,
-    paddingHorizontal: 16,
-  },
-  descContent: {
-    paddingVertical: 10,
-  },
+  descContainer: { paddingHorizontal: 16 },
+  descContent: { paddingVertical: 10 },
   desc: { fontSize: 13, lineHeight: 19 },
 });

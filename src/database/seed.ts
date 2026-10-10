@@ -2,31 +2,39 @@
 import { getDatabase } from './init';
 import eventsData from '../data/events.json';
 
-export async function seedDatabase() {
+/**
+ * Importe les événements de référence (`src/data/events.json`).
+ *
+ * Exécuté à chaque démarrage, dans une seule transaction (rapide) :
+ *   - les nouveaux événements ajoutés au JSON dans une mise à jour de l'app
+ *     sont insérés ;
+ *   - les événements existants sont mis à jour (corrections de texte, de date…)
+ *     sans toucher aux colonnes de suivi (times_played, avg_error).
+ */
+export async function seedDatabase(): Promise<void> {
   const db = await getDatabase();
-
-  // Vérifier si la table contient déjà des données
-  const row = await db.getFirstAsync<{ count: number }>('SELECT COUNT(*) as count FROM events');
-  if (row && row.count > 0) {
-    console.log('Base déjà peuplée, seed ignoré.');
-    return;
-  }
-
-  console.log('Insertion des événements dans la base...');
-  for (const event of eventsData) {
-    await db.runAsync(
-      `INSERT INTO events (id, title, desc, year, category, difficulty, source_url)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [
-        event.id,
-        event.title,
-        event.desc,
-        event.year,
-        event.category,
-        event.difficulty,
-        event.source
-      ]
-    );
-  }
-  console.log(`${eventsData.length} événements insérés avec succès.`);
+  await db.withTransactionAsync(async () => {
+    for (const event of eventsData) {
+      await db.runAsync(
+        `INSERT INTO events (id, title, desc, year, category, difficulty, source_url)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           title = excluded.title,
+           desc = excluded.desc,
+           year = excluded.year,
+           category = excluded.category,
+           difficulty = excluded.difficulty,
+           source_url = excluded.source_url`,
+        [
+          event.id,
+          event.title,
+          event.desc,
+          event.year,
+          event.category,
+          event.difficulty,
+          event.source,
+        ],
+      );
+    }
+  });
 }

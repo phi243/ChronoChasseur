@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Switch, TouchableOpacity,
-  SafeAreaView, StatusBar, Alert, Platform, ActivityIndicator,
-  TextInput,
+  StatusBar, Platform, ActivityIndicator, TextInput,
 } from 'react-native';
+import { useDialog } from '../components/AppDialog';
+import { useReminderPermission } from '../hooks/useReminderPermission';
+import { getCurrentUid, initFirebase, ensureAnonymousAuth } from '../services/firebaseClient';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
@@ -20,7 +22,7 @@ import {
   EraDistribution,
 } from '../services/settingsService';
 import {
-  rescheduleDailyReminder, getNextNotificationInfo, cancelAllNotifications,
+  rescheduleDailyReminder, getNextNotificationInfo, ensureAndroidChannel,
 } from '../services/notificationService';
 import { play as playSound } from '../services/soundService';
 import { useT, useLanguage } from '../i18n/LanguageContext';
@@ -35,6 +37,13 @@ import Constants from 'expo-constants';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Reglages'>;
 
+const PALETTE_LABEL_KEYS: Record<ThemeColorKey, string> = {
+  green: 'settings.themeColorGreen',
+  blue: 'settings.themeColorBlue',
+  purple: 'settings.themeColorPurple',
+  amber: 'settings.themeColorAmber',
+};
+
 export default function SettingsScreen() {
   const {
     colors, theme, themeMode, themeColor, palettes,
@@ -46,7 +55,10 @@ export default function SettingsScreen() {
   } = useTheme();
   const navigation = useNavigation<Nav>();
   const t = useT();
+  const dialog = useDialog();
+  const { enableReminder } = useReminderPermission();
   const { language, setLanguage, availableLanguages } = useLanguage();
+  const [fbState, setFbState] = useState<'connecting' | 'ok' | 'error'>(getCurrentUid() ? 'ok' : 'connecting');
 
   const [haptics, setHaptics] = useState(getSettings().hapticsEnabled);
   const [sound, setSound] = useState(getSettings().soundEnabled);
@@ -78,6 +90,18 @@ export default function SettingsScreen() {
   };
 
   useEffect(() => { refreshNextNotif(); }, []);
+
+  // État réel de la connexion au multijoueur (et non la simple présence de la config).
+  useEffect(() => {
+    if (!isFirebaseConfigured()) { setFbState('error'); return; }
+    let alive = true;
+    (async () => {
+      await initFirebase();
+      const uid = await ensureAnonymousAuth();
+      if (alive) setFbState(uid ? 'ok' : 'error');
+    })();
+    return () => { alive = false; };
+  }, []);
   useEffect(() => { refreshLangCount(); }, [language]);
 
   const onToggleHaptics = async (v: boolean) => { setHaptics(v); await setHapticsEnabled(v); };
@@ -97,9 +121,17 @@ export default function SettingsScreen() {
     setThemeParchment(v);
   };
 
+  // Activation : écran explicatif de l'app, puis demande système si besoin.
   const onToggleDaily = async (v: boolean) => {
-    setDailyOn(v); await setDailyReminderEnabled(v);
-    await rescheduleDailyReminder(); await refreshNextNotif();
+    if (v) {
+      const enabled = await enableReminder();
+      setDailyOn(enabled);
+    } else {
+      setDailyOn(false);
+      await setDailyReminderEnabled(false);
+      await rescheduleDailyReminder();
+    }
+    await refreshNextNotif();
   };
 
   const onChangeHour = async (delta: number) => {
@@ -123,6 +155,8 @@ export default function SettingsScreen() {
 
   const onChangeLanguage = async (code: LangCode) => {
     await setLanguage(code);
+    // Le canal et le texte de la notification suivent la nouvelle langue.
+    ensureAndroidChannel().then(rescheduleDailyReminder).then(refreshNextNotif).catch(() => {});
     const lang = code as WikiLang;
     const current = await countAvailableEvents(lang);
     setLangCount(current);
@@ -143,13 +177,10 @@ export default function SettingsScreen() {
     setReloading(true);
     try {
       const r = await forceFetchMoreForLang(language as WikiLang, 40);
-      Alert.alert(
-        t('common.success'),
-        t('encyclopedia.addedToast', { added: r.added, total: r.totalNow }),
-      );
+      dialog.toast(t('encyclopedia.addedToast', { added: r.added, total: r.totalNow }));
       setLangCount(r.totalNow);
     } catch {
-      Alert.alert(t('common.error'), t('common.retry'));
+      dialog.show({ title: t('common.error'), message: t('common.networkError') });
     } finally {
       setReloading(false);
     }
@@ -159,15 +190,15 @@ export default function SettingsScreen() {
   const onSaveMpPseudo = async () => {
     const err = validatePseudo(mpDraft);
     if (err === 'too-short') {
-      Alert.alert(t('common.error'), t('multiplayer.pseudoTooShort'));
+      dialog.show({ title: t('common.error'), message: t('multiplayer.pseudoTooShort') });
       return;
     }
     if (err === 'too-long') {
-      Alert.alert(t('common.error'), t('multiplayer.pseudoTooLong'));
+      dialog.show({ title: t('common.error'), message: t('multiplayer.pseudoTooLong') });
       return;
     }
     if (err === 'invalid-chars') {
-      Alert.alert(t('common.error'), t('multiplayer.pseudoInvalidChars'));
+      dialog.show({ title: t('common.error'), message: t('multiplayer.pseudoInvalidChars') });
       return;
     }
     const trimmed = mpDraft.trim();
@@ -176,24 +207,16 @@ export default function SettingsScreen() {
     setMpEditing(false);
   };
 
-  const confirmAndRun = (
-    title: string, message: string, action: () => Promise<void>, ctaLabel?: string
-  ) => {
-    Alert.alert(title, message, [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: ctaLabel ?? t('common.confirm'),
-        style: 'destructive',
-        onPress: async () => {
-          await action();
-          Alert.alert(t('common.success'), t('settings.dataResetDone'));
-        },
-      },
-    ]);
+  const confirmAndRun = async (title: string, message: string, action: () => Promise<void>) => {
+    const ok = await dialog.confirm({
+      icon: '⚠️', title, message, confirmText: t('common.delete'), destructive: true,
+    });
+    if (!ok) return;
+    await action();
+    dialog.toast(t('settings.dataResetDone'));
   };
 
-  const handleReplayOnboarding = async () => {
-    await setOnboardingCompleted(false);
+  const handleReplayOnboarding = () => {
     navigation.navigate('Onboarding');
   };
 
@@ -218,8 +241,8 @@ export default function SettingsScreen() {
   const fbConfigured = isFirebaseConfigured();
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-      <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
+    <View style={[styles.safe, { backgroundColor: colors.background }]}>
+      <StatusBar barStyle="light-content" backgroundColor={colors.primary} />
       <ScrollView contentContainerStyle={styles.scroll}>
 
         {/* === LANGUE === */}
@@ -353,7 +376,7 @@ export default function SettingsScreen() {
                   >
                     <View style={[styles.swatchDot, { backgroundColor: palette.swatch }]} />
                     <Text style={[styles.swatchLabel, { color: active ? palette.swatch : colors.text, fontWeight: active ? '700' : '500' }]}>
-                      {palette.label}
+                      {t(PALETTE_LABEL_KEYS[key])}
                     </Text>
                     {active && <Text style={[styles.swatchCheck, { color: palette.swatch }]}>✓</Text>}
                   </TouchableOpacity>
@@ -473,10 +496,14 @@ export default function SettingsScreen() {
               <Text style={[styles.rowLabel, { color: colors.text }]}>
                 {t('settings.firebaseStatusLabel')}
               </Text>
-              <Text style={[styles.rowDesc, { color: fbConfigured ? colors.primary : '#D85A30' }]}>
-                {fbConfigured
-                  ? t('settings.firebaseStatusOK')
-                  : t('settings.firebaseStatusMissing')}
+              <Text style={[styles.rowDesc, { color: fbState === 'ok' ? colors.primary : fbState === 'error' ? '#D85A30' : colors.textDim }]}>
+                {!fbConfigured
+                  ? t('settings.firebaseStatusMissing')
+                  : fbState === 'ok'
+                    ? t('settings.firebaseStatusOK')
+                    : fbState === 'connecting'
+                      ? t('settings.firebaseStatusConnecting')
+                      : t('settings.firebaseStatusError')}
               </Text>
             </View>
           </View>
@@ -528,54 +555,38 @@ export default function SettingsScreen() {
         <Text style={[styles.section, { color: colors.textDim }]}>{t('settings.sectionData').toUpperCase()}</Text>
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <ActionRow
-            label={t('onboarding.start')} icon="🎓"
+            label={t('settings.replayTutorial')} icon="🎓"
             onPress={handleReplayOnboarding}
             colors={colors} />
 
           <ActionRow
-            label={t('settings.dataReset')}
-            desc={t('settings.dataResetConfirm')}
+            label={t('settings.resetStats')}
+            desc={t('settings.resetStatsDesc')}
             icon="📊" danger
-            onPress={() => confirmAndRun(
-              t('settings.dataReset'),
-              t('settings.dataResetConfirm'),
-              resetStats,
-            )}
+            onPress={() => confirmAndRun(t('settings.resetStats'), t('settings.dataResetConfirm'), resetStats)}
             colors={colors} />
 
           <ActionRow
-            label={t('badges.title')} icon="🏅" danger
-            onPress={() => confirmAndRun(
-              t('badges.title'),
-              t('settings.dataResetConfirm'),
-              resetBadges,
-            )}
+            label={t('settings.resetBadges')} icon="🏅" danger
+            onPress={() => confirmAndRun(t('settings.resetBadges'), t('settings.dataResetConfirm'), resetBadges)}
             colors={colors} />
 
           <ActionRow
-            label={t('settings.dataReset')} desc="Stats + badges + notifications" icon="⚠️"
+            label={t('settings.resetAll')} desc={t('settings.resetAllDesc')} icon="🗑️"
             danger last
-            onPress={() => confirmAndRun(
-              t('settings.dataReset'),
-              t('settings.dataResetConfirm'),
-              async () => {
-                await resetAllProgress();
-                await cancelAllNotifications();
-                await refreshNextNotif();
-              },
-            )}
+            onPress={() => confirmAndRun(t('settings.resetAll'), t('settings.dataResetConfirm'), resetAllProgress)}
             colors={colors} />
         </View>
 
         {/* === À propos === */}
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, marginTop: 16 }]}>
           <Row label="Chrono-Chasseur" desc={t('settings.versionLabel', { v: `${version} (build ${buildNum})` })} colors={colors} />
-          <Row label="Platform" desc={`${Platform.OS} ${Platform.Version}`} colors={colors} last />
+          <Row label={t('settings.platform')} desc={`${Platform.OS} ${Platform.Version}`} colors={colors} last />
         </View>
 
         <View style={{ height: 40 }} />
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 

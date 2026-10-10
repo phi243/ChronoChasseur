@@ -8,6 +8,9 @@ const zh = {
   app: {
     name: 'Chrono-Chasseur',
     tagline: '在时间轴上放置事件',
+    loadingSettings: '正在加载设置…',
+    loadingEvents: '正在准备事件…',
+    startupError: '启动失败。请检查可用存储空间后重试。',
   },
 
   common: {
@@ -38,6 +41,7 @@ const zh = {
     score: '分数',
     points: '分',
     play: '开始',
+    networkError: '无法连接维基百科。请检查网络连接后重试。',
   },
 
   eras: {
@@ -52,14 +56,38 @@ const zh = {
   },
 
   modes: {
-    marathon:        { name: '马拉松',     desc: '允许 3 次错误。' },
-    sprint:          { name: '冲刺',       desc: '90 秒内尽可能多地放置事件。' },
-    daily:           { name: '每日挑战',   desc: '今天 7 个事件，全球同一题目。' },
-    expert:          { name: '专家',       desc: '无提示，分数翻倍。' },
-    duel:            { name: '对决',       desc: '同设备上与朋友对战。' },
-    eraTargeted:     { name: '指定时代',   desc: '整局只选一个时代。' },
-    centuryTargeted: { name: '指定世纪',   desc: '聚焦时间轴上的某个世纪。' },
-    countryTargeted: { name: '指定国家',   desc: '仅显示与某国相关的事件。' },
+    marathon: {
+      name: '马拉松',
+      desc: '最多可犯 3 次错误（误差超过 100 年）。',
+    },
+    sprint: {
+      name: '冲刺',
+      desc: '90 秒内尽可能多地放置事件。',
+    },
+    daily: {
+      name: '每日挑战',
+      desc: '7 个事件，每天更新。',
+    },
+    expert: {
+      name: '专家',
+      desc: '无提示、无类别，3 条命，分数翻倍。',
+    },
+    duel: {
+      name: '对决',
+      desc: '同设备上与朋友对战。',
+    },
+    eraTargeted: {
+      name: '指定时代',
+      desc: '整局只选一个时代。',
+    },
+    centuryTargeted: {
+      name: '指定世纪',
+      desc: '聚焦时间轴上的某个世纪。',
+    },
+    countryTargeted: {
+      name: '指定国家',
+      desc: '仅显示与某国相关的事件。',
+    },
   },
 
   home: {
@@ -77,11 +105,11 @@ const zh = {
     dailyDone: '今日挑战已完成 ✓',
     dailyAlreadyPlayed: '今天已玩过',
     modeMarathon: '马拉松',
-    modeMarathonSub: '允许 3 次错误',
+    modeMarathonSub: '最多可犯 3 次错误',
     modeSprint: '冲刺',
     modeSprintSub: '90 秒内最多事件',
     modeDaily: '每日挑战',
-    modeDailySub: '7 个事件，全球同题',
+    modeDailySub: '7 个事件，每天更新',
     modeExpert: '专家',
     modeDuel: '本地对决',
     modeTheme: '主题',
@@ -100,9 +128,10 @@ const zh = {
     encyclopediaProgress: '{{seen}} / {{total}} 已发现',
     myStats: '我的统计',
     myBadges: '我的徽章',
-    /* L13 */
     multiplayerSection: '在线对战',
     multiplayerSub: '创建或加入与另一位玩家的房间',
+    xpToNext: '距离 {{level}} 级还差 {{n}} XP',
+    dailyComeBack: '你已完成今天的挑战。明天再来挑战 7 个新事件吧！',
   },
 
   modeSelect: {
@@ -146,16 +175,15 @@ const zh = {
     centuryBC: '公元前 {{n}} 世纪',
     decade: '{{n}}年代',
     decadeBC: '公元前 {{n}}年代',
-    /* L15-HF4 — saisie clavier d'une date */
     enterDate: {
-      button:           '⌨ 输入日期',
-      title:            '输入日期',
-      subtitle:         '在键盘上输入年份。如需公元前日期请打开 "公元前"。',
-      bcToggle:         '公元前',
-      place:            '放置',
-      helperRange:      '年份介于 {{min}} 至 {{max}} 之间。',
+      button: '⌨ 输入日期',
+      title: '输入日期',
+      subtitle: '在键盘上输入年份。如需公元前日期请打开 "公元前"。',
+      bcToggle: '公元前',
+      place: '放置',
+      helperRange: '年份介于 {{min}} 至 {{max}} 之间。',
       helperOutOfRange: '年份超出游戏范围。',
-      helperOk:         '✓ {{year}}',
+      helperOk: '✓ {{year}}',
     },
     timelineTitle: '时间轴',
     countryNoEventsTitle: '没有事件',
@@ -166,6 +194,32 @@ const zh = {
     streakMultiplier: '连击 ×{{n}}（奖励 ×{{m}}）',
     perfectCombo: '完美连击 ×{{n}}',
     viewDetails: '查看详情',
+    scoreLabels: {
+      perfect: '完美！',
+      excellent: '太棒了！',
+      veryGood: '很好！',
+      notBad: '还不错',
+      approx: '大致接近',
+      far: '相差甚远',
+    },
+    gap: '误差：{{value}}',
+    exactYear: '年份完全正确！',
+    exactAnswer: '正确答案',
+    lifeLost: '误差超过 {{n}} 年：失去一条命',
+    livesLeft: '剩余 {{n}} 条命',
+    livesA11y: '剩余 {{n}} 条命',
+    expertBonus: '专家模式：分数 ×2',
+    seeResults: '查看结果',
+    cardDrag: '把卡片拖到时间轴上',
+    cardRelease: '在时间轴上松开',
+    pinchHint: '双指缩放',
+    zoomIn: '放大',
+    zoomOut: '缩小',
+    noEventsTitle: '暂无可用事件',
+    noEventsBody: '目前没有符合该选择的事件。请联网下载更多事件，或选择其他筛选条件。',
+    reviewEmptyTitle: '暂无需要复习的内容',
+    reviewEmptyBody: '先玩几局吧：放错位置的事件会在适当的时候回到这里供你复习。',
+    dailyUnavailableBody: '今日挑战准备失败，请稍后重试。',
   },
 
   country: {
@@ -190,8 +244,9 @@ const zh = {
     resume: '继续',
     restart: '重新开始',
     home: '主页',
-    confirmRestart: '重新开始？当前分数将丢失。',
-    confirmHome: '退出？当前分数将丢失。',
+    confirmRestart: '开始新的一局？当前得分将被保存。',
+    confirmHome: '返回首页？当前得分将被保存。',
+    finish: '结束并查看得分',
   },
 
   end: {
@@ -212,7 +267,7 @@ const zh = {
     badgesUnlocked: '解锁徽章',
     newBadgesUnlocked: '解锁新徽章！',
     newBadgesShare: '新徽章',
-    eventsPlayed: '误差',
+    eventsPlayed: '已玩事件',
     avgScorePerEvent: '每个事件平均分',
     bestStreak: '最佳连击',
     pointsValue: '{{n}} 分',
@@ -233,20 +288,62 @@ const zh = {
     emptyTitle: '尚未解锁徽章',
     emptyDesc: '多玩几局以解锁第一批徽章。每个时代、每种类别都有自己的奖杯！',
     items: {
-      maitre_antiquite:        { name: '上古大师',           desc: '在 20 个上古事件中平均误差 < 30 年。' },
-      expert_moyen_age:        { name: '中世纪专家',         desc: '在 20 个中世纪事件中平均误差 < 30 年。' },
-      cartographe_renaissance: { name: '文艺复兴制图师',     desc: '在 20 个（1500-1699）事件中平均误差 < 30 年。' },
-      chroniqueur_lumieres:    { name: '启蒙时代编年史家',   desc: '在 20 个 18 世纪事件中平均误差 < 30 年。' },
-      erudit_xix:              { name: '19 世纪学者',         desc: '在 20 个 19 世纪事件中平均误差 < 30 年。' },
-      temoin_xxe:              { name: '20 世纪见证人',       desc: '在 20 个 20 世纪事件中平均误差 < 30 年。' },
-      temoin_xxie:             { name: '21 世纪见证人',       desc: '在 20 个 21 世纪事件中平均误差 < 30 年。' },
-      premier_pas:             { name: '第一步',             desc: '玩你的第一个事件。' },
-      archiviste:              { name: '档案员',             desc: '总共玩过 50 个事件。' },
-      historien:               { name: '历史学家',           desc: '总共玩过 200 个事件。' },
-      marathonien:             { name: '马拉松选手',         desc: '总共玩过 500 个事件。' },
-      perfectionniste:         { name: '完美主义者',         desc: '连续 10 次放置误差小于 5 年。' },
-      oracle:                  { name: '神谕者',             desc: '一次会话中 3 次完美（0 年误差）。' },
-      chasseur_serie:          { name: '连击猎手',           desc: '单次会话连击达 20。' },
+      maitre_antiquite: {
+        name: '上古大师',
+        desc: '在 20 个上古事件中平均误差 < 30 年。',
+      },
+      expert_moyen_age: {
+        name: '中世纪专家',
+        desc: '在 20 个中世纪事件中平均误差 < 30 年。',
+      },
+      cartographe_renaissance: {
+        name: '文艺复兴制图师',
+        desc: '在 20 个（1500-1699）事件中平均误差 < 30 年。',
+      },
+      chroniqueur_lumieres: {
+        name: '启蒙时代编年史家',
+        desc: '在 20 个 18 世纪事件中平均误差 < 30 年。',
+      },
+      erudit_xix: {
+        name: '19 世纪学者',
+        desc: '在 20 个 19 世纪事件中平均误差 < 30 年。',
+      },
+      temoin_xxe: {
+        name: '20 世纪见证人',
+        desc: '在 20 个 20 世纪事件中平均误差 < 30 年。',
+      },
+      temoin_xxie: {
+        name: '21 世纪见证人',
+        desc: '在 20 个 21 世纪事件中平均误差 < 30 年。',
+      },
+      premier_pas: {
+        name: '第一步',
+        desc: '玩你的第一个事件。',
+      },
+      archiviste: {
+        name: '档案员',
+        desc: '总共玩过 50 个事件。',
+      },
+      historien: {
+        name: '历史学家',
+        desc: '总共玩过 200 个事件。',
+      },
+      marathonien: {
+        name: '马拉松选手',
+        desc: '总共玩过 500 个事件。',
+      },
+      perfectionniste: {
+        name: '完美主义者',
+        desc: '连续 10 次放置误差小于 5 年。',
+      },
+      oracle: {
+        name: '神谕者',
+        desc: '一次会话中 3 次完美（0 年误差）。',
+      },
+      chasseur_serie: {
+        name: '连击猎手',
+        desc: '单次会话连击达 20。',
+      },
     },
   },
 
@@ -291,6 +388,7 @@ const zh = {
     dateColumn: '日期',
     gamesColumn: '场次',
     yourBest: '你的最佳',
+    streakShort: '连胜 {{n}}',
   },
 
   settings: {
@@ -336,12 +434,20 @@ const zh = {
     langLoading: '正在加载 {{lang}} 语言事件…',
     langEventsCount: '{{n}} 个 {{lang}} 语言事件',
     langReload: '↻ 重新加载此语言的事件',
-    /* L13 */
     multiplayerPseudoLabel: '多人昵称',
     multiplayerPseudoDesc: '在在线房间中向其他玩家显示的名称（2-16 个字符）。',
     firebaseStatusLabel: '在线多人状态',
-    firebaseStatusOK: '已配置并就绪',
+    firebaseStatusOK: '已连接，准备就绪',
     firebaseStatusMissing: '缺少配置 — 请查看 firebaseConfig.ts',
+    replayTutorial: '重新观看教程',
+    resetStats: '重置统计数据',
+    resetStatsDesc: '分数、历史、经验和复习',
+    resetBadges: '重置徽章',
+    resetAll: '全部重置',
+    resetAllDesc: '统计数据、经验和徽章',
+    firebaseStatusConnecting: '正在连接…',
+    firebaseStatusError: '离线或暂时不可用',
+    platform: '平台',
   },
 
   stats: {
@@ -427,20 +533,30 @@ const zh = {
     next: '下一步',
     start: '开始',
     skip: '跳过',
-    slide1: { title: '欢迎来到 Chrono-Chasseur', desc: '在时间轴上放置事件并获得分数。' },
-    slide2: { title: '多种模式',                 desc: '马拉松、冲刺、每日挑战、专家等等。' },
-    slide3: { title: '百科',                     desc: '每个发现的事件丰富你的收藏。' },
-    slide4: { title: '准备好了吗？',             desc: '选择模式，拖动卡片，并尝试精准放置！' },
+    slide1: {
+      title: '欢迎来到 Chrono-Chasseur',
+      desc: '在时间轴上放置事件并获得分数。',
+    },
+    slide2: {
+      title: '多种模式',
+      desc: '马拉松、冲刺、每日挑战、专家等等。',
+    },
+    slide3: {
+      title: '百科',
+      desc: '每个发现的事件丰富你的收藏。',
+    },
+    slide4: {
+      title: '准备好了吗？',
+      desc: '选择模式，拖动卡片，并尝试精准放置！',
+    },
   },
 
-  /* L13 — 在线多人章节 */
   multiplayer: {
     title: '在线多人',
     subtitle: '通过房间码与另一位玩家实时对战',
     notConfiguredTitle: '⚠️ 缺少配置',
     notConfiguredBody: '要启用在线多人，应用作者需创建 Firebase 项目并填写 firebaseConfig.ts 文件。在此期间，其他所有模式照常运行。',
     firebaseNotReady: '多人模式尚未就绪。请检查你的网络或稍后再试。',
-
     pseudoSection: '你的昵称',
     pseudoPlaceholder: '例如 克娄巴特拉、Napo1769…',
     pseudoHelp: '2 到 16 个字符。对其他玩家可见。',
@@ -452,18 +568,14 @@ const zh = {
     pseudoTooShort: '昵称至少 2 个字符。',
     pseudoTooLong: '昵称最多 16 个字符。',
     pseudoInvalidChars: '字符无效。请使用字母、数字和空格。',
-
     createSection: '创建房间',
     createBtn: '创建房间',
     createBtnSub: '你将成为房主 — 把房间码分享给对手',
-
     joinSection: '加入房间',
     joinBtn: '加入',
     codeLabel: '房间码',
     codeInvalid: '房间码无效。必须为 6 位字母/数字。',
-
-    footer: '房间在无活动后会自动关闭。除了昵称之外不会收集任何个人数据。',
-
+    footer: '对局结束或有玩家离开后，房间会立即删除。无需任何个人信息，只需昵称。',
     lobbyTitle: '等待大厅',
     lobbyLoading: '正在连接房间…',
     lobbyFooter: '提示：可口头或通过消息分享房间码。房间打开期间一直有效。',
@@ -471,7 +583,6 @@ const zh = {
     codeCopied: '房间码已复制到剪贴板',
     codeHint: '把这个房间码分享给你想对战的人。',
     shareMsg: '来 Chrono-Chasseur 跟我玩吧！房间码：{{code}}',
-
     playersSection: '玩家',
     roleHost: '房主',
     roleGuest: '客人',
@@ -479,17 +590,14 @@ const zh = {
     statusReady: '已准备',
     statusJoined: '已加入',
     statusWaiting: '等待中',
-
     readyLabel: '我准备好了',
     readyDesc: '当你们两个都准备好时，房主即可开始游戏。',
-
     startBtn: '▶ 开始游戏',
     startWaitingGuest: '正在等待客人加入…',
     startWaitingReady: '客人还未准备好。',
     startReadySub: '客人已准备好，开始吧！',
     startStubTitle: '即将推出',
     startStubBody: '多人对战玩法将在下一次更新（L14）中推出。目前大厅与房间码邀请功能已可用 — 你可以邀请朋友加入你的房间进行测试。',
-
     cancelRoomTitle: '取消此房间？',
     cancelRoomBody: '客人将被送回多人主页。你之后可以再创建一个房间。',
     cancelRoomCta: '取消房间',
@@ -498,7 +606,6 @@ const zh = {
     leaveRoomCta: '离开',
     hostLeftTitle: '房间已关闭',
     hostLeftBody: '房主取消了房间。返回多人主页。',
-
     errRoomNotFound: '没有此房间码对应的房间。请向房主确认。',
     errRoomFull: '该房间已满（最多 2 名玩家）。',
     errRoomInProgress: '此局已在进行中。',
@@ -506,29 +613,36 @@ const zh = {
     errCreateRetry: '生成房间码失败。请重试。',
     errGeneric: '出错了。请重试。',
     game: {
-        loading:           '正在加载对战…',
-        turn:              '回合 {{n}} / {{total}}',
-        yourTurn:          '轮到你了！',
-        opponentThinking:  '对手思考中…',
-        placed:            '已放置！',
-        you:               '你',
-        opponentShort:     '对手',
-        quit:              '退出',
-        quitTitle:         '退出对战？',
-        quitBody:          '房间将关闭，对手将返回首页。',
-        quitCta:           '退出',
-        opponentLeftTitle: '对手已退出',
-        opponentLeftBody:  '对手离开了对战。你可以返回多人主页。',
-        finished:          '对战结束！',
-        youWon:            '你赢了！🎉',
-        youLost:           '你输了…',
-        tie:               '平局！',
-        yourScore:         '你的得分',
-        opponentScore:     '对手得分',
-        ptsSuffix:         '分',
-        trueYear:          '真实年份：{{year}}',
-        bc:                '公元前',
+      loading: '正在加载对战…',
+      turn: '回合 {{n}} / {{total}}',
+      yourTurn: '轮到你了！',
+      opponentThinking: '对手思考中…',
+      placed: '已放置！',
+      you: '你',
+      opponentShort: '对手',
+      quit: '退出',
+      quitTitle: '退出对战？',
+      quitBody: '房间将关闭，对手将返回首页。',
+      quitCta: '退出',
+      opponentLeftTitle: '对手已退出',
+      opponentLeftBody: '对手离开了对战。你可以返回多人主页。',
+      finished: '对战结束！',
+      youWon: '你赢了！🎉',
+      youLost: '你输了…',
+      tie: '平局！',
+      yourScore: '你的得分',
+      opponentScore: '对手得分',
+      ptsSuffix: '分',
+      trueYear: '真实年份：{{year}}',
+      bc: '公元前',
+      errNoEvents: '该模式的事件不足，请选择其他模式。',
+      opponentLast: '对手：{{guess}}（答案 {{truth}}）· +{{pts}} 分',
     },
+    stay: '留下',
+    youTag: '（你）',
+    lobbyMode: '游戏模式',
+    lobbyError: '与房间的连接已断开。',
+    modeClassic: '经典',
   },
 
   countries: {
@@ -624,6 +738,71 @@ const zh = {
     great: '干得漂亮！',
     close: '差一点！',
     try: '再试一次？',
+  },
+
+  categories: {
+    science: '科学与技术',
+    politique: '政治',
+    guerres: '战争',
+    art: '艺术与文化',
+    exploration: '探索',
+    sport: '体育',
+    religion: '宗教',
+    economie: '经济',
+    desastre: '灾难',
+  },
+
+  eventDetail: {
+    exact: '日期完全正确！',
+    gap: '你的误差为 {{value}}',
+    inDetail: '详细内容',
+    readWikipedia: '在维基百科上阅读',
+    learnMore: '了解更多',
+  },
+
+  playChoice: {
+    subtitle: '你想怎么玩？',
+    solo: '单人',
+    soloDesc: '按自己的节奏挑战个人纪录',
+    online: '在线房间',
+    onlineDesc: '用这些设置与好友实时对战',
+  },
+
+  duel: {
+    player1: '玩家 1',
+    player2: '玩家 2',
+    p1Short: 'P1',
+    p2Short: 'P2',
+    round: '第 {{n}}/{{total}} 回合',
+    turnOf: '轮到{{player}}',
+    passPhone: '把手机交给{{player}}，不许偷看！',
+    start: '{{player}} — 开始',
+    selectedYear: '所选年份',
+    trueYear: '实际日期：{{year}}',
+    nextRound: '下一回合',
+    wins: '🏆 {{player}}获胜！',
+    tie: '🤝 平局！',
+    replay: '再玩一次',
+    quitTitle: '退出对决？',
+    quitBody: '本次对决的分数将不会保留。',
+  },
+
+  notifications: {
+    channelName: '每日挑战',
+    channelDesc: '每日挑战提醒',
+    title: '⏳ 你的每日挑战在等你',
+    body: '7 个新事件等你放上时间轴。准备好了吗？',
+    everyDayAt: '每天 {{time}}',
+    scheduled: '已安排',
+    askTitle: '开启每日提醒？',
+    askBody: 'Chrono-Chasseur 每天只会在 {{time}} 发送一条通知，提醒你完成挑战。你可以随时在设置中更改时间或关闭提醒。',
+    offerTitle: '不再错过每日挑战',
+    allow: '允许',
+    later: '以后再说',
+    blockedTitle: '通知已被阻止',
+    blockedBody: '手机设置中已关闭 Chrono-Chasseur 的通知。请打开设置允许通知，然后重新开启提醒。',
+    openSettings: '打开设置',
+    enabledToast: '已设置每天 {{time}} 提醒',
   },
 };
 

@@ -1,5 +1,34 @@
 import { getDatabase } from '../database/init';
 import { ERAS } from '../constants/game';
+import { i18n } from '../i18n';
+
+/** Icône de chaque badge (partagée par l'écran Badges et l'écran de fin). */
+export const BADGE_ICONS: Record<string, string> = {
+  maitre_antiquite:        '🏛️',
+  expert_moyen_age:        '🏰',
+  cartographe_renaissance: '🧭',
+  chroniqueur_lumieres:    '📜',
+  erudit_xix:              '🎩',
+  temoin_xxe:              '📻',
+  temoin_xxie:             '📱',
+  premier_pas:             '🌱',
+  archiviste:              '📚',
+  historien:               '📖',
+  marathonien:             '🏃',
+  perfectionniste:         '🎯',
+  oracle:                  '👁️',
+  chasseur_serie:          '🔥',
+};
+
+/** Nom traduit d'un badge (repli : libellé FR de la définition). */
+export function getBadgeName(badge: Pick<Badge, 'id' | 'label'>): string {
+  return i18n.t(`badges.items.${badge.id}.name`, { defaultValue: badge.label });
+}
+
+/** Description traduite d'un badge (repli : description FR de la définition). */
+export function getBadgeDescription(badge: Pick<Badge, 'id' | 'description'>): string {
+  return i18n.t(`badges.items.${badge.id}.desc`, { defaultValue: badge.description });
+}
 
 export interface Badge {
   id: string;
@@ -100,9 +129,9 @@ async function unlockBadge(id: string): Promise<void> {
 }
 
 /**
- * À appeler en fin de session.
- * `streakInSession` est optionnel pour rester rétro-compatible avec
- * d'anciens appels qui n'auraient pas encore mis à jour leur signature.
+ * À appeler en fin de session (ou quand le joueur quitte une partie en cours).
+ * Les séries passées doivent être les MAXIMUMS atteints pendant la session,
+ * pas la valeur courante (sinon une erreur au dernier coup efface le badge).
  */
 export async function checkAndUnlockBadges(
   sessionData: {

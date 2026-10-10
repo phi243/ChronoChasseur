@@ -1,4 +1,5 @@
 import { getDatabase } from '../database/init';
+import { detectDeviceLanguage } from '../i18n';
 
 /**
  * Préférences utilisateur (cache + persistance SQLite).
@@ -40,6 +41,8 @@ export interface AppSettings {
   parchmentEnabled: boolean;
   /** L13 — pseudonyme multijoueur (vide = jamais saisi). Max 16 caractères. */
   multiplayerPseudo: string;
+  /** Le rappel quotidien a déjà été proposé au joueur (pour ne pas insister). */
+  reminderOffered: boolean;
 }
 
 const DEFAULTS: AppSettings = {
@@ -57,6 +60,7 @@ const DEFAULTS: AppSettings = {
   lastCountryFilter: null,
   parchmentEnabled: true,
   multiplayerPseudo: '',
+  reminderOffered: false,
 };
 
 let cache: AppSettings = { ...DEFAULTS };
@@ -76,6 +80,7 @@ const KEY_ANIM_REDUCED    = 'animations_reduced';
 const KEY_LAST_COUNTRY    = 'last_country_filter';
 const KEY_PARCHMENT       = 'parchment_enabled';
 const KEY_MP_PSEUDO       = 'multiplayer_pseudo';
+const KEY_REMINDER_OFFER  = 'reminder_offered';
 
 function parseBool(v: string | null | undefined, fallback: boolean): boolean {
   if (v === '1' || v === 'true') return true;
@@ -127,6 +132,12 @@ async function writeRaw(key: string, value: string): Promise<void> {
 }
 
 export async function initSettings(): Promise<AppSettings> {
+  // Premier lancement : aucune langue enregistrée → on prend celle du
+  // téléphone (si elle fait partie des 5 langues gérées) et on la mémorise.
+  const storedLanguage = await readRaw(KEY_LANGUAGE);
+  const detectedLanguage = storedLanguage === null ? detectDeviceLanguage() : DEFAULTS.language;
+  if (storedLanguage === null) await writeRaw(KEY_LANGUAGE, detectedLanguage);
+
   cache = {
     hapticsEnabled:        parseBool(await readRaw(KEY_HAPTICS), DEFAULTS.hapticsEnabled),
     soundEnabled:          parseBool(await readRaw(KEY_SOUND), DEFAULTS.soundEnabled),
@@ -137,11 +148,12 @@ export async function initSettings(): Promise<AppSettings> {
     themeMode:             parseThemeMode(await readRaw(KEY_THEME_MODE), DEFAULTS.themeMode),
     themeColor:            parseThemeColor(await readRaw(KEY_THEME_COLOR), DEFAULTS.themeColor),
     eraDistribution:       parseEraDistribution(await readRaw(KEY_ERA_DISTRIB), DEFAULTS.eraDistribution),
-    language:              parseLang(await readRaw(KEY_LANGUAGE), DEFAULTS.language),
+    language:              parseLang(storedLanguage, detectedLanguage),
     animationsReduced:     parseBool(await readRaw(KEY_ANIM_REDUCED), DEFAULTS.animationsReduced),
     lastCountryFilter:     (await readRaw(KEY_LAST_COUNTRY)) ?? DEFAULTS.lastCountryFilter,
     parchmentEnabled:      parseBool(await readRaw(KEY_PARCHMENT), DEFAULTS.parchmentEnabled),
     multiplayerPseudo:     (await readRaw(KEY_MP_PSEUDO)) ?? DEFAULTS.multiplayerPseudo,
+    reminderOffered:       parseBool(await readRaw(KEY_REMINDER_OFFER), DEFAULTS.reminderOffered),
   };
   initialized = true;
   return cache;
@@ -246,6 +258,13 @@ export async function setMultiplayerPseudo(pseudo: string): Promise<void> {
   const trimmed = (pseudo || '').trim().slice(0, 16);
   cache.multiplayerPseudo = trimmed;
   await writeRaw(KEY_MP_PSEUDO, trimmed);
+}
+
+export function wasReminderOffered(): boolean { return cache.reminderOffered; }
+
+export async function setReminderOffered(v: boolean): Promise<void> {
+  cache.reminderOffered = v;
+  await writeRaw(KEY_REMINDER_OFFER, v ? '1' : '0');
 }
 
 // Reset

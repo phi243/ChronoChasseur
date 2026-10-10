@@ -1,15 +1,39 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity, SafeAreaView, StatusBar,
-  ScrollView, Switch, ActivityIndicator, Alert, Share, Platform, ToastAndroid,
+  View, Text, StyleSheet, TouchableOpacity, StatusBar,
+  ScrollView, Switch, ActivityIndicator, Share,
 } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
-import type { NativeStackNavigationProp, RouteProp } from '@react-navigation/native-stack';
+import { useNavigation, useRoute, useFocusEffect, type RouteProp } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
-import { subscribeRoom, leaveRoom, markGuestReady, type RoomData } from '../services/multiplayerService';
+import {
+  subscribeRoom, leaveRoom, markGuestReady, multiplayerErrorKey, type RoomData,
+} from '../services/multiplayerService';
+import { useDialog } from '../components/AppDialog';
+import { getCategoryLabel, formatYear } from '../constants/game';
+import { getCountryLabelTranslated } from '../utils/country';
+
+const ROOM_MODE_KEYS: Record<string, string> = {
+  classique:  'multiplayer.modeClassic',
+  marathon:   'multiplayer.modeClassic',
+  expert:     'modes.expert.name',
+  thematique: 'home.modeTheme',
+  siecle:     'modes.centuryTargeted.name',
+  pays:       'modes.countryTargeted.name',
+};
+
+/** Description lisible du mode et du filtre choisis par l'hôte. */
+function describeRoomMode(room: RoomData, t: (k: string, p?: any) => string): string {
+  const base = t(ROOM_MODE_KEYS[room.gameMode] ?? 'multiplayer.modeClassic');
+  const f = room.gameFilters ?? {};
+  if (room.gameMode === 'thematique' && f.category) return `${base} · ${getCategoryLabel(f.category)}`;
+  if (room.gameMode === 'siecle' && f.yearMin !== undefined) return `${base} · ${formatYear(f.yearMin)} → ${formatYear(f.yearMax)}`;
+  if (room.gameMode === 'pays' && f.countryKey) return `${base} · ${getCountryLabelTranslated(f.countryKey)}`;
+  return base;
+}
 import { getCurrentUid } from '../services/firebaseClient';
 import { startGame } from '../services/multiplayerGameService';
 
@@ -21,6 +45,7 @@ export default function MultiplayerLobbyScreen() {
   const navigation = useNavigation<Nav>();
   const route = useRoute<Route>();
   const t = useT();
+  const dialog = useDialog();
   const { code, role } = route.params;
 
   const isHost = role === 'host';
@@ -45,7 +70,7 @@ export default function MultiplayerLobbyScreen() {
           // L15-HOTFIX1 : on bypasse le confirmLeave puisque c'est
           // l'hôte qui a quitté — le guest n'a rien à confirmer.
           transitioningRef.current = true;
-          Alert.alert(t('multiplayer.hostLeftTitle'), t('multiplayer.hostLeftBody'));
+          dialog.show({ icon: '🚪', title: t('multiplayer.hostLeftTitle'), message: t('multiplayer.hostLeftBody') });
           navigation.replace('MultijoueurAccueil');
         }
         return;
@@ -62,7 +87,7 @@ export default function MultiplayerLobbyScreen() {
       }
     });
     return () => unsub();
-  }, [code, isHost, navigation, role, t]);
+  }, [code, isHost, navigation, role, t, dialog]);
 
   useFocusEffect(
     React.useCallback(() => {
@@ -80,23 +105,19 @@ export default function MultiplayerLobbyScreen() {
     }, [navigation, leaving])
   );
 
-  const confirmLeave = (onConfirm: () => void) => {
-    Alert.alert(
-      isHost ? t('multiplayer.cancelRoomTitle') : t('multiplayer.leaveRoomTitle'),
-      isHost ? t('multiplayer.cancelRoomBody') : t('multiplayer.leaveRoomBody'),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: isHost ? t('multiplayer.cancelRoomCta') : t('multiplayer.leaveRoomCta'),
-          style: 'destructive',
-          onPress: async () => {
-            setLeaving(true);
-            try { await leaveRoom(code); } catch {}
-            onConfirm();
-          },
-        },
-      ],
-    );
+  const confirmLeave = async (onConfirm: () => void) => {
+    const ok = await dialog.confirm({
+      title: isHost ? t('multiplayer.cancelRoomTitle') : t('multiplayer.leaveRoomTitle'),
+      message: isHost ? t('multiplayer.cancelRoomBody') : t('multiplayer.leaveRoomBody'),
+      confirmText: isHost ? t('multiplayer.cancelRoomCta') : t('multiplayer.leaveRoomCta'),
+      cancelText: t('multiplayer.stay'),
+      destructive: true,
+    });
+    if (!ok) return;
+    setLeaving(true);
+    transitioningRef.current = true;
+    try { await leaveRoom(code); } catch {}
+    onConfirm();
   };
 
   const onShareCode = async () => {
@@ -106,11 +127,7 @@ export default function MultiplayerLobbyScreen() {
   const onCopyCode = async () => {
     try {
       await Clipboard.setStringAsync(code);
-      if (Platform.OS === 'android') {
-        ToastAndroid.show(t('multiplayer.codeCopied'), ToastAndroid.SHORT);
-      } else {
-        Alert.alert(t('multiplayer.codeCopied'));
-      }
+      dialog.toast(t('multiplayer.codeCopied'));
     } catch {}
   };
 
@@ -131,19 +148,16 @@ export default function MultiplayerLobbyScreen() {
     } catch (e: any) {
       transitioningRef.current = false;
       setStarting(false);
-      const msg = e?.message === 'no-events'
-        ? t('multiplayer.game.errNoEvents')
-        : t('multiplayer.errGeneric');
-      Alert.alert(t('common.error'), msg);
+      dialog.show({ title: t('common.error'), message: t(multiplayerErrorKey(e?.message)) });
     }
   };
 
   if (error) {
     return (
-      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+      <View style={[styles.safe, { backgroundColor: colors.background }]}>
         <View style={styles.center}>
           <Text style={[styles.errTitle, { color: '#D85A30' }]}>{t('common.error')}</Text>
-          <Text style={[styles.errBody, { color: colors.text }]}>{error}</Text>
+          <Text style={[styles.errBody, { color: colors.text }]}>{t('multiplayer.lobbyError')}</Text>
           <TouchableOpacity
             style={[styles.primaryBtn, { backgroundColor: colors.primary, marginTop: 16 }]}
             onPress={() => navigation.replace('MultijoueurAccueil')}
@@ -151,18 +165,18 @@ export default function MultiplayerLobbyScreen() {
             <Text style={styles.primaryBtnTxt}>{t('common.back')}</Text>
           </TouchableOpacity>
         </View>
-      </SafeAreaView>
+      </View>
     );
   }
 
   if (!room) {
     return (
-      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+      <View style={[styles.safe, { backgroundColor: colors.background }]}>
         <View style={styles.center}>
           <ActivityIndicator size="large" color={colors.primary} />
           <Text style={[styles.loadingTxt, { color: colors.textDim }]}>{t('multiplayer.lobbyLoading')}</Text>
         </View>
-      </SafeAreaView>
+      </View>
     );
   }
 
@@ -170,10 +184,13 @@ export default function MultiplayerLobbyScreen() {
   const guestReady = !!room.guestReady;
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-      <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
+    <View style={[styles.safe, { backgroundColor: colors.background }]}>
+      <StatusBar barStyle="light-content" backgroundColor={colors.primary} />
       <ScrollView contentContainerStyle={styles.scroll}>
-        <Text style={[styles.title, { color: colors.text }]}>{t('multiplayer.lobbyTitle')}</Text>
+        <View style={[styles.modeBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Text style={[styles.modeLabel, { color: colors.textDim }]}>{t('multiplayer.lobbyMode').toUpperCase()}</Text>
+          <Text style={[styles.modeValue, { color: colors.text }]}>{describeRoomMode(room, t)}</Text>
+        </View>
 
         <Text style={[styles.section, { color: colors.textDim }]}>{t('multiplayer.codeLabel').toUpperCase()}</Text>
         <View style={[styles.codeBox, { backgroundColor: colors.surface, borderColor: colors.primary }]}>
@@ -191,10 +208,10 @@ export default function MultiplayerLobbyScreen() {
 
         <Text style={[styles.section, { color: colors.textDim }]}>{t('multiplayer.playersSection').toUpperCase()}</Text>
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <PlayerRow colors={colors} label={t('multiplayer.roleHost')} pseudo={room.hostPseudo} isMe={getCurrentUid() === room.hostUid} status={t('multiplayer.statusJoined')} />
+          <PlayerRow colors={colors} youTag={t('multiplayer.youTag')} label={t('multiplayer.roleHost')} pseudo={room.hostPseudo} isMe={getCurrentUid() === room.hostUid} status={t('multiplayer.statusJoined')} />
           <View style={[styles.sep, { backgroundColor: colors.border }]} />
           {guestPresent ? (
-            <PlayerRow colors={colors} label={t('multiplayer.roleGuest')} pseudo={room.guestPseudo} isMe={getCurrentUid() === room.guestUid} status={guestReady ? t('multiplayer.statusReady') : t('multiplayer.statusWaiting')} ready={guestReady} />
+            <PlayerRow colors={colors} youTag={t('multiplayer.youTag')} label={t('multiplayer.roleGuest')} pseudo={room.guestPseudo} isMe={getCurrentUid() === room.guestUid} status={guestReady ? t('multiplayer.statusReady') : t('multiplayer.statusWaiting')} ready={guestReady} />
           ) : (
             <View style={styles.playerRow}>
               <Text style={[styles.roleTxt, { color: colors.textDim }]}>{t('multiplayer.roleGuest')}</Text>
@@ -237,17 +254,17 @@ export default function MultiplayerLobbyScreen() {
           </View>
         )}
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }
 
-function PlayerRow({ colors, label, pseudo, isMe, status, ready }: any) {
+function PlayerRow({ colors, label, pseudo, isMe, status, ready, youTag }: any) {
   return (
     <View style={styles.playerRow}>
       <Text style={[styles.roleTxt, { color: colors.textDim }]}>{label}</Text>
       <View style={{ flex: 1 }}>
         <Text style={[styles.pseudoTxt, { color: colors.text }]} numberOfLines={1}>
-          {pseudo} {isMe ? '(Toi)' : ''}
+          {pseudo}{isMe ? ` ${youTag}` : ''}
         </Text>
       </View>
       <Text style={[styles.statusBadge, { color: ready ? '#4CAF50' : colors.textDim, borderColor: ready ? '#4CAF50' : colors.textDim }]}>
@@ -261,7 +278,9 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   scroll: { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 40 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  title: { fontSize: 26, fontWeight: '800', textAlign: 'center', marginBottom: 24 },
+  modeBox: { borderRadius: 14, borderWidth: 1, padding: 14, alignItems: 'center', marginBottom: 20 },
+  modeLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 0.8, marginBottom: 4 },
+  modeValue: { fontSize: 16, fontWeight: '700', textAlign: 'center' },
   section: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 10 },
   codeBox: { borderRadius: 14, borderWidth: 1, padding: 20, alignItems: 'center', marginBottom: 24 },
   codeTxt: { fontSize: 42, fontWeight: '800', letterSpacing: 6, marginBottom: 16 },
