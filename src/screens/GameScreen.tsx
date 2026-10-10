@@ -11,6 +11,7 @@ import ScorePopup from '../components/ScorePopup';
 import EventDetailModal from '../components/EventDetailModal';
 import PauseModal from '../components/PauseModal';
 import ConfettiOverlay from '../components/ConfettiOverlay';
+import DateInputModal from '../components/DateInputModal';
 import {
   getRandomEvent, getRandomEventForCountry, recordEventHistory, EventData,
 } from '../utils/events';
@@ -120,17 +121,16 @@ export default function GameScreen({ route, navigation }: Props) {
   const [detailVisible, setDetailVisible] = useState(false);
   const [paused, setPaused] = useState(false);
 
-  // L7 — écran d'erreur quand on n'a pas trouvé d'event pour le pays choisi.
   const [countryNoEvents, setCountryNoEvents] = useState(false);
-  // L8 — bonus : indicateur de chargement quand on lance "Charger plus d'événements".
   const [loadingMoreCountry, setLoadingMoreCountry] = useState(false);
   const [loadProgress, setLoadProgress] = useState<{ daysTried: number; matched: number }>({
     daysTried: 0, matched: 0,
   });
 
-  // L9 Pack A — confettis pour les placements parfaits et combos.
   const [confettiTrigger, setConfettiTrigger] = useState(false);
   const [confettiIntensity, setConfettiIntensity] = useState<'low' | 'medium' | 'high'>('medium');
+
+  const [dateInputVisible, setDateInputVisible] = useState(false);
 
   const totalScoreRef = useRef(0);
   const eventsPlayedRef = useRef(0);
@@ -149,9 +149,6 @@ export default function GameScreen({ route, navigation }: Props) {
   const perfectStreakRef = useRef(0);
   const perfectInSessionRef = useRef(0);
 
-  // L10 — évite la double sauvegarde quand l'utilisateur quitte une partie
-  // (endSession + onHome + onRestart + unmount peuvent tous être appelés
-  // dans la même sortie ; ce ref garantit qu'on n'enregistre qu'une seule fois).
   const sessionSavedRef = useRef(false);
 
   const computeInitialYear = (): number => {
@@ -200,18 +197,13 @@ export default function GameScreen({ route, navigation }: Props) {
     });
   };
 
-  // L10 — sauve la session en cours même si l'utilisateur quitte avant la fin
-  // (Accueil / Recommencer / fermeture de l'app). N'enregistre QUE si au moins
-  // 1 événement a été placé, pour ne pas polluer les stats avec des entrées à 0.
   const saveProgressIfAny = async () => {
     if (sessionSavedRef.current) return;
     if (eventsPlayedRef.current <= 0) return;
     try {
       await saveSession(modeKey, totalScoreRef.current, eventsPlayedRef.current, maxStreakRef.current);
       sessionSavedRef.current = true;
-    } catch {
-      // échec silencieux : ne pas bloquer la sortie d'écran
-    }
+    } catch {}
   };
 
   const loadNextEvent = async () => {
@@ -343,7 +335,6 @@ export default function GameScreen({ route, navigation }: Props) {
     eventsPlayedRef.current = newPlayed;
     maxStreakRef.current = newMaxStreak;
 
-    // L9 — combo des placements parfaits
     let nextPerfectStreak = perfectStreakRef.current;
     if (ecartCalc <= 5) {
       nextPerfectStreak = perfectStreakRef.current + 1;
@@ -365,8 +356,6 @@ export default function GameScreen({ route, navigation }: Props) {
     triggerHaptic(ecartCalc);
     playRevealSound(ecartCalc);
 
-    // === L9 Pack A : Confetti ===
-    // Sans-faute → high intensity. Combo parfait (≥3) → low intensity.
     if (!animsReduced) {
       if (ecartCalc === 0) {
         setConfettiIntensity('high');
@@ -400,6 +389,17 @@ export default function GameScreen({ route, navigation }: Props) {
 
   const handleChange = () => { setGameState('playing'); setEstimatedYear(null); };
 
+  const handleDateInputConfirmed = (year: number) => {
+    if (gameState !== 'playing' || paused) return;
+    const clamped = Math.min(END_YEAR, Math.max(START_YEAR, year));
+    setDateInputVisible(false);
+    lightHaptic();
+    playSound('click');
+    setEstimatedYear(clamped);
+    setGameState('confirming');
+    timelineRef.current?.scrollToYear(clamped);
+  };
+
   const handleNextEvent = () => {
     setDetailVisible(false);
     setConfettiTrigger(false);
@@ -419,7 +419,7 @@ export default function GameScreen({ route, navigation }: Props) {
   const onResume = () => { setPaused(false); };
   const onRestart = async () => {
     setPaused(false);
-    await saveProgressIfAny(); // L10 — comptabilise la partie en cours
+    await saveProgressIfAny();
     navigation.replace('Jeu', {
       mode: modeKey,
       category: filterCategory,
@@ -430,18 +430,14 @@ export default function GameScreen({ route, navigation }: Props) {
   };
   const onHome = async () => {
     setPaused(false);
-    await saveProgressIfAny(); // L10 — comptabilise la partie en cours
+    await saveProgressIfAny();
     navigation.popToTop();
   };
 
-  // L10 — sauvegarde au unmount pour les sorties non explicites
-  // (back hardware Android, app mise en arrière-plan brutalement, etc.).
   useEffect(() => {
     return () => {
-      // best-effort : on tente une sauvegarde même si la promesse n'est pas awaitée
       saveProgressIfAny().catch(() => {});
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (countryNoEvents) {
@@ -511,14 +507,6 @@ export default function GameScreen({ route, navigation }: Props) {
     );
   }
 
-  if (!currentEvent) {
-    return (
-      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' }]} edges={['top', 'bottom']}>
-        <Text style={{ color: colors.text }}>{t('common.loading')}</Text>
-      </SafeAreaView>
-    );
-  }
-
   const isUrgent = config.timerSec !== null && timeLeft <= 15;
   const isLastEvent = eventsPlayed + 1 >= config.maxEvents;
   const showHintBtns = !config.noHint && !hintUsed && gameState === 'playing';
@@ -578,6 +566,7 @@ export default function GameScreen({ route, navigation }: Props) {
         </View>
       </View>
 
+      {/* CORRECTIF VISUEL : Suppression de la vue flex: 1 englobante pour restaurer l'affichage d'origine */}
       <Timeline
         ref={timelineRef}
         highlight={overDropZone}
@@ -598,6 +587,15 @@ export default function GameScreen({ route, navigation }: Props) {
                   {overDropZone ? t('game.dropHere') : t('game.dragHint')}
                 </Text>
               </View>
+              <TouchableOpacity
+                style={[styles.keyboardBtn, { backgroundColor: colors.surface, borderColor: config.color }]}
+                onPress={() => setDateInputVisible(true)}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.keyboardBtnTxt, { color: config.color }]}>
+                  {t('game.enterDate.button')}
+                </Text>
+              </TouchableOpacity>
               {hintLabel && (
                 <View style={[styles.hintBox, { backgroundColor: hintLabelBg }]}>
                   <Text style={[styles.hintText, { color: hintLabelText }]}>{hintLabel}</Text>
@@ -688,12 +686,12 @@ export default function GameScreen({ route, navigation }: Props) {
           elapsedSec={roundElapsedSec}
           speedBonus={roundSpeedBonus}
           perfectStreak={perfectStreak}
+          trueYear={currentEvent.year} /* CORRECTIF : Liaison stable de l'année exacte */
           onNext={handleNextEvent}
           onShowDetails={() => setDetailVisible(true)}
         />
       )}
 
-      {/* L9 Pack A — confetti overlay */}
       <ConfettiOverlay trigger={confettiTrigger} intensity={confettiIntensity} />
 
       <EventDetailModal
@@ -708,6 +706,17 @@ export default function GameScreen({ route, navigation }: Props) {
         onResume={onResume}
         onRestart={onRestart}
         onHome={onHome}
+      />
+
+      <DateInputModal
+        visible={dateInputVisible}
+        minYear={START_YEAR}
+        maxYear={END_YEAR}
+        accent={config.color}
+        colors={colors}
+        t={t}
+        onConfirm={handleDateInputConfirmed}
+        onClose={() => setDateInputVisible(false)}
       />
     </SafeAreaView>
   );
@@ -762,4 +771,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14, paddingVertical: 6,
   },
   hintBtnTxt: { fontSize: 12, fontWeight: '500' },
+  keyboardBtn: {
+    marginTop: 10, alignSelf: 'center',
+    paddingVertical: 8, paddingHorizontal: 16,
+    borderRadius: 8, borderWidth: 1,
+  },
+  keyboardBtnTxt: { fontSize: 13, fontWeight: '700' },
 });

@@ -1,7 +1,10 @@
 /**
- * English translations — L9.
- * Same key structure as fr.ts. L9 adds badges/encyclopedia/leaderboard
- * empty states, stats charts, tutorial onboarding, and game popup keys.
+ * English translations — L13.
+ * Same key structure as fr.ts. L13 adds:
+ *  - home.multiplayerSection / .multiplayerSub
+ *  - settings.sectionMultiplayer / .multiplayerPseudoLabel / .multiplayerPseudoDesc
+ *  - settings.firebaseStatusLabel / .firebaseStatusOK / .firebaseStatusMissing
+ *  - multiplayer.* (full new lobby section)
  */
 const en = {
   app: {
@@ -99,6 +102,9 @@ const en = {
     encyclopediaProgress: '{{seen}} / {{total}} discovered',
     myStats: 'My stats',
     myBadges: 'My badges',
+    /* L13 */
+    multiplayerSection: 'Play online',
+    multiplayerSub: 'Create or join a room with another player',
   },
 
   modeSelect: {
@@ -142,6 +148,17 @@ const en = {
     centuryBC: '{{n}}th century BC',
     decade: '{{n}}s',
     decadeBC: '{{n}}s BC',
+    /* L15-HF4 — saisie clavier d'une date */
+    enterDate: {
+      button:           '⌨ Type a date',
+      title:            'Type a date',
+      subtitle:         'Type the year on your keyboard. Toggle "BC" for negative dates.',
+      bcToggle:         'BC',
+      place:            'Place',
+      helperRange:      'Year between {{min}} and {{max}}.',
+      helperOutOfRange: 'Year is outside the game range.',
+      helperOk:         '✓ {{year}}',
+    },
     timelineTitle: 'Timeline',
     countryNoEventsTitle: 'No events',
     countryNoEventsBody: 'Not enough events for this country right now. Try another country or download more events.',
@@ -237,6 +254,7 @@ const en = {
 
   encyclopedia: {
     title: 'Encyclopedia',
+    subtitle: 'Every event you have come across',
     counter: '{{seen}} / {{total}} discovered',
     growthHint: 'The total grows as the app loads more Wikipedia events.',
     loadMore: '＋ Load more events',
@@ -282,6 +300,7 @@ const en = {
     sectionAppearance: 'Appearance',
     sectionLanguage: 'Language',
     sectionGame: 'Game',
+    sectionMultiplayer: 'Multiplayer',
     sectionSounds: 'Sounds & Vibrations',
     sectionNotifications: 'Notifications',
     sectionData: 'Data',
@@ -295,6 +314,8 @@ const en = {
     themeColorBlue: 'Blue',
     themeColorPurple: 'Purple',
     themeColorAmber: 'Amber',
+    parchmentLabel: 'Parchment decor',
+    parchmentDesc: 'Beige background + corner ornaments (manuscript style). Disable for a plainer look.',
     languageLabel: 'Interface language',
     eraDistribution: 'Era distribution',
     eraDistribFair: 'Fair',
@@ -317,6 +338,12 @@ const en = {
     langLoading: 'Loading events in {{lang}}…',
     langEventsCount: '{{n}} events in {{lang}}',
     langReload: '↻ Reload events in this language',
+    /* L13 */
+    multiplayerPseudoLabel: 'Multiplayer nickname',
+    multiplayerPseudoDesc: 'The name shown to other players in online rooms (2-16 characters).',
+    firebaseStatusLabel: 'Online multiplayer status',
+    firebaseStatusOK: 'Configured and ready',
+    firebaseStatusMissing: 'Configuration missing — see firebaseConfig.ts',
   },
 
   stats: {
@@ -406,6 +433,104 @@ const en = {
     slide2: { title: 'Several modes',              desc: 'Marathon, Sprint, Daily challenge, Expert, and more.' },
     slide3: { title: 'Encyclopedia',               desc: 'Every event discovered grows your collection.' },
     slide4: { title: 'Ready?',                     desc: 'Pick a mode, drag a card, and try to land just right!' },
+  },
+
+  /* L13 — Online MULTIPLAYER section */
+  multiplayer: {
+    title: 'Online multiplayer',
+    subtitle: 'Play against another player in real time via a room code',
+    notConfiguredTitle: '⚠️ Configuration missing',
+    notConfiguredBody: 'To enable online multiplayer, the app author must create a Firebase project and fill in the firebaseConfig.ts file. Meanwhile, every other mode keeps working normally.',
+    firebaseNotReady: 'Multiplayer is not ready. Check your connection or try again in a moment.',
+
+    pseudoSection: 'Your nickname',
+    pseudoPlaceholder: 'e.g. Cleopatra, Napo1769…',
+    pseudoHelp: '2 to 16 characters. Visible to other players.',
+    pseudoCurrent: 'Current nickname',
+    pseudoRequired: 'Pick a nickname first.',
+    pseudoNotSet: '(no nickname set)',
+    editPseudo: 'Edit',
+    setPseudo: 'Set',
+    pseudoTooShort: 'Nickname must be at least 2 characters.',
+    pseudoTooLong: 'Nickname must be at most 16 characters.',
+    pseudoInvalidChars: 'Invalid characters. Use letters, digits and spaces.',
+
+    createSection: 'Create a room',
+    createBtn: 'Create a room',
+    createBtnSub: 'You become the host — share the code with your opponent',
+
+    joinSection: 'Join a room',
+    joinBtn: 'Join',
+    codeLabel: 'Room code',
+    codeInvalid: 'Invalid code. It must be 6 letters/digits.',
+
+    footer: 'Rooms auto-close after inactivity. No personal data is requested — just your nickname.',
+
+    lobbyTitle: 'Waiting room',
+    lobbyLoading: 'Connecting to the room…',
+    lobbyFooter: 'Tip: share the code by voice or in a message. It stays valid as long as the room is open.',
+    copyCode: 'Copy',
+    codeCopied: 'Code copied to clipboard',
+    codeHint: 'Share this code with the person you want to play against.',
+    shareMsg: 'Join me on Chrono-Chasseur! Room code: {{code}}',
+
+    playersSection: 'Players',
+    roleHost: 'Host',
+    roleGuest: 'Guest',
+    waitingGuest: 'Waiting for a player…',
+    statusReady: 'Ready',
+    statusJoined: 'Joined',
+    statusWaiting: 'Waiting',
+
+    readyLabel: "I'm ready",
+    readyDesc: 'When both of you are ready, the host can start the game.',
+
+    startBtn: '▶ Start the game',
+    startWaitingGuest: 'Waiting for a guest…',
+    startWaitingReady: 'The guest is not ready yet.',
+    startReadySub: 'The guest is ready — go ahead!',
+    startStubTitle: 'Coming soon',
+    startStubBody: 'Multiplayer gameplay will arrive in the next update (L14). For now, the lobby and code-based invitation already work — so you can already test inviting a friend to your room.',
+
+    cancelRoomTitle: 'Cancel this room?',
+    cancelRoomBody: 'The guest will be sent back to the multiplayer home. You can create a new one afterwards.',
+    cancelRoomCta: 'Cancel room',
+    leaveRoomTitle: 'Leave the room?',
+    leaveRoomBody: 'You will be sent back to the multiplayer home. The host will keep their room open.',
+    leaveRoomCta: 'Leave',
+    hostLeftTitle: 'Room closed',
+    hostLeftBody: 'The host cancelled the room. Back to multiplayer home.',
+
+    errRoomNotFound: 'No room with this code. Double-check with the host.',
+    errRoomFull: 'This room is already full (2 players max).',
+    errRoomInProgress: 'This game is already in progress.',
+    errAuthFailed: 'Could not authenticate with the server. Try again.',
+    errCreateRetry: 'Code generation error. Try again.',
+    errGeneric: 'Something went wrong. Try again.',
+    game: {
+        loading:           'Loading the game…',
+        turn:              'Turn {{n}} / {{total}}',
+        yourTurn:          'Your turn!',
+        opponentThinking:  'Opponent is thinking…',
+        placed:            'Card placed!',
+        you:               'You',
+        opponentShort:     'Opp.',
+        quit:              'Quit',
+        quitTitle:         'Quit the game?',
+        quitBody:          'The room will be closed and your opponent will go back to the home screen.',
+        quitCta:           'Quit',
+        opponentLeftTitle: 'Opponent left',
+        opponentLeftBody:  'Your opponent quit the game. You can go back to the multiplayer home.',
+        finished:          'Game over!',
+        youWon:            'You won! 🎉',
+        youLost:           'You lost…',
+        tie:               'Draw!',
+        yourScore:         'Your score',
+        opponentScore:     'Opponent score',
+        ptsSuffix:         'pts',
+        trueYear:          'True year: {{year}}',
+        bc:                'BC',
+    },
   },
 
   countries: {

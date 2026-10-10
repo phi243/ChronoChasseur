@@ -1,6 +1,8 @@
 /**
- * 中文（简体）翻译 — L9。
- * 与 fr.ts 相同的键结构。L9 增加空状态、统计图表、互动教程和游戏弹窗的键。
+ * 中文（简体）翻译 — L13。
+ * 与 fr.ts 相同的键结构。L13 新增 home.multiplayerSection/Sub、
+ * settings.sectionMultiplayer/multiplayerPseudoLabel/Desc/firebaseStatus*，
+ * 以及完整的 multiplayer.* 在线大厅章节。
  */
 const zh = {
   app: {
@@ -98,6 +100,9 @@ const zh = {
     encyclopediaProgress: '{{seen}} / {{total}} 已发现',
     myStats: '我的统计',
     myBadges: '我的徽章',
+    /* L13 */
+    multiplayerSection: '在线对战',
+    multiplayerSub: '创建或加入与另一位玩家的房间',
   },
 
   modeSelect: {
@@ -141,6 +146,17 @@ const zh = {
     centuryBC: '公元前 {{n}} 世纪',
     decade: '{{n}}年代',
     decadeBC: '公元前 {{n}}年代',
+    /* L15-HF4 — saisie clavier d'une date */
+    enterDate: {
+      button:           '⌨ 输入日期',
+      title:            '输入日期',
+      subtitle:         '在键盘上输入年份。如需公元前日期请打开 "公元前"。',
+      bcToggle:         '公元前',
+      place:            '放置',
+      helperRange:      '年份介于 {{min}} 至 {{max}} 之间。',
+      helperOutOfRange: '年份超出游戏范围。',
+      helperOk:         '✓ {{year}}',
+    },
     timelineTitle: '时间轴',
     countryNoEventsTitle: '没有事件',
     countryNoEventsBody: '当前该国家事件不足。请尝试其他国家或下载更多事件。',
@@ -236,6 +252,7 @@ const zh = {
 
   encyclopedia: {
     title: '百科',
+    subtitle: '你所遇到的所有事件',
     counter: '{{seen}} / {{total}} 已发现',
     growthHint: '随着应用加载更多维基百科事件，总数会增加。',
     loadMore: '＋ 加载更多事件',
@@ -281,6 +298,7 @@ const zh = {
     sectionAppearance: '外观',
     sectionLanguage: '语言',
     sectionGame: '游戏',
+    sectionMultiplayer: '多人',
     sectionSounds: '声音和振动',
     sectionNotifications: '通知',
     sectionData: '数据',
@@ -294,6 +312,8 @@ const zh = {
     themeColorBlue: '蓝色',
     themeColorPurple: '紫色',
     themeColorAmber: '琥珀色',
+    parchmentLabel: '羊皮纸装饰',
+    parchmentDesc: '米色背景 + 四角纹饰（手稿风格）。关闭则使用更简洁的外观。',
     languageLabel: '界面语言',
     eraDistribution: '时代分布',
     eraDistribFair: '平等',
@@ -316,6 +336,12 @@ const zh = {
     langLoading: '正在加载 {{lang}} 语言事件…',
     langEventsCount: '{{n}} 个 {{lang}} 语言事件',
     langReload: '↻ 重新加载此语言的事件',
+    /* L13 */
+    multiplayerPseudoLabel: '多人昵称',
+    multiplayerPseudoDesc: '在在线房间中向其他玩家显示的名称（2-16 个字符）。',
+    firebaseStatusLabel: '在线多人状态',
+    firebaseStatusOK: '已配置并就绪',
+    firebaseStatusMissing: '缺少配置 — 请查看 firebaseConfig.ts',
   },
 
   stats: {
@@ -405,6 +431,104 @@ const zh = {
     slide2: { title: '多种模式',                 desc: '马拉松、冲刺、每日挑战、专家等等。' },
     slide3: { title: '百科',                     desc: '每个发现的事件丰富你的收藏。' },
     slide4: { title: '准备好了吗？',             desc: '选择模式，拖动卡片，并尝试精准放置！' },
+  },
+
+  /* L13 — 在线多人章节 */
+  multiplayer: {
+    title: '在线多人',
+    subtitle: '通过房间码与另一位玩家实时对战',
+    notConfiguredTitle: '⚠️ 缺少配置',
+    notConfiguredBody: '要启用在线多人，应用作者需创建 Firebase 项目并填写 firebaseConfig.ts 文件。在此期间，其他所有模式照常运行。',
+    firebaseNotReady: '多人模式尚未就绪。请检查你的网络或稍后再试。',
+
+    pseudoSection: '你的昵称',
+    pseudoPlaceholder: '例如 克娄巴特拉、Napo1769…',
+    pseudoHelp: '2 到 16 个字符。对其他玩家可见。',
+    pseudoCurrent: '当前昵称',
+    pseudoRequired: '请先选择一个昵称。',
+    pseudoNotSet: '（未设置昵称）',
+    editPseudo: '修改',
+    setPseudo: '设置',
+    pseudoTooShort: '昵称至少 2 个字符。',
+    pseudoTooLong: '昵称最多 16 个字符。',
+    pseudoInvalidChars: '字符无效。请使用字母、数字和空格。',
+
+    createSection: '创建房间',
+    createBtn: '创建房间',
+    createBtnSub: '你将成为房主 — 把房间码分享给对手',
+
+    joinSection: '加入房间',
+    joinBtn: '加入',
+    codeLabel: '房间码',
+    codeInvalid: '房间码无效。必须为 6 位字母/数字。',
+
+    footer: '房间在无活动后会自动关闭。除了昵称之外不会收集任何个人数据。',
+
+    lobbyTitle: '等待大厅',
+    lobbyLoading: '正在连接房间…',
+    lobbyFooter: '提示：可口头或通过消息分享房间码。房间打开期间一直有效。',
+    copyCode: '复制',
+    codeCopied: '房间码已复制到剪贴板',
+    codeHint: '把这个房间码分享给你想对战的人。',
+    shareMsg: '来 Chrono-Chasseur 跟我玩吧！房间码：{{code}}',
+
+    playersSection: '玩家',
+    roleHost: '房主',
+    roleGuest: '客人',
+    waitingGuest: '正在等待另一位玩家…',
+    statusReady: '已准备',
+    statusJoined: '已加入',
+    statusWaiting: '等待中',
+
+    readyLabel: '我准备好了',
+    readyDesc: '当你们两个都准备好时，房主即可开始游戏。',
+
+    startBtn: '▶ 开始游戏',
+    startWaitingGuest: '正在等待客人加入…',
+    startWaitingReady: '客人还未准备好。',
+    startReadySub: '客人已准备好，开始吧！',
+    startStubTitle: '即将推出',
+    startStubBody: '多人对战玩法将在下一次更新（L14）中推出。目前大厅与房间码邀请功能已可用 — 你可以邀请朋友加入你的房间进行测试。',
+
+    cancelRoomTitle: '取消此房间？',
+    cancelRoomBody: '客人将被送回多人主页。你之后可以再创建一个房间。',
+    cancelRoomCta: '取消房间',
+    leaveRoomTitle: '离开房间？',
+    leaveRoomBody: '你将被送回多人主页。房主的房间仍会保持打开。',
+    leaveRoomCta: '离开',
+    hostLeftTitle: '房间已关闭',
+    hostLeftBody: '房主取消了房间。返回多人主页。',
+
+    errRoomNotFound: '没有此房间码对应的房间。请向房主确认。',
+    errRoomFull: '该房间已满（最多 2 名玩家）。',
+    errRoomInProgress: '此局已在进行中。',
+    errAuthFailed: '无法连接到服务器。请重试。',
+    errCreateRetry: '生成房间码失败。请重试。',
+    errGeneric: '出错了。请重试。',
+    game: {
+        loading:           '正在加载对战…',
+        turn:              '回合 {{n}} / {{total}}',
+        yourTurn:          '轮到你了！',
+        opponentThinking:  '对手思考中…',
+        placed:            '已放置！',
+        you:               '你',
+        opponentShort:     '对手',
+        quit:              '退出',
+        quitTitle:         '退出对战？',
+        quitBody:          '房间将关闭，对手将返回首页。',
+        quitCta:           '退出',
+        opponentLeftTitle: '对手已退出',
+        opponentLeftBody:  '对手离开了对战。你可以返回多人主页。',
+        finished:          '对战结束！',
+        youWon:            '你赢了！🎉',
+        youLost:           '你输了…',
+        tie:               '平局！',
+        yourScore:         '你的得分',
+        opponentScore:     '对手得分',
+        ptsSuffix:         '分',
+        trueYear:          '真实年份：{{year}}',
+        bc:                '公元前',
+    },
   },
 
   countries: {

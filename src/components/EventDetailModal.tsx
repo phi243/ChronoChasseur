@@ -6,14 +6,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { CATEGORIES } from '../constants/game';
 
 /**
- * Modal de détail d'un événement (L6).
- *
- * Corrections vs Sprint B :
- * - `nestedScrollEnabled` activé sur le ScrollView (fixes conflits de gestes
- *   quand le modal est affiché par-dessus un écran contenant un PanResponder).
- * - Si `title` et `desc` sont identiques (fréquent avec certains events Wikipédia),
- *   on masque la section "EN DÉTAIL" plutôt que de tout répéter.
- * - `keyboardShouldPersistTaps="handled"` pour éviter les blocages de scroll.
+ * Modal de détail d'un événement (L16) — Défilement fluide et fermeture par clic extérieur
  */
 
 interface EventLike {
@@ -46,7 +39,6 @@ function getCategoryColor(key: string): string {
   return CATEGORIES.find(c => c.key === key)?.color ?? '#8A8A8A';
 }
 
-/** Vrai si title et desc sont essentiellement la même chose. */
 function isTitleSameAsDesc(title: string, desc: string): boolean {
   const normalize = (s: string) =>
     s.trim().toLowerCase().replace(/[.,;:\s…]+$/, '').replace(/\s+/g, ' ');
@@ -57,7 +49,7 @@ function isTitleSameAsDesc(title: string, desc: string): boolean {
 }
 
 export default function EventDetailModal({ visible, event, ecart, onClose }: Props) {
-  const { colors, theme } = useTheme();
+  const { colors } = useTheme();
   if (!event) return null;
 
   const catLabel = getCategoryLabel(event.category);
@@ -89,10 +81,18 @@ export default function EventDetailModal({ visible, event, ecart, onClose }: Pro
       statusBarTranslucent={Platform.OS === 'android'}
     >
       <View style={styles.backdrop}>
+        {/* Zone de clic extérieure invisible pour fermer instantanément le modal */}
+        <TouchableOpacity 
+          style={StyleSheet.absoluteFillObject} 
+          onPress={onClose} 
+          activeOpacity={1} 
+        />
+
         <View style={[styles.sheet, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <View style={styles.handleBar} />
 
           <ScrollView
+            style={styles.scrollContainer}
             contentContainerStyle={styles.scrollContent}
             nestedScrollEnabled={true}
             keyboardShouldPersistTaps="handled"
@@ -135,7 +135,7 @@ export default function EventDetailModal({ visible, event, ecart, onClose }: Pro
             onPress={onClose}
             activeOpacity={0.85}
           >
-            <Text style={styles.closeBtnTxt}>Continuer</Text>
+            <Text style={styles.closeBtnTxt}>Fermer</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -154,7 +154,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 22,
     paddingTop: 8,
     paddingBottom: 18,
-    maxHeight: '85%',
+    maxHeight: '82%',
     borderTopWidth: 1,
     borderLeftWidth: 1,
     borderRightWidth: 1,
@@ -164,10 +164,11 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(128,128,128,0.4)',
     alignSelf: 'center', marginVertical: 8,
   },
+  scrollContainer: { width: '100%' },
   scrollContent: {
     paddingHorizontal: 22,
     paddingTop: 4,
-    paddingBottom: 12,
+    paddingBottom: 20,
   },
   categoryPill: {
     alignSelf: 'flex-start',
@@ -195,7 +196,7 @@ const styles = StyleSheet.create({
   sourceBtnSub: { fontSize: 11, marginTop: 2 },
   closeBtn: {
     marginHorizontal: 22,
-    marginTop: 10,
+    marginTop: 6,
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: 'center',

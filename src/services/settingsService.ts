@@ -3,12 +3,19 @@ import { getDatabase } from '../database/init';
 /**
  * Préférences utilisateur (cache + persistance SQLite).
  *
- * L7 ajoute :
- *   - `language` : 'fr' | 'en' | 'es' | 'zh' | 'tr'
- *   - `animationsReduced` : bool — true = animations réduites (accessibilité,
- *     ou utilisateurs qui veulent une UI plus rapide / sobre).
- *   - `lastCountryFilter` : pays choisi en dernier dans le mode « Pays ciblé »
- *     (clé issue de `getAllCountries()` dans `country.ts`).
+ * L7 → L11 :
+ *   - `language`            : 'fr' | 'en' | 'es' | 'zh' | 'tr'
+ *   - `animationsReduced`   : bool — true = animations réduites (accessibilité).
+ *   - `lastCountryFilter`   : pays choisi en dernier dans le mode « Pays ciblé ».
+ *
+ * L12 ajoute :
+ *   - `parchmentEnabled`    : bool (default true) — active le décor parchemin
+ *     (fond beige + ornements de coin).
+ *
+ * L13 ajoute :
+ *   - `multiplayerPseudo`   : string — pseudonyme affiché aux autres joueurs
+ *     dans les salons multijoueur en ligne. Vide tant que l'utilisateur ne l'a
+ *     pas défini (l'écran multijoueur l'oblige à le saisir au premier lancement).
  */
 
 export type ThemeMode      = 'system' | 'light' | 'dark';
@@ -29,6 +36,10 @@ export interface AppSettings {
   language: LangCode;
   animationsReduced: boolean;
   lastCountryFilter: string | null;
+  /** L12 — décor parchemin (fond beige + ornements). Default true. */
+  parchmentEnabled: boolean;
+  /** L13 — pseudonyme multijoueur (vide = jamais saisi). Max 16 caractères. */
+  multiplayerPseudo: string;
 }
 
 const DEFAULTS: AppSettings = {
@@ -44,6 +55,8 @@ const DEFAULTS: AppSettings = {
   language: 'fr',
   animationsReduced: false,
   lastCountryFilter: null,
+  parchmentEnabled: true,
+  multiplayerPseudo: '',
 };
 
 let cache: AppSettings = { ...DEFAULTS };
@@ -61,6 +74,8 @@ const KEY_ERA_DISTRIB     = 'era_distribution';
 const KEY_LANGUAGE        = 'language';
 const KEY_ANIM_REDUCED    = 'animations_reduced';
 const KEY_LAST_COUNTRY    = 'last_country_filter';
+const KEY_PARCHMENT       = 'parchment_enabled';
+const KEY_MP_PSEUDO       = 'multiplayer_pseudo';
 
 function parseBool(v: string | null | undefined, fallback: boolean): boolean {
   if (v === '1' || v === 'true') return true;
@@ -125,6 +140,8 @@ export async function initSettings(): Promise<AppSettings> {
     language:              parseLang(await readRaw(KEY_LANGUAGE), DEFAULTS.language),
     animationsReduced:     parseBool(await readRaw(KEY_ANIM_REDUCED), DEFAULTS.animationsReduced),
     lastCountryFilter:     (await readRaw(KEY_LAST_COUNTRY)) ?? DEFAULTS.lastCountryFilter,
+    parchmentEnabled:      parseBool(await readRaw(KEY_PARCHMENT), DEFAULTS.parchmentEnabled),
+    multiplayerPseudo:     (await readRaw(KEY_MP_PSEUDO)) ?? DEFAULTS.multiplayerPseudo,
   };
   initialized = true;
   return cache;
@@ -148,6 +165,10 @@ export function getEraDistribution(): EraDistribution { return cache.eraDistribu
 export function getLanguagePref(): LangCode           { return cache.language; }
 export function areAnimationsReduced(): boolean       { return cache.animationsReduced; }
 export function getLastCountryFilter(): string | null { return cache.lastCountryFilter; }
+/** L12 — Lecture synchrone de l'état du décor parchemin. */
+export function isParchmentEnabled(): boolean         { return cache.parchmentEnabled; }
+/** L13 — Lecture synchrone du pseudo multijoueur (vide = jamais saisi). */
+export function getMultiplayerPseudo(): string        { return cache.multiplayerPseudo; }
 
 // Setters async
 export async function setHapticsEnabled(v: boolean): Promise<void> {
@@ -212,6 +233,19 @@ export async function setLastCountryFilter(country: string | null): Promise<void
   } else {
     await writeRaw(KEY_LAST_COUNTRY, country);
   }
+}
+
+/** L12 — Toggle du décor parchemin. */
+export async function setParchmentEnabled(v: boolean): Promise<void> {
+  cache.parchmentEnabled = v;
+  await writeRaw(KEY_PARCHMENT, v ? '1' : '0');
+}
+
+/** L13 — Met à jour le pseudonyme multijoueur (tronqué à 16 caractères). */
+export async function setMultiplayerPseudo(pseudo: string): Promise<void> {
+  const trimmed = (pseudo || '').trim().slice(0, 16);
+  cache.multiplayerPseudo = trimmed;
+  await writeRaw(KEY_MP_PSEUDO, trimmed);
 }
 
 // Reset

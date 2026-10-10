@@ -16,16 +16,26 @@ import {
   rescheduleDailyReminder,
 } from './src/services/notificationService';
 import { initSounds } from './src/services/soundService';
+import ParchmentBackground from './src/components/ParchmentBackground';
+import { initFirebase, ensureAnonymousAuth } from './src/services/firebaseClient';
+import { isFirebaseConfigured } from './src/services/firebaseConfig';
 
 /**
- * App.tsx (L7) — ajouts vs L6 :
- *   - <LanguageProvider> wrap → fournit i18n FR/EN/ES/ZH/TR à toute l'app.
- *     Doit être à l'intérieur de <SafeAreaProvider> mais à l'extérieur de
- *     <NavigationContainer> pour que les titres d'écrans (AppNavigator) soient
- *     re-rendus quand l'utilisateur change de langue dans Réglages.
+ * App.tsx
  *
- *   - initSettings() est appelé AVANT que <LanguageProvider> ne lise la
- *     préférence utilisateur (ordre conservé : DB → settings → langue).
+ * L7  — wrap <LanguageProvider> autour de <ThemeProvider> pour que i18n soit
+ *       disponible partout (et qu'un changement de langue re-render les titres
+ *       d'écrans via AppNavigator).
+ *
+ * L12 — <ParchmentBackground /> ajouté APRÈS <NavigationContainer> dans le
+ *       même View parent. Position absolue + pointerEvents="none" pour
+ *       n'intercepter aucun geste.
+ *
+ * L13 — Initialisation Firebase au démarrage (ne fait rien si la config
+ *       n'est pas renseignée → multijoueur affiche "Configuration manquante"
+ *       sans planter). On lance aussi `ensureAnonymousAuth` en arrière-plan
+ *       (catch silencieux) pour que `MultijoueurAccueil` soit prêt
+ *       immédiatement.
  */
 
 setupNotificationHandler();
@@ -57,6 +67,14 @@ export default function App() {
 
         ensureEnoughEvents(400).catch(() => {});
 
+        // L13 — Firebase init en arrière-plan. Ne bloque pas le démarrage.
+        // Si la config est vide, initFirebase() retourne null immédiatement.
+        if (isFirebaseConfigured()) {
+          initFirebase()
+            .then(() => ensureAnonymousAuth())
+            .catch(() => {});
+        }
+
         setInitialRoute(isOnboardingCompleted() ? 'Accueil' : 'Onboarding');
 
         setIsReady(true);
@@ -82,9 +100,13 @@ export default function App() {
       <SafeAreaProvider>
         <LanguageProvider>
           <ThemeProvider>
-            <NavigationContainer>
-              <AppNavigator initialRoute={initialRoute} />
-            </NavigationContainer>
+            <View style={{ flex: 1 }}>
+              <NavigationContainer>
+                <AppNavigator initialRoute={initialRoute} />
+              </NavigationContainer>
+              {/* L12 — ornements parchemin par-dessus toute la navigation */}
+              <ParchmentBackground />
+            </View>
           </ThemeProvider>
         </LanguageProvider>
       </SafeAreaProvider>
@@ -97,7 +119,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: '#F5EAD2',
   },
   loadingText: {
     marginTop: 10,

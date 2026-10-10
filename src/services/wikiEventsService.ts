@@ -4,17 +4,10 @@ import { extractCountry } from '../utils/country';
 import { getLanguagePref } from './settingsService';
 
 /**
- * Service Wikipedia "On this day" — L9 (qualité renforcée).
- *
- * L9 ajoute par-dessus L8 :
- *   - `isLowQuality()` plus strict :
- *      * desc min ≥ 150 chars (200 si non-ZH avec extract dispo)
- *      * filtre les events "Naissance de X" / "Décès de X" sans contexte
- *        historique (description = simplement le nom + métier générique).
- *      * filtre les events trop courts dans toutes les langues.
- *   - `MIN_DESC_LEN` exposé en constante.
- *
- * L8 (rappel) : support 5 langues, fetched_dates_lang, loadMoreEventsForCountry.
+ * Service Wikipedia "On this day" — L16 (Sécurité Anti-Spoiler Renforcée)
+ * * Ce service s'occupe de télécharger les événements historiques, de les classer,
+ * de filtrer les fiches de basse qualité, et surtout de censurer rigoureusement
+ * toute mention d'année, de siècle ou de date proche pouvant trahir la solution.
  */
 
 const USER_AGENT = 'ChronoChasseur/1.0 (contact@example.com)';
@@ -214,10 +207,154 @@ function normalize(s: string): string {
 }
 
 /**
- * L9 — Détection des events "Naissance de X" / "Décès de X" sans contenu.
- * On rejette les events dont le titre commence par "Naissance/Mort/Birth/Death/etc."
- * et dont la description est très courte (< 250 chars hors ZH).
+ * L10 / L16 — Retire les références à la date / l'année dans le titre et la
+ * description, pour éviter de spoiler l'année à deviner pendant le jeu.
  */
+export function stripDates(
+  title: string,
+  desc: string,
+  year: number,
+): { title: string; desc: string } {
+  const safe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  
+  // CORRECTIF DE SÉCURITÉ : Valeur absolue de l'année pour contrer le bug avant J.-C.
+  const absYear = Math.abs(year);
+  const yearStr = String(absYear);
+  const yearEsc = safe(yearStr);
+
+  // CORRECTIF SIÈCLES : Nettoyeur universel de siècles (chiffres romains et arabes toutes langues)
+  const centuryRe = /\b(?:\d{1,2}|I|V|X|L|C)+(?:e|er|ère|ème|th|st|nd|rd)?\s*(?:siècle|century|siglo|yüzyıl|世纪)\b/gi;
+
+  let nt = title.replace(centuryRe, ' ');
+  let nd = desc.replace(centuryRe, ' ');
+
+  // CORRECTIF PLAGES PROCHES : Censure de l'année et de sa frange temporelle proche (+-2 ans)
+  const yearsToStrip = [absYear, absYear - 1, absYear + 1, absYear - 2, absYear + 2];
+
+  const PREFIX_WORDS = [
+    'en', 'au cours de', "durant l'année", 'durant', 'vers',
+    "jusqu'en", "jusqu'à", 'avant', 'après', 'depuis', 'dès', 'aux alentours de',
+    'aux environs de', "à partir de", 'courant', 'début', 'milieu', 'fin',
+    'in', 'on', 'by', 'since', 'until', 'after', 'before', 'around', 'circa',
+    'toward', 'towards', 'during', 'throughout', 'as of', 'from',
+    'hacia', 'desde', 'hasta', 'antes de', 'después de', 'cerca de',
+    'en el año', 'del año', 'a partir de',
+  ];
+  const MONTHS_ALL = [
+    'janvier','février','mars','avril','mai','juin','juillet','août',
+    'septembre','octobre','novembre','décembre',
+    'january','february','march','april','may','june','july','august',
+    'september','october','november','december',
+    'enero','febrero','marzo','abril','mayo','junio','julio','agosto',
+    'septiembre','octubre','noviembre','diciembre',
+  ];
+
+  const prefixGroup = PREFIX_WORDS.map(safe).join('|');
+  const monthsGroup = MONTHS_ALL.map(safe).join('|');
+  const bcSuffixes = `(?:\\s*(?:av\\.\\s*J\\.-C\\.|avant\\s*J\\.-C\\.|BC|BCE|a\\.\\s*C\\.|前))?`;
+
+  yearsToStrip.forEach((currentYear) => {
+    const yStr = String(currentYear);
+    const yEsc = safe(yStr);
+
+    const parenRe = new RegExp(
+      `\\s*[\\(\\[][^\\(\\)\\[\\]]*\\b${yEsc}\\b[^\\(\\)\\[\\]]*[\\)\\]]\\s*`,
+      'g',
+    );
+    const tailRe = new RegExp(`\\s*[,—–\\-]\\s*${yEsc}${bcSuffixes}\\b\\s*$`, '');
+    const bareRe = new RegExp(`\\b${yEsc}${bcSuffixes}\\b`, 'g');
+
+    const prefixYearRe = new RegExp(
+      `([\\s,;:.\\-—–\\(]|^)(?:${prefixGroup})\\s+(?:l'année\\s+|the\\s+year\\s+|el\\s+año\\s+|año\\s+|année\\s+|year\\s+|de\\s+|del\\s+)?${yEsc}${bcSuffixes}\\b`,
+      'gi',
+    );
+    const monthYearRe = new RegExp(
+      `\\b(?:\\d{1,2}\\s+(?:de\\s+)?)?(?:${monthsGroup})\\s+(?:de\\s+|del\\s+)?${yEsc}${bcSuffixes}\\b`,
+      'gi',
+    );
+    const trSuffixRe = new RegExp(
+      `\\b${yEsc}\\s*['ʼ’´']?\\s*(?:yıl[ıi]nda|yıl[ıi]|de|da|te|ta|den|dan|n[ıi]n|nde|nda)\\b`,
+      'gi',
+    );
+    const zhSuffixRe = new RegExp(`${yEsc}\\s*年`, 'g');
+    const rangeRe = new RegExp(`\\b${yEsc}\\s*[\\-–—]\\s*\\d{2,4}\\b|\\b\\d{2,4}\\s*[\\-–—]\\s*${yEsc}\\b`, 'g');
+
+    nt = nt.replace(parenRe, ' ');
+    nt = nt.replace(tailRe, '');
+    nt = nt.replace(rangeRe, ' ');
+    nt = nt.replace(monthYearRe, ' ');
+    nt = nt.replace(bareRe, ' ');
+
+    nd = nd.replace(parenRe, ' ');
+    nd = nd.replace(rangeRe, ' ');
+    nd = nd.replace(monthYearRe, ' ');
+    nd = nd.replace(prefixYearRe, '$1');
+    nd = nd.replace(trSuffixRe, ' ');
+    nd = nd.replace(zhSuffixRe, ' ');
+    nd = nd.replace(bareRe, ' ');
+      });
+
+  const head = nd.substring(0, 220);
+  const sepMatch = head.match(/[.!?,;:](?:\s|$)/);
+  if (sepMatch && sepMatch.index !== undefined && sepMatch.index > 0) {
+    const sepIdx = sepMatch.index;
+    const lead = nd.substring(0, sepIdx);
+    if (new RegExp(`\\b${yearEsc}\\b`).test(lead)) {
+      nd = nd.substring(sepIdx + 1).trimStart();
+      if (nd.length > 0) {
+        nd = nd.charAt(0).toUpperCase() + nd.slice(1);
+      }
+    }
+  }
+
+  nd = nd.replace(/\s+([,;:.!?])/g, '$1');
+  nd = nd.replace(/([,;:])\s*([,;:.!?])/g, '$2');
+  nd = nd.replace(/\.{2,}/g, '.');
+  nd = nd.replace(/\s{2,}/g, ' ').trim();
+  if (!nd) nd = desc;
+
+  return { title: nt, desc: nd };
+}
+
+/**
+ * L15-HF2 — Enrichit les titres trop courts.
+ */
+export function enrichTitle(title: string, desc: string): string {
+  const t = (title || '').trim();
+  if (!t) return t;
+  const words = t.split(/\s+/).filter(Boolean);
+  if (t.length >= 22 || words.length >= 4) return t;
+  if (!desc) return t;
+
+  const cleanDesc = desc.trim().replace(/^[«"'“‘\s]+/, '');
+  if (cleanDesc.length < 8) return t;
+
+  const TARGET = 38;
+  const SLICE  = TARGET + 14;
+  let head = cleanDesc.substring(0, SLICE);
+
+  const earlyEnd = head.search(/[.!?](?:\s|$)/);
+  if (earlyEnd >= 12 && earlyEnd <= TARGET + 4) {
+    head = head.substring(0, earlyEnd);
+  } else if (head.length > TARGET) {
+    const lastSpace = head.lastIndexOf(' ', TARGET);
+    if (lastSpace > 10) {
+      head = head.substring(0, lastSpace);
+    } else {
+      head = head.substring(0, TARGET);
+    }
+    head += '…';
+  }
+
+  head = head.replace(/[,;:–—\-]+\s*$/, '').trim();
+  if (head.length < 6) return t;
+
+  if (head.toLowerCase().includes(t.toLowerCase())) return t;
+
+  const cap = head.charAt(0).toUpperCase() + head.slice(1);
+  return `${t} — ${cap}`;
+}
+
 function isObscureBirthOrDeath(title: string, desc: string, lang: WikiLang): boolean {
   const t = normalize(title);
   const d = desc.trim();
@@ -230,7 +367,7 @@ function isObscureBirthOrDeath(title: string, desc: string, lang: WikiLang): boo
     /^birth of /, /^death of /,
     /^nacimiento de /, /^nacimiento d'/,
     /^muerte de /, /^muerte d'/, /^fallecimiento /,
-    /^dogum$/, /^doğum/, /^olum/, /^ölüm/,
+    /^dogum$/, /^doğum/, /^olum$/, /^ölüm/,
     /出生$/, /逝世$/, /去世$/, /诞生$/,
   ];
   for (const p of patterns) {
@@ -239,16 +376,8 @@ function isObscureBirthOrDeath(title: string, desc: string, lang: WikiLang): boo
   return false;
 }
 
-/**
- * L9 — Quality filter étendu.
- * Rejette :
- *   - titre/desc trop courts (selon langue)
- *   - titre identique à desc (ou desc commence par titre + < 30 chars différents)
- *   - events "Naissance/Mort de X" sans contexte (cf. isObscureBirthOrDeath)
- *   - desc < 150 chars (200 si non-ZH) — seuil L9 plus strict
- */
 function isLowQuality(title: string, desc: string, lang: WikiLang): boolean {
-  const minDesc  = lang === 'zh' ? 80 : 150;   // L9 : 150 chars min (vs 30 en L8)
+  const minDesc  = lang === 'zh' ? 80 : 150;
   const minTitle = lang === 'zh' ? 2  : 4;
   if (!title || title.trim().length < minTitle) return true;
   if (!desc || desc.trim().length < minDesc) return true;
@@ -379,8 +508,6 @@ async function fetchEventsForDateAndLang(
 
       let { title, desc, pageTitle } = built;
 
-      // L9 : si la desc reste courte ET qu'on a un pageTitle, on TENTE le
-      // fetch secondaire systématiquement (au lieu de seulement < 800 chars).
       const shortDesc = desc.length < (lang === 'zh' ? 100 : 250);
       if (pageTitle && shortDesc && secondaryFetches < 8) {
         secondaryFetches++;
@@ -394,25 +521,30 @@ async function fetchEventsForDateAndLang(
       let truncated = desc;
       if (truncated.length > 3000) truncated = truncated.substring(0, 3000) + '…';
 
-      if (isLowQuality(title, truncated, lang)) continue;
+      const category = mapCategory(title + ' ' + truncated);
+      const stripped = stripDates(title, truncated, year);
+      const finalTitle = enrichTitle(stripped.title, stripped.desc);
+      const finalDesc = stripped.desc;
+
+      if (isLowQuality(finalTitle, finalDesc, lang)) continue;
 
       const mainPage = Array.isArray(evt?.pages) && evt.pages.length > 0 ? evt.pages[0] : null;
       const sourceUrl: string =
         (mainPage?.content_urls?.desktop?.page) ||
         (mainPage?.content_urls?.mobile?.page) ||
-        `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(pageTitle ?? title)}`;
+        `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(pageTitle ?? finalTitle)}`;
 
       const baseId =
-        (mainPage?.title && typeof mainPage.title === 'string' ? mainPage.title : title) +
+        (mainPage?.title && typeof mainPage.title === 'string' ? mainPage.title : finalTitle) +
         '#' + year;
       const id = `${lang}-${baseId}`.substring(0, 200);
 
       out.push({
         id,
-        title,
-        desc: truncated,
+        title: finalTitle,
+        desc: finalDesc,
         year,
-        category: mapCategory(title + ' ' + desc),
+        category,
         difficulty: estimateDifficulty(year),
         source: sourceUrl,
         lang,
@@ -440,10 +572,6 @@ async function storeWikiEvents(events: WikiEvent[]): Promise<void> {
   }
 }
 
-/**
- * Purge des events de mauvaise qualité (one-shot par session).
- * L9 : seuil < 250 chars (vs 250 en L8) reste mais isLowQuality plus strict.
- */
 let _cleanupRun = false;
 async function cleanupBadWikiEvents(): Promise<void> {
   if (_cleanupRun) return;
@@ -452,21 +580,33 @@ async function cleanupBadWikiEvents(): Promise<void> {
     const db = await getDatabase();
     await db.runAsync(`DELETE FROM wiki_events WHERE LENGTH(desc) < 250`);
 
-    const r1 = await db.getAllAsync<{ id: string; title: string; desc: string; lang: string }>(
-      `SELECT id, title, desc, lang FROM wiki_events`,
+    const r1 = await db.getAllAsync<{ id: string; title: string; desc: string; year: number; lang: string }>(
+      `SELECT id, title, desc, year, lang FROM wiki_events`,
     );
     const toDelete: string[] = [];
+    const toUpdate: Array<{ id: string; title: string; desc: string }> = [];
     for (const row of r1) {
-      const flag = isLowQuality(row.title, row.desc, (row.lang as WikiLang) || 'fr');
-      if (flag) toDelete.push(row.id);
+      const stripped = stripDates(row.title, row.desc, row.year);
+      const enrichedTitle = enrichTitle(stripped.title, stripped.desc);
+      const changed = enrichedTitle !== row.title || stripped.desc !== row.desc;
+      const flag = isLowQuality(enrichedTitle, stripped.desc, (row.lang as WikiLang) || 'fr');
+      if (flag) {
+        toDelete.push(row.id);
+      } else if (changed) {
+        toUpdate.push({ id: row.id, title: enrichedTitle, desc: stripped.desc });
+      }
     }
     for (const id of toDelete) {
       await db.runAsync(`DELETE FROM wiki_events WHERE id = ?`, [id]);
     }
+    for (const u of toUpdate) {
+      await db.runAsync(
+        `UPDATE wiki_events SET title = ?, desc = ? WHERE id = ?`,
+        [u.title, u.desc, u.id],
+      );
+    }
   } catch {}
 }
-
-// ============ COMPTEURS ============
 
 export async function countAvailableEvents(
   lang: WikiLang | 'all' = getLanguagePref(),
@@ -488,8 +628,6 @@ export async function countAvailableEvents(
 export async function countAvailableEventsForLang(lang: WikiLang): Promise<number> {
   return countAvailableEvents(lang);
 }
-
-// ============ TÉLÉCHARGEMENT ============
 
 export async function ensureEnoughEvents(
   targetCount = 2000,
@@ -618,8 +756,6 @@ export async function forceFetchMoreForLang(
   return { added, totalNow };
 }
 
-// ============ BONUS L8 — LOAD MORE FOR COUNTRY ============
-
 export async function loadMoreEventsForCountry(
   lang: WikiLang,
   countryKey: string,
@@ -699,10 +835,8 @@ async function countEventsForCountry(
   return n;
 }
 
-// ============ DAILY CHALLENGE ============
-
-function seededRandom(seed: number): () => number {
-  let s = seed;
+function seededRandom(sourceSeed: number): () => number {
+  let s = sourceSeed;
   return () => {
     s = (s * 1664525 + 1013904223) & 0xffffffff;
     return (s >>> 0) / 0xffffffff;

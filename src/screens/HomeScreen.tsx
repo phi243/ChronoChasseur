@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, SafeAreaView,
-  StatusBar, ScrollView,
+  StatusBar, ScrollView, Modal, ActivityIndicator, Alert,
 } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -14,6 +14,8 @@ import { getTotalExperience, getLevel, getTitleKey } from '../services/levelServ
 import { countDueEvents } from '../services/repetitionService';
 import { getEncyclopediaSummary } from '../services/encyclopediaService';
 import { useT, useLanguage } from '../i18n/LanguageContext';
+import { getMultiplayerPseudo, getLanguagePref } from '../services/settingsService';
+import { createRoom, generateDefaultPseudo } from '../services/multiplayerService';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { WikiLang } from '../services/wikiEventsService';
 
@@ -49,9 +51,13 @@ export default function HomeScreen() {
   const [encyclopedia, setEncyclopedia] = useState<{ seen: number; total: number }>({ seen: 0, total: 0 });
   const [loadingMore, setLoadingMore] = useState(false);
 
+  // États pour le modal de sélection multijoueur personnalisé
+  const [choiceModalVisible, setChoiceModalVisible] = useState(false);
+  const [selectedModeConfig, setSelectedModeConfig] = useState<any>(null);
+  const [creatingLobby, setCreatingLobby] = useState(false);
+
   const refresh = async () => {
     const lang = language as WikiLang;
-    // L8 : compteur scopé à la langue active.
     const count = await countAvailableEvents(lang);
     setEventCount(count);
 
@@ -74,8 +80,6 @@ export default function HomeScreen() {
       setEncyclopedia({ seen: sum.seen, total: sum.total });
     } catch {}
 
-    // L8 : on déclenche un fetch initial pour la langue active si elle a moins
-    // de 400 events. La langue par défaut (FR) reste seedée par L1-L7.
     if (count < 400) {
       setLoadingMore(true);
       ensureEnoughEventsForLang(lang, 400, (n) => setEventCount(n))
@@ -86,16 +90,41 @@ export default function HomeScreen() {
     }
   };
 
-  // useFocusEffect re-run quand on revient sur Home, et quand la langue change.
   useFocusEffect(React.useCallback(() => { refresh(); }, [language]));
 
-  const handleModePress = (mode: typeof SECONDARY_MODES[0]) => {
-    if (mode.nav === 'ModeSelect' && (mode as any).navParam) {
-      navigation.navigate('ModeSelect', (mode as any).navParam);
-    } else if (mode.nav === 'Duel') {
+  const openChoiceModal = (key: string, title: string, color: string, isSecondary: boolean, rawModeObj?: any) => {
+    if (key === 'duel') {
       navigation.navigate('Duel');
-    } else {
-      navigation.navigate('Jeu', { mode: mode.key });
+      return;
+    }
+    if (isSecondary && rawModeObj?.nav === 'ModeSelect') {
+      navigation.navigate('ModeSelect', rawModeObj.navParam);
+      return;
+    }
+    setSelectedModeConfig({ key, title, color });
+    setChoiceModalVisible(true);
+  };
+
+  const handlePlaySolo = () => {
+    setChoiceModalVisible(false);
+    if (selectedModeConfig) {
+      navigation.navigate('Jeu', { mode: selectedModeConfig.key });
+    }
+  };
+
+  const handlePlayMultiplayer = async () => {
+    if (!selectedModeConfig) return;
+    setCreatingLobby(true);
+    try {
+      const currentPseudo = getMultiplayerPseudo() || generateDefaultPseudo();
+      const langPref = getLanguagePref();
+      const res = await createRoom(currentPseudo, langPref, selectedModeConfig.key, {});
+      setChoiceModalVisible(false);
+      navigation.navigate('MultijoueurLobby', { code: res.code, role: 'host' });
+    } catch (err) {
+      Alert.alert(t('common.error'), t('multiplayer.errGeneric'));
+    } finally {
+      setCreatingLobby(false);
     }
   };
 
@@ -146,7 +175,7 @@ export default function HomeScreen() {
                 borderLeftColor: isDailyDone ? colors.border : m.color,
                 opacity: isDailyDone ? 0.6 : 1,
               }]}
-              onPress={() => !isDailyDone && navigation.navigate('Jeu', { mode: m.key })}
+              onPress={() => !isDailyDone && openChoiceModal(m.key, t(m.titleKey), m.color, false)}
               activeOpacity={isDailyDone ? 1 : 0.75}
             >
               <View style={{ flex: 1 }}>
@@ -181,7 +210,7 @@ export default function HomeScreen() {
                   borderTopColor: m.color,
                   borderTopWidth: 3,
                 }]}
-                onPress={() => handleModePress(m)}
+                onPress={() => openChoiceModal(m.key, t(m.titleKey), m.color, true, m)}
                 activeOpacity={0.75}
               >
                 <View style={styles.secHeader}>
@@ -197,6 +226,27 @@ export default function HomeScreen() {
             );
           })}
         </View>
+
+        <Text style={[styles.sectionLabel, { color: colors.textDim, marginTop: 20 }]}>
+          {t('home.multiplayerSection').toUpperCase()}
+        </Text>
+        <TouchableOpacity
+          style={[styles.multiplayerBtn, {
+            backgroundColor: colors.surface,
+            borderColor: colors.border,
+            borderLeftColor: '#A04D1F',
+          }]}
+          onPress={() => navigation.navigate('MultijoueurAccueil')}
+          activeOpacity={0.75}
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.multiplayerTitle, { color: '#A04D1F' }]}>🌐 {t('multiplayer.title')}</Text>
+            <Text style={[styles.multiplayerSub, { color: colors.textDim }]}>
+              {t('home.multiplayerSub')}
+            </Text>
+          </View>
+          <Text style={[styles.arrow, { color: '#A04D1F' }]}>›</Text>
+        </TouchableOpacity>
 
         <Text style={[styles.sectionLabel, { color: colors.textDim, marginTop: 20 }]}>{t('home.discovery').toUpperCase()}</Text>
 
@@ -251,6 +301,65 @@ export default function HomeScreen() {
         </TouchableOpacity>
 
       </ScrollView>
+
+      {/* MODAL PERSONNALISÉ DE SÉLECTION DE TYPE DE PARTIE */}
+      <Modal
+        visible={choiceModalVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setChoiceModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            {selectedModeConfig && (
+              <>
+                <View style={[styles.modalHeaderStrip, { backgroundColor: selectedModeConfig.color }]} />
+                <Text style={[styles.modalTitle, { color: colors.text }]}>{selectedModeConfig.title}</Text>
+                <Text style={[styles.modalSubtitle, { color: colors.textDim }]}>
+                  {t('multiplayer.subtitle')}
+                </Text>
+
+                <View style={styles.modalButtonContainer}>
+                  <TouchableOpacity 
+                    style={[styles.modalBtn, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]} 
+                    onPress={handlePlaySolo}
+                  >
+                    <Text style={[styles.modalBtnIcon, { color: selectedModeConfig.color }]}>👤</Text>
+                    <View style={styles.modalBtnTextContainer}>
+                      <Text style={[styles.modalBtnTitle, { color: colors.text }]}>Mode Solo</Text>
+                      <Text style={[styles.modalBtnDesc, { color: colors.textDim }]}>Affronte le temps et bats ton record personnel</Text>
+                    </View>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity 
+                    style={[styles.modalBtn, { backgroundColor: colors.background, borderColor: selectedModeConfig.color, borderWidth: 1.5 }]} 
+                    onPress={handlePlayMultiplayer}
+                    disabled={creatingLobby}
+                  >
+                    {creatingLobby ? (
+                      <ActivityIndicator color={selectedModeConfig.color} style={{ marginHorizontal: 12 }} />
+                    ) : (
+                      <Text style={styles.modalBtnIcon}>⚔️</Text>
+                    )}
+                    <View style={styles.modalBtnTextContainer}>
+                      <Text style={[styles.modalBtnTitle, { color: selectedModeConfig.color }]}>Salon en Ligne</Text>
+                      <Text style={[styles.modalBtnDesc, { color: colors.textDim }]}>Défie un ami en temps réel sur ce thème</Text>
+                    </View>
+                  </TouchableOpacity>
+                </View>
+
+                <TouchableOpacity 
+                  style={[styles.modalCloseBtn, { backgroundColor: colors.border }]} 
+                  onPress={() => setChoiceModalVisible(false)}
+                >
+                  <Text style={[styles.modalCloseBtnTxt, { color: colors.text }]}>{t('common.cancel')}</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        </View>
+      </Modal>
+
     </SafeAreaView>
   );
 }
@@ -259,10 +368,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   scroll: { paddingHorizontal: 16, paddingBottom: 32, paddingTop: 12 },
   header: { alignItems: 'center', marginBottom: 24 },
-  topRow: {
-    width: '100%', flexDirection: 'row', justifyContent: 'space-between',
-    alignItems: 'center', marginBottom: 8,
-  },
+  topRow: { width: '100%', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   iconBtn: { padding: 8 },
   appTitle: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
   appSub: { fontSize: 13, marginTop: 4, marginBottom: 8 },
@@ -279,21 +385,31 @@ const styles = StyleSheet.create({
   secHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   secTitle: { fontSize: 14, fontWeight: '700' },
   secSub: { fontSize: 11, lineHeight: 16 },
-  dueBadge: {
-    minWidth: 22, height: 22, borderRadius: 11,
-    justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6,
-  },
+  dueBadge: { minWidth: 22, height: 22, borderRadius: 11, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6 },
   dueBadgeTxt: { color: '#fff', fontSize: 11, fontWeight: '700' },
-
-  encyclopediaBtn: {
-    borderRadius: 12, borderWidth: 1, padding: 16,
-    flexDirection: 'row', alignItems: 'center',
-  },
+  multiplayerBtn: { borderRadius: 12, borderWidth: 1, borderLeftWidth: 4, padding: 16, flexDirection: 'row', alignItems: 'center' },
+  multiplayerTitle: { fontSize: 15, fontWeight: '700', marginBottom: 3 },
+  multiplayerSub:   { fontSize: 12 },
+  encyclopediaBtn: { borderRadius: 12, borderWidth: 1, padding: 16, flexDirection: 'row', alignItems: 'center' },
   encyclopediaTitle: { fontSize: 15, fontWeight: '700', marginBottom: 3 },
   encyclopediaSub:   { fontSize: 12 },
   progressTrack:     { height: 5, borderRadius: 3, overflow: 'hidden' },
   progressFill:      { height: '100%', borderRadius: 3 },
-
   statsBtn: { marginTop: 12, alignItems: 'center', paddingVertical: 14, borderRadius: 12, borderWidth: 1 },
   statsBtnTxt: { fontSize: 14, fontWeight: '600' },
+
+  // Styles du Modal Personnalisé de choix de mode
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.56)', justifyContent: 'center', alignItems: 'center', padding: 24 },
+  modalBox: { width: '100%', maxWidth: 360, borderRadius: 20, borderWidth: 1, overflow: 'hidden', paddingBottom: 20, alignItems: 'center', elevation: 20, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
+  modalHeaderStrip: { width: '100%', height: 6 },
+  modalTitle: { fontSize: 22, fontWeight: '800', marginTop: 20, textAlign: 'center' },
+  modalSubtitle: { fontSize: 13, marginTop: 4, marginBottom: 20, textAlign: 'center', paddingHorizontal: 20 },
+  modalButtonContainer: { width: '100%', paddingHorizontal: 16, gap: 12, marginBottom: 20 },
+  modalBtn: { width: '100%', flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 14 },
+  modalBtnIcon: { fontSize: 24, marginHorizontal: 10 },
+  modalBtnTextContainer: { flex: 1 },
+  modalBtnTitle: { fontSize: 16, fontWeight: '700', marginBottom: 2 },
+  modalBtnDesc: { fontSize: 11, lineHeight: 15 },
+  modalCloseBtn: { paddingVertical: 12, paddingHorizontal: 32, borderRadius: 12, minWidth: 120, alignItems: 'center' },
+  modalCloseBtnTxt: { fontSize: 14, fontWeight: '700' },
 });

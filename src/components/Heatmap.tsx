@@ -1,13 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../theme/ThemeContext';
 import { getDatabase } from '../database/init';
 import { useT, useLanguage } from '../i18n/LanguageContext';
 
 /**
- * Heatmap calendrier 12 mois (L9 Pack A + L11 navigation) — refonte type
- * GitHub contribution graph. Affiche l'activité de l'utilisateur sur une
- * fenêtre glissante de 365 jours.
+ * Heatmap calendrier 12 mois (L9 Pack A + L11 navigation + L15-HF3 refresh) —
+ * refonte type GitHub contribution graph. Affiche l'activité de l'utilisateur
+ * sur une fenêtre **glissante** de 365 jours.
  *
  * L11 — Navigation :
  *   - Une barre de navigation au-dessus du grid : prev (←) | période | next (→)
@@ -15,6 +16,15 @@ import { useT, useLanguage } from '../i18n/LanguageContext';
  *   - prev/next décale la fenêtre de 365 jours en arrière ou en avant
  *   - next est désactivé quand la fenêtre se termine déjà aujourd'hui
  *   - Tu peux ainsi remonter sur des années d'historique sans limite
+ *
+ * L15-HF3 — Rafraîchissement à chaque focus :
+ *   - `today` et `endDate` (si la fenêtre était sur « aujourd'hui ») sont
+ *     recalculés à chaque retour sur l'écran Stats via `useFocusEffect`.
+ *   - Garantit que la fenêtre reste « les 365 derniers jours » même si l'app
+ *     est restée ouverte plusieurs jours, ou si tu reviens sur l'écran après
+ *     avoir joué quelques parties (l'activité est aussi re-lue).
+ *   - Si l'utilisateur a navigué dans le passé, on respecte sa position
+ *     (on ne le ramène pas de force à today).
  *
  * Données :
  *   - Lit `event_history` (colonne `played_at` si présente, sinon `created_at`)
@@ -131,6 +141,17 @@ export default function Heatmap() {
   const [activity, setActivity] = useState<Map<string, number>>(new Map());
   // L11 — date de fin de la fenêtre affichée (par défaut = aujourd'hui)
   const [endDate, setEndDate] = useState<Date>(() => startOfDay(new Date()));
+  // L15-HF3 — « aujourd'hui » recalculé à chaque focus (cf. useFocusEffect).
+  const [today, setToday] = useState<Date>(() => startOfDay(new Date()));
+
+  const reload = useCallback(async () => {
+    try {
+      const m = await fetchActivityByDay();
+      setActivity(m);
+    } catch {
+      setActivity(new Map());
+    }
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -145,8 +166,27 @@ export default function Heatmap() {
     return () => { mounted = false; };
   }, []);
 
+  // L15-HF3 — à chaque retour sur l'écran : on resync « today » sur la date
+  // réelle, on recharge l'activité (au cas où de nouvelles parties ont été
+  // jouées), et si la fenêtre était positionnée sur l'ancien « today », on la
+  // re-glisse pour rester sur le nouveau « today ». Si l'utilisateur avait
+  // navigué dans le passé (endDate < today), on respecte sa position.
+  useFocusEffect(
+    useCallback(() => {
+      const fresh = startOfDay(new Date());
+      setToday((prev) => {
+        if (isoDay(prev) !== isoDay(fresh)) {
+          setEndDate((cur) => (isoDay(cur) === isoDay(prev) ? fresh : cur));
+          return fresh;
+        }
+        return prev;
+      });
+      void reload();
+      return undefined;
+    }, [reload]),
+  );
+
   // Borne maximale = aujourd'hui (on n'autorise pas next au-delà)
-  const today = useMemo(() => startOfDay(new Date()), []);
   const isAtToday = useMemo(
     () => isoDay(endDate) === isoDay(today),
     [endDate, today],

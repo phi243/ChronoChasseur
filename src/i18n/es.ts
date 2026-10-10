@@ -1,7 +1,8 @@
 /**
- * Traducciones ES — L9.
- * Misma estructura de claves que fr.ts. L9 añade empty states, stats charts,
- * tutorial interactivo y claves del popup de partida.
+ * Traducciones ES — L13.
+ * Misma estructura de claves que fr.ts. L13 añade home.multiplayerSection/Sub,
+ * settings.sectionMultiplayer/multiplayerPseudoLabel/Desc/firebaseStatus*, y
+ * la sección multiplayer.* completa para el lobby en línea.
  */
 const es = {
   app: {
@@ -99,6 +100,9 @@ const es = {
     encyclopediaProgress: '{{seen}} / {{total}} descubiertos',
     myStats: 'Mis estadísticas',
     myBadges: 'Mis insignias',
+    /* L13 */
+    multiplayerSection: 'Jugar en línea',
+    multiplayerSub: 'Crea o únete a una sala con otro jugador',
   },
 
   modeSelect: {
@@ -142,6 +146,17 @@ const es = {
     centuryBC: 'Siglo {{n}} a. C.',
     decade: 'Años {{n}}',
     decadeBC: 'Años {{n}} a. C.',
+    /* L15-HF4 — saisie clavier d'une date */
+    enterDate: {
+      button:           '⌨ Escribir una fecha',
+      title:            'Escribir una fecha',
+      subtitle:         'Escribe el año en tu teclado. Activa "a. C." para fechas negativas.',
+      bcToggle:         'a. C.',
+      place:            'Colocar',
+      helperRange:      'Año entre {{min}} y {{max}}.',
+      helperOutOfRange: 'Año fuera del rango del juego.',
+      helperOk:         '✓ {{year}}',
+    },
     timelineTitle: 'Línea del tiempo',
     countryNoEventsTitle: 'Sin eventos',
     countryNoEventsBody: 'No hay suficientes eventos para este país por ahora. Prueba otro país o descarga más eventos.',
@@ -237,6 +252,7 @@ const es = {
 
   encyclopedia: {
     title: 'Enciclopedia',
+    subtitle: 'Todos los eventos que has descubierto',
     counter: '{{seen}} / {{total}} descubiertos',
     growthHint: 'El total crece a medida que la app carga más eventos de Wikipedia.',
     loadMore: '＋ Cargar más eventos',
@@ -282,6 +298,7 @@ const es = {
     sectionAppearance: 'Apariencia',
     sectionLanguage: 'Idioma',
     sectionGame: 'Juego',
+    sectionMultiplayer: 'Multijugador',
     sectionSounds: 'Sonidos y vibraciones',
     sectionNotifications: 'Notificaciones',
     sectionData: 'Datos',
@@ -295,6 +312,8 @@ const es = {
     themeColorBlue: 'Azul',
     themeColorPurple: 'Morado',
     themeColorAmber: 'Ámbar',
+    parchmentLabel: 'Decoración pergamino',
+    parchmentDesc: 'Fondo beige + adornos en las esquinas (estilo manuscrito). Desactívalo para un aspecto más sobrio.',
     languageLabel: 'Idioma de la interfaz',
     eraDistribution: 'Distribución por era',
     eraDistribFair: 'Equitativa',
@@ -317,6 +336,12 @@ const es = {
     langLoading: 'Cargando eventos en {{lang}}…',
     langEventsCount: '{{n}} eventos en {{lang}}',
     langReload: '↻ Recargar eventos en este idioma',
+    /* L13 */
+    multiplayerPseudoLabel: 'Apodo multijugador',
+    multiplayerPseudoDesc: 'El nombre mostrado a los demás jugadores en las salas en línea (2-16 caracteres).',
+    firebaseStatusLabel: 'Estado del multijugador en línea',
+    firebaseStatusOK: 'Configurado y listo',
+    firebaseStatusMissing: 'Configuración faltante — revisa firebaseConfig.ts',
   },
 
   stats: {
@@ -406,6 +431,104 @@ const es = {
     slide2: { title: 'Varios modos',                  desc: 'Maratón, Sprint, Reto diario, Experto y más.' },
     slide3: { title: 'Enciclopedia',                   desc: 'Cada evento descubierto enriquece tu colección.' },
     slide4: { title: '¿Listo?',                        desc: 'Elige un modo, arrastra una carta y ¡intenta colocar bien!' },
+  },
+
+  /* L13 — Sección MULTIJUGADOR en línea */
+  multiplayer: {
+    title: 'Multijugador en línea',
+    subtitle: 'Enfréntate a otro jugador en tiempo real con un código de sala',
+    notConfiguredTitle: '⚠️ Configuración faltante',
+    notConfiguredBody: 'Para activar el multijugador en línea, el autor de la app debe crear un proyecto Firebase y rellenar el archivo firebaseConfig.ts. Mientras tanto, el resto de modos funcionan con normalidad.',
+    firebaseNotReady: 'El multijugador no está listo. Comprueba tu conexión o inténtalo de nuevo en un momento.',
+
+    pseudoSection: 'Tu apodo',
+    pseudoPlaceholder: 'P. ej. Cleopatra, Napo1769…',
+    pseudoHelp: '2 a 16 caracteres. Visible para los demás jugadores.',
+    pseudoCurrent: 'Apodo actual',
+    pseudoRequired: 'Elige primero un apodo.',
+    pseudoNotSet: '(sin apodo definido)',
+    editPseudo: 'Modificar',
+    setPseudo: 'Definir',
+    pseudoTooShort: 'El apodo debe tener al menos 2 caracteres.',
+    pseudoTooLong: 'El apodo no puede tener más de 16 caracteres.',
+    pseudoInvalidChars: 'Caracteres no válidos. Usa letras, dígitos y espacios.',
+
+    createSection: 'Crear una sala',
+    createBtn: 'Crear una sala',
+    createBtnSub: 'Te conviertes en anfitrión — comparte el código con tu rival',
+
+    joinSection: 'Unirse a una sala',
+    joinBtn: 'Unirse',
+    codeLabel: 'Código de la sala',
+    codeInvalid: 'Código no válido. Debe tener 6 letras/dígitos.',
+
+    footer: 'Las salas se cierran automáticamente tras inactividad. No se pide ningún dato personal — solo tu apodo.',
+
+    lobbyTitle: 'Sala de espera',
+    lobbyLoading: 'Conectando a la sala…',
+    lobbyFooter: 'Consejo: comparte el código en voz alta o por mensaje. Es válido mientras la sala esté abierta.',
+    copyCode: 'Copiar',
+    codeCopied: 'Código copiado al portapapeles',
+    codeHint: 'Comparte este código con la persona contra la que quieres jugar.',
+    shareMsg: '¡Únete a mí en Chrono-Chasseur! Código de sala: {{code}}',
+
+    playersSection: 'Jugadores',
+    roleHost: 'Anfitrión',
+    roleGuest: 'Invitado',
+    waitingGuest: 'Esperando a un jugador…',
+    statusReady: 'Listo',
+    statusJoined: 'Conectado',
+    statusWaiting: 'En espera',
+
+    readyLabel: 'Estoy listo/a',
+    readyDesc: 'Cuando los dos estéis listos, el anfitrión puede iniciar la partida.',
+
+    startBtn: '▶ Iniciar partida',
+    startWaitingGuest: 'Esperando a un invitado…',
+    startWaitingReady: 'El invitado aún no está listo.',
+    startReadySub: 'El invitado está listo, ¡adelante!',
+    startStubTitle: 'Próximamente',
+    startStubBody: 'El juego multijugador llegará en la próxima actualización (L14). Por ahora, el lobby y la invitación por código ya funcionan, así que puedes probar a invitar a un amigo a tu sala.',
+
+    cancelRoomTitle: '¿Cancelar esta sala?',
+    cancelRoomBody: 'El invitado volverá al inicio del multijugador. Después podrás crear otra.',
+    cancelRoomCta: 'Cancelar sala',
+    leaveRoomTitle: '¿Abandonar la sala?',
+    leaveRoomBody: 'Volverás al inicio del multijugador. El anfitrión mantendrá su sala abierta.',
+    leaveRoomCta: 'Salir',
+    hostLeftTitle: 'Sala cerrada',
+    hostLeftBody: 'El anfitrión canceló la sala. Volviendo al inicio del multijugador.',
+
+    errRoomNotFound: 'No hay ninguna sala con ese código. Verifícalo con el anfitrión.',
+    errRoomFull: 'Esta sala ya está completa (máx. 2 jugadores).',
+    errRoomInProgress: 'Esta partida ya está en curso.',
+    errAuthFailed: 'No se pudo autenticar con el servidor. Vuelve a intentarlo.',
+    errCreateRetry: 'Error al generar el código. Vuelve a intentarlo.',
+    errGeneric: 'Ha ocurrido un error. Vuelve a intentarlo.',
+    game: {
+        loading:           'Cargando la partida…',
+        turn:              'Turno {{n}} / {{total}}',
+        yourTurn:          '¡Te toca jugar!',
+        opponentThinking:  'El adversario está pensando…',
+        placed:            '¡Carta colocada!',
+        you:               'Tú',
+        opponentShort:     'Riv.',
+        quit:              'Salir',
+        quitTitle:         '¿Salir de la partida?',
+        quitBody:          'La sala se cerrará y tu adversario volverá a la pantalla de inicio.',
+        quitCta:           'Salir',
+        opponentLeftTitle: 'Rival se fue',
+        opponentLeftBody:  'El rival ha salido de la partida. Puedes volver al inicio multijugador.',
+        finished:          '¡Partida terminada!',
+        youWon:            '¡Ganaste! 🎉',
+        youLost:           'Has perdido…',
+        tie:               '¡Empate!',
+        yourScore:         'Tu puntuación',
+        opponentScore:     'Puntuación rival',
+        ptsSuffix:         'pts',
+        trueYear:          'Año real: {{year}}',
+        bc:                'a. C.',
+    },
   },
 
   countries: {

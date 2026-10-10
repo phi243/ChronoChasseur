@@ -1,7 +1,8 @@
 /**
- * Türkçe çeviriler — L9.
- * fr.ts ile aynı anahtar yapısı. L9, boş durumları, istatistik grafiklerini,
- * etkileşimli öğretici ve oyun popup anahtarlarını ekler.
+ * Türkçe çeviriler — L13.
+ * fr.ts ile aynı anahtar yapısı. L13, home.multiplayerSection/Sub,
+ * settings.sectionMultiplayer/multiplayerPseudoLabel/Desc/firebaseStatus*
+ * ve çevrim içi lobi için eksiksiz multiplayer.* bölümünü ekler.
  */
 const tr = {
   app: {
@@ -99,6 +100,9 @@ const tr = {
     encyclopediaProgress: '{{seen}} / {{total}} keşfedildi',
     myStats: 'İstatistiklerim',
     myBadges: 'Rozetlerim',
+    /* L13 */
+    multiplayerSection: 'Çevrim içi oyna',
+    multiplayerSub: 'Başka bir oyuncuyla oda oluştur veya katıl',
   },
 
   modeSelect: {
@@ -142,6 +146,17 @@ const tr = {
     centuryBC: 'MÖ {{n}}. yüzyıl',
     decade: '{{n}}\'ler',
     decadeBC: 'MÖ {{n}}\'ler',
+    /* L15-HF4 — saisie clavier d'une date */
+    enterDate: {
+      button:           '⌨ Tarih yaz',
+      title:            'Tarih yaz',
+      subtitle:         'Yılı klavyeden yaz. Negatif tarihler için "MÖ" düğmesini aç.',
+      bcToggle:         'MÖ',
+      place:            'Yerleştir',
+      helperRange:      'Yıl {{min}} ile {{max}} arasında olmalı.',
+      helperOutOfRange: 'Yıl oyun aralığının dışında.',
+      helperOk:         '✓ {{year}}',
+    },
     timelineTitle: 'Zaman çizelgesi',
     countryNoEventsTitle: 'Olay yok',
     countryNoEventsBody: 'Bu ülke için şu anda yeterli olay yok. Başka bir ülke dene veya daha fazla olay indir.',
@@ -237,6 +252,7 @@ const tr = {
 
   encyclopedia: {
     title: 'Ansiklopedi',
+    subtitle: 'Karşılaştığın tüm olaylar',
     counter: '{{seen}} / {{total}} keşfedildi',
     growthHint: 'Uygulama daha fazla Wikipedia olayı yükledikçe toplam artar.',
     loadMore: '＋ Daha fazla olay yükle',
@@ -282,6 +298,7 @@ const tr = {
     sectionAppearance: 'Görünüm',
     sectionLanguage: 'Dil',
     sectionGame: 'Oyun',
+    sectionMultiplayer: 'Çok oyunculu',
     sectionSounds: 'Sesler ve titreşim',
     sectionNotifications: 'Bildirimler',
     sectionData: 'Veriler',
@@ -295,6 +312,8 @@ const tr = {
     themeColorBlue: 'Mavi',
     themeColorPurple: 'Mor',
     themeColorAmber: 'Kehribar',
+    parchmentLabel: 'Parşömen süslemesi',
+    parchmentDesc: 'Bej arka plan + köşe süsleri (el yazması tarzı). Daha sade bir görünüm için kapatın.',
     languageLabel: 'Arayüz dili',
     eraDistribution: 'Çağ dağılımı',
     eraDistribFair: 'Adil',
@@ -317,6 +336,12 @@ const tr = {
     langLoading: '{{lang}} olayları yükleniyor…',
     langEventsCount: '{{lang}} dilinde {{n}} olay',
     langReload: '↻ Bu dilde olayları yeniden yükle',
+    /* L13 */
+    multiplayerPseudoLabel: 'Çok oyunculu takma adı',
+    multiplayerPseudoDesc: 'Çevrim içi odalarda diğer oyunculara gösterilen ad (2-16 karakter).',
+    firebaseStatusLabel: 'Çevrim içi çok oyunculu durumu',
+    firebaseStatusOK: 'Yapılandırıldı ve hazır',
+    firebaseStatusMissing: 'Yapılandırma eksik — firebaseConfig.ts dosyasına bakın',
   },
 
   stats: {
@@ -406,6 +431,104 @@ const tr = {
     slide2: { title: 'Birçok mod',                   desc: 'Maraton, Sprint, Günlük meydan, Uzman ve daha fazlası.' },
     slide3: { title: 'Ansiklopedi',                  desc: 'Keşfettiğin her olay koleksiyonunu zenginleştirir.' },
     slide4: { title: 'Hazır mısın?',                 desc: 'Bir mod seç, bir kart sürükle ve tam yerine yerleştir!' },
+  },
+
+  /* L13 — Çevrim içi ÇOK OYUNCULU bölümü */
+  multiplayer: {
+    title: 'Çevrim içi çok oyunculu',
+    subtitle: 'Bir oda koduyla başka bir oyuncuyla gerçek zamanlı karşı karşıya gel',
+    notConfiguredTitle: '⚠️ Yapılandırma eksik',
+    notConfiguredBody: 'Çevrim içi çok oyunculuyu etkinleştirmek için uygulamanın yazarı bir Firebase projesi oluşturup firebaseConfig.ts dosyasını doldurmalıdır. Bu sırada diğer tüm modlar normal şekilde çalışır.',
+    firebaseNotReady: 'Çok oyunculu hazır değil. Bağlantını kontrol et veya birazdan tekrar dene.',
+
+    pseudoSection: 'Takma adın',
+    pseudoPlaceholder: 'Örn. Kleopatra, Napo1769…',
+    pseudoHelp: '2 ile 16 karakter arası. Diğer oyuncular tarafından görülür.',
+    pseudoCurrent: 'Geçerli takma ad',
+    pseudoRequired: 'Önce bir takma ad seç.',
+    pseudoNotSet: '(takma ad belirlenmedi)',
+    editPseudo: 'Değiştir',
+    setPseudo: 'Belirle',
+    pseudoTooShort: 'Takma ad en az 2 karakter olmalı.',
+    pseudoTooLong: 'Takma ad en fazla 16 karakter olabilir.',
+    pseudoInvalidChars: 'Geçersiz karakterler. Harf, rakam ve boşluk kullan.',
+
+    createSection: 'Oda oluştur',
+    createBtn: 'Oda oluştur',
+    createBtnSub: 'Ev sahibi olursun — kodu rakibinle paylaş',
+
+    joinSection: 'Bir odaya katıl',
+    joinBtn: 'Katıl',
+    codeLabel: 'Oda kodu',
+    codeInvalid: 'Geçersiz kod. 6 harf/rakamdan oluşmalı.',
+
+    footer: 'Odalar hareketsizlikten sonra otomatik kapanır. Takma ad dışında hiçbir kişisel veri istenmez.',
+
+    lobbyTitle: 'Bekleme lobisi',
+    lobbyLoading: 'Odaya bağlanılıyor…',
+    lobbyFooter: 'İpucu: kodu sesli veya mesajla paylaş. Oda açık kaldığı sürece geçerlidir.',
+    copyCode: 'Kopyala',
+    codeCopied: 'Kod panoya kopyalandı',
+    codeHint: 'Bu kodu karşılaşmak istediğin kişiyle paylaş.',
+    shareMsg: 'Chrono-Chasseur\'da bana katıl! Oda kodu: {{code}}',
+
+    playersSection: 'Oyuncular',
+    roleHost: 'Ev sahibi',
+    roleGuest: 'Konuk',
+    waitingGuest: 'Bir oyuncu bekleniyor…',
+    statusReady: 'Hazır',
+    statusJoined: 'Bağlandı',
+    statusWaiting: 'Bekliyor',
+
+    readyLabel: 'Hazırım',
+    readyDesc: 'Her ikiniz de hazır olduğunda ev sahibi oyunu başlatabilir.',
+
+    startBtn: '▶ Oyunu başlat',
+    startWaitingGuest: 'Bir konuk bekleniyor…',
+    startWaitingReady: 'Konuk henüz hazır değil.',
+    startReadySub: 'Konuk hazır, hadi başla!',
+    startStubTitle: 'Yakında',
+    startStubBody: 'Çok oyunculu oyun bir sonraki güncellemede (L14) gelecek. Şimdilik lobi ve kodla davet zaten çalışıyor, bu yüzden bir arkadaşını odana davet etmeyi deneyebilirsin.',
+
+    cancelRoomTitle: 'Bu oda iptal edilsin mi?',
+    cancelRoomBody: 'Konuk çok oyunculu ana sayfasına döner. Daha sonra yeni bir oda oluşturabilirsin.',
+    cancelRoomCta: 'Odayı iptal et',
+    leaveRoomTitle: 'Odadan çıkılsın mı?',
+    leaveRoomBody: 'Çok oyunculu ana sayfasına döneceksin. Ev sahibinin odası açık kalır.',
+    leaveRoomCta: 'Çık',
+    hostLeftTitle: 'Oda kapatıldı',
+    hostLeftBody: 'Ev sahibi odayı iptal etti. Çok oyunculu ana sayfasına dönülüyor.',
+
+    errRoomNotFound: 'Bu kodla bir oda yok. Kodu ev sahibinden doğrula.',
+    errRoomFull: 'Bu oda zaten dolu (maks. 2 oyuncu).',
+    errRoomInProgress: 'Bu oyun zaten başlamış.',
+    errAuthFailed: 'Sunucuya bağlanılamadı. Tekrar dene.',
+    errCreateRetry: 'Kod oluşturulurken hata. Tekrar dene.',
+    errGeneric: 'Bir hata oluştu. Tekrar dene.',
+    game: {
+        loading:           'Oyun yükleniyor…',
+        turn:              'Tur {{n}} / {{total}}',
+        yourTurn:          'Sıra sende!',
+        opponentThinking:  'Rakip düşünüyor…',
+        placed:            'Kart yerleştirildi!',
+        you:               'Sen',
+        opponentShort:     'Rak.',
+        quit:              'Çık',
+        quitTitle:         'Oyundan çıkılsın mı?',
+        quitBody:          'Oda kapatılacak ve rakibin ana ekrana dönecek.',
+        quitCta:           'Çık',
+        opponentLeftTitle: 'Rakip ayrıldı',
+        opponentLeftBody:  'Rakibin oyundan ayrıldı. Çok oyunculu ana ekrana dönebilirsin.',
+        finished:          'Oyun bitti!',
+        youWon:            'Kazandın! 🎉',
+        youLost:           'Kaybettin…',
+        tie:               'Berabere!',
+        yourScore:         'Skorun',
+        opponentScore:     'Rakip skoru',
+        ptsSuffix:         'puan',
+        trueYear:          'Gerçek yıl: {{year}}',
+        bc:                'MÖ',
+    },
   },
 
   countries: {

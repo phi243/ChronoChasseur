@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Switch, TouchableOpacity,
   SafeAreaView, StatusBar, Alert, Platform, ActivityIndicator,
+  TextInput,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -11,6 +12,10 @@ import {
   getSettings, setHapticsEnabled, setSoundEnabled,
   setDailyReminderEnabled, setReminderTime, setOnboardingCompleted,
   setEraDistribution, setAnimationsReduced,
+  // L13 hotfix : la persistance du décor parchemin est maintenant gérée via
+  // ThemeContext.setParchmentEnabled (qui appelle le service en interne).
+  // On n'importe plus setParchmentEnabled ici.
+  setMultiplayerPseudo,
   resetStats, resetBadges, resetAllProgress,
   EraDistribution,
 } from '../services/settingsService';
@@ -24,12 +29,21 @@ import {
   countAvailableEvents, ensureEnoughEventsForLang, forceFetchMoreForLang,
 } from '../services/wikiEventsService';
 import type { WikiLang } from '../services/wikiEventsService';
+import { validatePseudo, generateDefaultPseudo } from '../services/multiplayerService';
+import { isFirebaseConfigured } from '../services/firebaseConfig';
 import Constants from 'expo-constants';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Reglages'>;
 
 export default function SettingsScreen() {
-  const { colors, theme, themeMode, themeColor, palettes, setThemeMode, setThemeColor } = useTheme();
+  const {
+    colors, theme, themeMode, themeColor, palettes,
+    setThemeMode, setThemeColor,
+    // L13 hotfix : on lit l'état parchemin depuis le context (pour que le
+    // Switch et `<ParchmentBackground/>` se re-render ensemble).
+    parchmentEnabled,
+    setParchmentEnabled: setThemeParchment,
+  } = useTheme();
   const navigation = useNavigation<Nav>();
   const t = useT();
   const { language, setLanguage, availableLanguages } = useLanguage();
@@ -41,7 +55,13 @@ export default function SettingsScreen() {
   const [minute, setMinute] = useState(getSettings().dailyReminderMinute);
   const [eraDist, setEraDist] = useState<EraDistribution>(getSettings().eraDistribution);
   const [animReduced, setAnimReduced] = useState<boolean>(getSettings().animationsReduced);
+  // L13 hotfix : plus de state local pour le parchemin — on utilise `parchmentEnabled` du context.
   const [nextNotif, setNextNotif] = useState<string | null>(null);
+
+  // L13 — Pseudo multijoueur (édition inline)
+  const [mpPseudo, setMpPseudo] = useState<string>(getSettings().multiplayerPseudo);
+  const [mpEditing, setMpEditing] = useState<boolean>(false);
+  const [mpDraft, setMpDraft] = useState<string>(getSettings().multiplayerPseudo);
 
   // L8 — état du chargement des events de la langue active
   const [langLoading, setLangLoading] = useState<LangCode | null>(null);
@@ -70,6 +90,13 @@ export default function SettingsScreen() {
     await setAnimationsReduced(reduced);
   };
 
+  // L13 hotfix : un seul appel au setter du ThemeContext, qui met à jour
+  // le state React (re-render immédiat de <ParchmentBackground/>) et
+  // persiste en DB en arrière-plan.
+  const onToggleParchment = (v: boolean) => {
+    setThemeParchment(v);
+  };
+
   const onToggleDaily = async (v: boolean) => {
     setDailyOn(v); await setDailyReminderEnabled(v);
     await rescheduleDailyReminder(); await refreshNextNotif();
@@ -94,10 +121,6 @@ export default function SettingsScreen() {
     setEraDist(d); await setEraDistribution(d);
   };
 
-  /**
-   * L8 — Sur changement de langue, on déclenche en arrière-plan le fetch
-   * d'événements pour la nouvelle langue (s'il y en a moins de 400 en base).
-   */
   const onChangeLanguage = async (code: LangCode) => {
     await setLanguage(code);
     const lang = code as WikiLang;
@@ -115,10 +138,6 @@ export default function SettingsScreen() {
     }
   };
 
-  /**
-   * L8 — Bouton manuel « Recharger les événements dans cette langue ».
-   * Force un fetch supplémentaire (~40 jours) pour la langue active.
-   */
   const onReloadEventsForLang = async () => {
     if (reloading) return;
     setReloading(true);
@@ -134,6 +153,27 @@ export default function SettingsScreen() {
     } finally {
       setReloading(false);
     }
+  };
+
+  // L13 — Sauver le pseudo multijoueur après validation
+  const onSaveMpPseudo = async () => {
+    const err = validatePseudo(mpDraft);
+    if (err === 'too-short') {
+      Alert.alert(t('common.error'), t('multiplayer.pseudoTooShort'));
+      return;
+    }
+    if (err === 'too-long') {
+      Alert.alert(t('common.error'), t('multiplayer.pseudoTooLong'));
+      return;
+    }
+    if (err === 'invalid-chars') {
+      Alert.alert(t('common.error'), t('multiplayer.pseudoInvalidChars'));
+      return;
+    }
+    const trimmed = mpDraft.trim();
+    await setMultiplayerPseudo(trimmed);
+    setMpPseudo(trimmed);
+    setMpEditing(false);
   };
 
   const confirmAndRun = (
@@ -174,6 +214,8 @@ export default function SettingsScreen() {
   const langLabelByCode: Record<string, string> = {};
   for (const lng of availableLanguages) langLabelByCode[lng.code] = lng.label;
   const activeLangLabel = langLabelByCode[language] ?? language.toUpperCase();
+
+  const fbConfigured = isFirebaseConfigured();
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
@@ -219,7 +261,6 @@ export default function SettingsScreen() {
               })}
             </View>
 
-            {/* L8 — Indicateur de chargement langue */}
             {langLoading && (
               <View style={[styles.langStatusRow, { backgroundColor: colors.background, borderColor: colors.border }]}>
                 <ActivityIndicator size="small" color={colors.primary} style={{ marginRight: 8 }} />
@@ -230,7 +271,6 @@ export default function SettingsScreen() {
               </View>
             )}
 
-            {/* L8 — Statut events pour la langue active + bouton de rechargement */}
             <View style={[styles.langStatusRow, { backgroundColor: colors.background, borderColor: colors.border, marginTop: 8 }]}>
               <Text style={{ color: colors.textDim, fontSize: 12, flex: 1 }}>
                 {t('settings.langEventsCount', { lang: activeLangLabel, n: langCount })}
@@ -289,7 +329,7 @@ export default function SettingsScreen() {
             </View>
           </View>
 
-          <View style={[styles.rowCol, { borderBottomWidth: 0 }]}>
+          <View style={[styles.rowCol, { borderBottomColor: colors.border, borderBottomWidth: 1 }]}>
             <View style={{ marginBottom: 10 }}>
               <Text style={[styles.rowLabel, { color: colors.text }]}>{t('settings.themeColor')}</Text>
             </View>
@@ -321,6 +361,14 @@ export default function SettingsScreen() {
               })}
             </View>
           </View>
+
+          <Row
+            label={t('settings.parchmentLabel')}
+            desc={t('settings.parchmentDesc')}
+            rightExtra={<Switch value={parchmentEnabled} onValueChange={onToggleParchment} />}
+            colors={colors}
+            last
+          />
         </View>
 
         {/* === Jeu === */}
@@ -354,6 +402,82 @@ export default function SettingsScreen() {
                   </TouchableOpacity>
                 );
               })}
+            </View>
+          </View>
+        </View>
+
+        {/* L13 === Multijoueur === */}
+        <Text style={[styles.section, { color: colors.textDim }]}>{t('settings.sectionMultiplayer').toUpperCase()}</Text>
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={styles.rowCol}>
+            <View style={{ marginBottom: 8 }}>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>{t('settings.multiplayerPseudoLabel')}</Text>
+              <Text style={[styles.rowDesc, { color: colors.textDim }]}>{t('settings.multiplayerPseudoDesc')}</Text>
+            </View>
+            {mpEditing ? (
+              <>
+                <TextInput
+                  value={mpDraft}
+                  onChangeText={setMpDraft}
+                  placeholder={t('multiplayer.pseudoPlaceholder')}
+                  placeholderTextColor={colors.textDim}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  maxLength={16}
+                  style={[styles.mpInput, {
+                    color: colors.text,
+                    borderColor: colors.border,
+                    backgroundColor: colors.background,
+                  }]}
+                />
+                <View style={styles.mpBtnRow}>
+                  <TouchableOpacity
+                    style={[styles.mpBtnGhost, { borderColor: colors.border }]}
+                    onPress={() => { setMpDraft(mpPseudo); setMpEditing(false); }}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={{ color: colors.textDim, fontWeight: '700' }}>{t('common.cancel')}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.mpBtnPrimary, { backgroundColor: colors.primary }]}
+                    onPress={onSaveMpPseudo}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={{ color: '#fff', fontWeight: '700' }}>{t('common.save')}</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            ) : (
+              <View style={styles.mpDisplayRow}>
+                <Text style={[styles.mpValue, { color: colors.text }]}>
+                  {mpPseudo || t('multiplayer.pseudoNotSet')}
+                </Text>
+                <TouchableOpacity
+                  onPress={() => {
+                    setMpDraft(mpPseudo || generateDefaultPseudo());
+                    setMpEditing(true);
+                  }}
+                  style={[styles.mpEditBtn, { borderColor: colors.border }]}
+                  activeOpacity={0.7}
+                >
+                  <Text style={{ color: colors.primary, fontWeight: '700' }}>
+                    {mpPseudo ? t('multiplayer.editPseudo') : t('multiplayer.setPseudo')}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+
+          <View style={[styles.row, { borderBottomColor: 'transparent', borderTopColor: colors.border, borderTopWidth: 1 }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.rowLabel, { color: colors.text }]}>
+                {t('settings.firebaseStatusLabel')}
+              </Text>
+              <Text style={[styles.rowDesc, { color: fbConfigured ? colors.primary : '#D85A30' }]}>
+                {fbConfigured
+                  ? t('settings.firebaseStatusOK')
+                  : t('settings.firebaseStatusMissing')}
+              </Text>
             </View>
           </View>
         </View>
@@ -546,7 +670,6 @@ const styles = StyleSheet.create({
   distCheck: { fontSize: 16, fontWeight: '800' },
   distDesc: { fontSize: 12, lineHeight: 17 },
 
-  // Sélecteur de langue
   langGrid: { gap: 8, flexDirection: 'column' },
   langBtn: {
     flexDirection: 'row', alignItems: 'center',
@@ -557,7 +680,6 @@ const styles = StyleSheet.create({
   langLabel: { fontSize: 15, fontWeight: '600', flex: 1 },
   langCheck: { fontSize: 16, fontWeight: '800' },
 
-  // L8 — bandeau de chargement langue
   langStatusRow: {
     flexDirection: 'row', alignItems: 'center',
     paddingVertical: 8, paddingHorizontal: 10,
@@ -566,6 +688,27 @@ const styles = StyleSheet.create({
   langReloadBtn: {
     paddingVertical: 10, paddingHorizontal: 12,
     borderRadius: 8, borderWidth: 1, alignItems: 'center',
+  },
+
+  // L13 — pseudo multijoueur
+  mpInput: {
+    borderWidth: 1, borderRadius: 10, paddingHorizontal: 12,
+    paddingVertical: 10, fontSize: 16,
+  },
+  mpBtnRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  mpBtnGhost: {
+    flex: 1, borderWidth: 1, borderRadius: 10,
+    paddingVertical: 10, alignItems: 'center',
+  },
+  mpBtnPrimary: {
+    flex: 1, borderRadius: 10,
+    paddingVertical: 10, alignItems: 'center',
+  },
+  mpDisplayRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  mpValue:      { fontSize: 16, fontWeight: '700', flex: 1 },
+  mpEditBtn: {
+    borderWidth: 1, borderRadius: 10,
+    paddingVertical: 8, paddingHorizontal: 14,
   },
 
   timeRow: {
