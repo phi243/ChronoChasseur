@@ -167,7 +167,8 @@ const Timeline = forwardRef<TimelineHandle, Props>(({
 
   // ===== Gestes : glisser (avec élan) + pincer (zoom ancré sous les doigts) =====
   const panStart = useSharedValue(0);
-  const pan = Gesture.Pan()
+  // Gestes mémorisés : les recréer à chaque rendu pourrait interrompre un pincement en cours.
+  const pan = useMemo(() => Gesture.Pan()
     .activeOffsetX([-6, 6])
     .failOffsetY([-24, 24])
     .onStart(() => {
@@ -183,12 +184,12 @@ const Timeline = forwardRef<TimelineHandle, Props>(({
         velocity: -e.velocityX,
         clamp: [0, maxOffsetFor(scale.value, boxW.value)],
       });
-    });
+    }), [offset, scale, boxW, panStart]);
 
   const pinchStartScale = useSharedValue(1);
   const pinchStartOffset = useSharedValue(0);
   const pinchStartFocal = useSharedValue(0);
-  const pinch = Gesture.Pinch()
+  const pinch = useMemo(() => Gesture.Pinch()
     .onStart((e) => {
       cancelAnimation(offset);
       pinchStartScale.value = scale.value;
@@ -203,7 +204,7 @@ const Timeline = forwardRef<TimelineHandle, Props>(({
         (pinchStartOffset.value + pinchStartFocal.value) * ratio - e.focalX,
         0, maxOffsetFor(next, boxW.value),
       );
-    });
+    }), [offset, scale, boxW, pinchStartScale, pinchStartOffset, pinchStartFocal]);
 
   // ===== Marqueur du joueur (déplaçable en phase d'ajustement) =====
   const playerWX = useSharedValue(playerYear !== null ? worldXForYear(playerYear) : 0);
@@ -213,7 +214,7 @@ const Timeline = forwardRef<TimelineHandle, Props>(({
 
   const notifyYear = useCallback((y: number) => { onPlayerYearChange?.(y); }, [onPlayerYearChange]);
   const markerStart = useSharedValue(0);
-  const markerPan = Gesture.Pan()
+  const markerPan = useMemo(() => Gesture.Pan()
     .enabled(allowDragMarker)
     .activeOffsetX([-3, 3])
     .onStart(() => { markerStart.value = playerWX.value; })
@@ -222,9 +223,9 @@ const Timeline = forwardRef<TimelineHandle, Props>(({
       playerWX.value = wx;
       runOnJS(notifyYear)(yearForWorldX(wx));
     })
-    .blocksExternalGesture(pan);
+    .blocksExternalGesture(pan), [allowDragMarker, notifyYear, pan, markerStart, playerWX, scale]);
 
-  const timelineGesture = Gesture.Simultaneous(pan, pinch);
+  const timelineGesture = useMemo(() => Gesture.Simultaneous(pan, pinch), [pan, pinch]);
 
   const playerStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: playerWX.value * scale.value - offset.value - 20 }],
