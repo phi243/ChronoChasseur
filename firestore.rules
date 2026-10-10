@@ -67,5 +67,29 @@ service cloud.firestore {
       // Les deux joueurs suppriment le salon en fin de partie ou en quittant.
       allow delete: if isHost() || isGuest();
     }
+
+    // Sauvegarde de la progression : chaque compte relié (Google / e-mail)
+    // ne lit et n'écrit QUE ses propres données. Les invités n'y ont pas accès.
+    function isOwner(userId) {
+      return signedIn()
+        && request.auth.uid == userId
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    match /users/{userId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['version', 'updatedAt', 'xp', 'parts'])
+        && request.resource.data.parts is list
+        && request.resource.data.parts.size() <= 200;
+
+      match /data/{part} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && part.matches('^(sessions|history|srs|badges|daily)_[0-9]+$')
+          && request.resource.data.keys().hasOnly(['rows'])
+          && request.resource.data.rows is list;
+      }
+    }
   }
 }

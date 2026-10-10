@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, StatusBar, ScrollView,
 } from 'react-native';
@@ -21,6 +21,8 @@ import PlayChoiceModal from '../components/PlayChoiceModal';
 import { useDialog } from '../components/AppDialog';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { WikiLang } from '../services/wikiEventsService';
+import { describeAccount } from '../services/accountService';
+import { subscribeAuth, initFirebase } from '../services/firebaseClient';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Accueil'>;
 
@@ -68,6 +70,16 @@ export default function HomeScreen() {
   const [encyclopedia, setEncyclopedia] = useState<{ seen: number; total: number }>({ seen: 0, total: 0 });
   const [loadingMore, setLoadingMore] = useState(false);
   const [choice, setChoice] = useState<ModeDef | null>(null);
+  const [isGuest, setIsGuest] = useState(describeAccount().isGuest);
+
+  useEffect(() => {
+    let unsub = () => {};
+    initFirebase().then(() => {
+      setIsGuest(describeAccount().isGuest);
+      unsub = subscribeAuth(() => setIsGuest(describeAccount().isGuest));
+    });
+    return () => unsub();
+  }, []);
 
   const level = getLevel(xp);
   const levelStart = getXPForLevel(level);
@@ -148,14 +160,25 @@ export default function HomeScreen() {
             >
               <Text style={styles.iconTxt}>{theme === 'dark' ? '☀️' : '🌙'}</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.iconBtn}
-              onPress={() => navigation.navigate('Reglages')}
-              accessibilityRole="button"
-              accessibilityLabel={t('settings.title')}
-            >
-              <Text style={styles.iconTxt}>⚙️</Text>
-            </TouchableOpacity>
+            <View style={styles.topRight}>
+              <TouchableOpacity
+                style={styles.iconBtn}
+                onPress={() => navigation.navigate('Compte')}
+                accessibilityRole="button"
+                accessibilityLabel={t('account.title')}
+              >
+                <Text style={styles.iconTxt}>{isGuest ? '👤' : '☁️'}</Text>
+                {isGuest && <View style={[styles.dot, { backgroundColor: '#D85A30' }]} />}
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.iconBtn}
+                onPress={() => navigation.navigate('Reglages')}
+                accessibilityRole="button"
+                accessibilityLabel={t('settings.title')}
+              >
+                <Text style={styles.iconTxt}>⚙️</Text>
+              </TouchableOpacity>
+            </View>
           </View>
 
           <Text style={[styles.appTitle, { color: colors.text }]}>{t('app.name')}</Text>
@@ -172,6 +195,22 @@ export default function HomeScreen() {
               {t('home.xpToNext', { n: Math.max(0, levelEnd - xp), level: level + 1 })}
             </Text>
           </View>
+
+          {isGuest && (
+            <TouchableOpacity
+              style={[styles.saveBanner, { backgroundColor: colors.surface, borderColor: colors.primary }]}
+              onPress={() => navigation.navigate('Compte')}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+            >
+              <Text style={styles.saveIcon}>☁️</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.saveTitle, { color: colors.text }]}>{t('account.bannerTitle')}</Text>
+                <Text style={[styles.saveSub, { color: colors.textDim }]}>{t('account.bannerSub')}</Text>
+              </View>
+              <Text style={[styles.arrow, { color: colors.primary, fontSize: 22 }]}>›</Text>
+            </TouchableOpacity>
+          )}
 
           <View style={[styles.countBadge, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={[styles.countText, { color: colors.textDim }]}>
@@ -338,6 +377,12 @@ const styles = StyleSheet.create({
   header: { alignItems: 'center', marginBottom: 20 },
   topRow: { width: '100%', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   iconBtn: { padding: 10 },
+  topRight: { flexDirection: 'row', alignItems: 'center' },
+  dot: { position: 'absolute', top: 8, right: 8, width: 8, height: 8, borderRadius: 4 },
+  saveBanner: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, borderWidth: 1, paddingVertical: 10, paddingHorizontal: 14, marginBottom: 10 },
+  saveIcon: { fontSize: 22 },
+  saveTitle: { fontSize: 13, fontWeight: '700' },
+  saveSub: { fontSize: 11, marginTop: 2 },
   iconTxt: { fontSize: 20 },
   appTitle: { fontSize: 28, fontWeight: '800', letterSpacing: -0.5 },
   appSub: { fontSize: 13, marginTop: 4, marginBottom: 14, textAlign: 'center' },

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Chrono-Chasseur",
     "slug": "ChronoChasseur",
-    "version": "1.7.0",
+    "version": "1.8.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "splash": {
@@ -12,8 +12,8 @@
     },
     "userInterfaceStyle": "automatic",
     "android": {
-      "package": "com.drexaxm.ChronoChasseur",
-      "versionCode": 27,
+      "package": "com.philippetankoy.chronochasseur",
+      "versionCode": 28,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#FAF5EB"
@@ -31,8 +31,8 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.drexaxm.ChronoChasseur",
-      "buildNumber": "27"
+      "bundleIdentifier": "com.philippetankoy.chronochasseur",
+      "buildNumber": "28"
     },
     "plugins": [
       "expo-sqlite",
@@ -44,7 +44,14 @@
           "color": "#C8A24B"
         }
       ],
-      "./plugins/withReleaseSigning"
+      "./plugins/withReleaseSigning",
+      [
+        "expo-audio",
+        {
+          "recordAudioAndroid": false
+        }
+      ],
+      "@react-native-google-signin/google-signin"
     ],
     "extra": {
       "eas": {

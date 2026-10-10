@@ -15,6 +15,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
 import { useDialog } from '../components/AppDialog';
 import { START_YEAR, END_YEAR, formatYear } from '../constants/game';
+import { scheduleCloudBackup } from '../services/cloudSyncService';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Duel'>;
 
@@ -144,6 +145,7 @@ export default function DuelScreen({ navigation }: Props) {
   const handleNextRound = () => {
     if (round >= MAX_ROUNDS) {
       setPhase('final');
+      scheduleCloudBackup();
     } else {
       setRound((r) => r + 1);
       loadEvent();

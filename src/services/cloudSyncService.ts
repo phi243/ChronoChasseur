@@ -1,0 +1,264 @@
+/**
+ * Sauvegarde en ligne de la progression (Firestore), pour les comptes reliés
+ * (Google ou e-mail). Les joueurs « invités » (anonymes) restent 100 % locaux.
+ *
+ * Organisation Firestore :
+ *   users/{uid}                 → manifeste { version, updatedAt, xp, parts[] }
+ *   users/{uid}/data/{part}     → { rows: [...] } (tables découpées en morceaux)
+ *
+ * Fusion (jamais de perte) : la progression du téléphone et celle du compte
+ * sont réunies, sans doublon :
+ *   - sessions        : multi-ensemble (chaque partie distincte compte une fois)
+ *   - event_history   : union par (source, id, date)
+ *   - event_srs       : on garde l'état révisé le plus récemment
+ *   - badges          : union, date de déblocage la plus ancienne
+ *   - daily_played    : meilleur résultat par jour
+ *   - XP              : maximum des deux (l'XP est cumulative sur un même compte)
+ */
+import {
+  doc, getDoc, getDocs, collection, writeBatch, serverTimestamp,
+} from 'firebase/firestore';
+import { getDatabase } from '../database/init';
+import { getFirebase, getCurrentUser } from './firebaseClient';
+import { getTotalExperience } from './levelService';
+
+const FORMAT_VERSION = 1;
+const ROWS_PER_PART = 1500;
+const KEY_LAST_BACKUP = 'cloud_last_backup';
+
+type Row = (string | number | null)[];
+
+interface LocalSnapshot {
+  sessions: Row[];      // [mode, date, score, events_count, streak_max]
+  history: Row[];       // [event_id, event_source, year, ecart, played_at]
+  srs: Row[];           // [event_key, event_source, event_id, ef, interval_days, repetitions, last_played_at, due_at]
+  badges: Row[];        // [id, unlocked_at]
+  daily: Row[];         // [date, score, events_count, completed]
+  xp: number;
+}
+
+/** true si l'utilisateur courant a un compte relié (pas un simple invité). */
+export function hasLinkedAccount(): boolean {
+  const u = getCurrentUser();
+  return !!u && !u.isAnonymous;
+}
+
+async function readSnapshot(): Promise<LocalSnapshot> {
+  const db = await getDatabase();
+  const rows = async (sql: string) => (await db.getAllAsync<any>(sql)).map((r) => Object.values(r) as Row);
+  return {
+    sessions: await rows('SELECT mode, date, score, events_count, streak_max FROM sessions ORDER BY id'),
+    history: await rows('SELECT event_id, event_source, year, ecart, played_at FROM event_history ORDER BY id'),
+    srs: await rows('SELECT event_key, event_source, event_id, ef, interval_days, repetitions, last_played_at, due_at FROM event_srs'),
+    badges: await rows('SELECT id, unlocked_at FROM badges'),
+    daily: await rows('SELECT date, score, events_count, completed FROM daily_played'),
+    xp: await getTotalExperience(),
+  };
+}
+
+function chunk<T>(arr: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out.length ? out : [[]];
+}
+
+async function setLastBackup(iso: string): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync(
+    `INSERT INTO settings (key, value) VALUES (?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    [KEY_LAST_BACKUP, iso],
+  );
+}
+
+/** Date ISO de la dernière sauvegarde réussie (ou null). */
+export async function getLastBackup(): Promise<string | null> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM settings WHERE key = ?', [KEY_LAST_BACKUP]);
+  return row?.value ?? null;
+}
+
+/** Envoie la progression locale sur le compte (remplace la sauvegarde précédente). */
+export async function backupNow(): Promise<boolean> {
+  const fb = getFirebase();
+  const user = getCurrentUser();
+  if (!fb || !user || user.isAnonymous) return false;
+
+  const snap = await readSnapshot();
+  const parts: { name: string; rows: Row[] }[] = [];
+  (['sessions', 'history', 'srs', 'badges', 'daily'] as const).forEach((table) => {
+    chunk(snap[table], ROWS_PER_PART).forEach((rows, i) => {
+      // Firestore n'accepte pas les tableaux imbriqués : chaque ligne est encodée en JSON.
+      parts.push({ name: `${table}_${i}`, rows });
+    });
+  });
+
+  const userRef = doc(fb.db, 'users', user.uid);
+  const previous = await getDoc(userRef);
+  const oldParts: string[] = (previous.exists() ? previous.data().parts : []) ?? [];
+
+  // Lots de 400 écritures max (limite Firestore : 500).
+  const ops: ((b: ReturnType<typeof writeBatch>) => void)[] = [];
+  for (const p of parts) {
+    ops.push((b) => b.set(doc(fb.db, 'users', user.uid, 'data', p.name), { rows: p.rows.map((r) => JSON.stringify(r)) }));
+  }
+  for (const name of oldParts) {
+    if (!parts.some((p) => p.name === name)) {
+      ops.push((b) => b.delete(doc(fb.db, 'users', user.uid, 'data', name)));
+    }
+  }
+  ops.push((b) => b.set(userRef, {
+    version: FORMAT_VERSION,
+    updatedAt: serverTimestamp(),
+    xp: snap.xp,
+    parts: parts.map((p) => p.name),
+  }));
+  for (let i = 0; i < ops.length; i += 400) {
+    const batch = writeBatch(fb.db);
+    ops.slice(i, i + 400).forEach((op) => op(batch));
+    await batch.commit();
+  }
+  await setLastBackup(new Date().toISOString());
+  return true;
+}
+
+async function readCloud(): Promise<LocalSnapshot | null> {
+  const fb = getFirebase();
+  const user = getCurrentUser();
+  if (!fb || !user || user.isAnonymous) return null;
+  const manifest = await getDoc(doc(fb.db, 'users', user.uid));
+  if (!manifest.exists()) return null;
+  const out: LocalSnapshot = { sessions: [], history: [], srs: [], badges: [], daily: [], xp: Number(manifest.data().xp) || 0 };
+  const docs = await getDocs(collection(fb.db, 'users', user.uid, 'data'));
+  docs.forEach((d) => {
+    const table = d.id.split('_')[0] as keyof Omit<LocalSnapshot, 'xp'>;
+    if (!(table in out) || table === ('xp' as any)) return;
+    const rows: string[] = d.data().rows ?? [];
+    for (const r of rows) {
+      try { (out[table] as Row[]).push(JSON.parse(r)); } catch {}
+    }
+  });
+  return out;
+}
+
+/** Fusionne la sauvegarde du compte dans la base locale (sans rien effacer). */
+async function mergeIntoLocal(cloud: LocalSnapshot): Promise<void> {
+  const db = await getDatabase();
+  const local = await readSnapshot();
+
+  await db.withTransactionAsync(async () => {
+    // Sessions : on ajoute les parties présentes plus souvent dans le compte qu'en local.
+    const count = (rows: Row[]) => {
+      const m = new Map<string, number>();
+      for (const r of rows) { const k = JSON.stringify(r); m.set(k, (m.get(k) ?? 0) + 1); }
+      return m;
+    };
+    const localSessions = count(local.sessions);
+    for (const [k, n] of count(cloud.sessions)) {
+      const missing = n - (localSessions.get(k) ?? 0);
+      const r = JSON.parse(k) as Row;
+      for (let i = 0; i < missing; i++) {
+        await db.runAsync(
+          'INSERT INTO sessions (mode, date, score, events_count, streak_max) VALUES (?, ?, ?, ?, ?)', r,
+        );
+      }
+    }
+
+    // Historique : union.
+    const histKeys = new Set(local.history.map((r) => `${r[1]}|${r[0]}|${r[4]}`));
+    for (const r of cloud.history) {
+      if (histKeys.has(`${r[1]}|${r[0]}|${r[4]}`)) continue;
+      await db.runAsync(
+        'INSERT INTO event_history (event_id, event_source, year, ecart, played_at) VALUES (?, ?, ?, ?, ?)', r,
+      );
+    }
+
+    // Révisions : l'état le plus récent l'emporte.
+    const srsLocal = new Map(local.srs.map((r) => [String(r[0]), r]));
+    for (const r of cloud.srs) {
+      const mine = srsLocal.get(String(r[0]));
+      if (mine && String(mine[6] ?? '') >= String(r[6] ?? '')) continue;
+      await db.runAsync(
+        `INSERT INTO event_srs (event_key, event_source, event_id, ef, interval_days, repetitions, last_played_at, due_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(event_key) DO UPDATE SET
+           ef = excluded.ef, interval_days = excluded.interval_days, repetitions = excluded.repetitions,
+           last_played_at = excluded.last_played_at, due_at = excluded.due_at`, r,
+      );
+    }
+
+    // Badges : union, date la plus ancienne.
+    for (const r of cloud.badges) {
+      await db.runAsync(
+        `INSERT INTO badges (id, unlocked_at) VALUES (?, ?)
+         ON CONFLICT(id) DO UPDATE SET unlocked_at = MIN(unlocked_at, excluded.unlocked_at)`, r,
+      );
+    }
+
+    // Défis du jour : meilleur résultat par date.
+    for (const r of cloud.daily) {
+      await db.runAsync(
+        `INSERT INTO daily_played (date, score, events_count, completed) VALUES (?, ?, ?, ?)
+         ON CONFLICT(date) DO UPDATE SET
+           score = MAX(score, excluded.score),
+           events_count = MAX(events_count, excluded.events_count),
+           completed = MAX(completed, excluded.completed)`, r,
+      );
+    }
+
+    // XP : maximum.
+    if (cloud.xp > local.xp) {
+      await db.runAsync(
+        'INSERT OR REPLACE INTO user_stats (key, value) VALUES (?, ?)', ['total_xp', String(cloud.xp)],
+      );
+    }
+  });
+}
+
+let syncing: Promise<boolean> | null = null;
+
+/**
+ * Synchronisation complète : récupère la sauvegarde du compte, la fusionne
+ * avec ce téléphone, puis renvoie le résultat. Sans effet pour un invité.
+ */
+export function syncNow(): Promise<boolean> {
+  if (syncing) return syncing;
+  syncing = (async () => {
+    try {
+      if (!hasLinkedAccount()) return false;
+      const cloud = await readCloud();
+      if (cloud) await mergeIntoLocal(cloud);
+      return await backupNow();
+    } catch (e) {
+      console.warn('[cloudSync] sync failed', e);
+      return false;
+    } finally {
+      syncing = null;
+    }
+  })();
+  return syncing;
+}
+
+let backupTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Sauvegarde différée (après une partie), regroupée pour limiter les écritures. */
+export function scheduleCloudBackup(delayMs = 4000): void {
+  if (!hasLinkedAccount()) return;
+  if (backupTimer) clearTimeout(backupTimer);
+  backupTimer = setTimeout(() => {
+    backupTimer = null;
+    backupNow().catch(() => {});
+  }, delayMs);
+}
+
+/** Supprime toutes les données du compte en ligne (avant suppression du compte). */
+export async function deleteCloudData(): Promise<void> {
+  const fb = getFirebase();
+  const user = getCurrentUser();
+  if (!fb || !user) return;
+  const docs = await getDocs(collection(fb.db, 'users', user.uid, 'data'));
+  const batch = writeBatch(fb.db);
+  docs.forEach((d) => batch.delete(d.ref));
+  batch.delete(doc(fb.db, 'users', user.uid));
+  await batch.commit();
+}

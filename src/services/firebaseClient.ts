@@ -120,6 +120,10 @@ export function isFirebaseReady(): boolean {
 export async function ensureAnonymousAuth(): Promise<string | null> {
   const h = await initFirebase();
   if (!h) return null;
+  // Attend la restauration de la session enregistrée : sinon on créerait un
+  // nouvel utilisateur anonyme par-dessus un compte Google / e-mail relié.
+  try { await h.auth.authStateReady(); } catch {}
+  currentUser = h.auth.currentUser;
   if (currentUser?.uid) return currentUser.uid;
   try {
     const cred = await signInAnonymously(h.auth);
@@ -131,7 +135,18 @@ export async function ensureAnonymousAuth(): Promise<string | null> {
   }
 }
 
-/** UID de l'utilisateur anonyme courant, ou null s'il n'est pas connecté. */
+/** UID de l'utilisateur courant (anonyme ou relié), ou null s'il n'est pas connecté. */
 export function getCurrentUid(): string | null {
   return currentUser?.uid ?? null;
+}
+
+/** Utilisateur Firebase courant (après `ensureAnonymousAuth`). */
+export function getCurrentUser(): User | null {
+  return handles?.auth.currentUser ?? currentUser;
+}
+
+/** Abonnement aux changements de compte (connexion, liaison, déconnexion). */
+export function subscribeAuth(cb: (user: User | null) => void): () => void {
+  if (!handles) return () => {};
+  return onAuthStateChanged(handles.auth, (u) => { currentUser = u; cb(u); });
 }

@@ -29,6 +29,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { START_YEAR, END_YEAR, formatYear } from '../constants/game';
 import { addExperience } from '../services/levelService';
 import { checkAndUnlockBadges } from '../services/badgeService';
+import { scheduleCloudBackup } from '../services/cloudSyncService';
 import { updateSrsAfterPlay } from '../services/repetitionService';
 import { isHapticsEnabled, areAnimationsReduced } from '../services/settingsService';
 import { rescheduleDailyReminder } from '../services/notificationService';
@@ -195,6 +196,7 @@ export default function GameScreen({ route, navigation }: Props) {
     try {
       await saveSession(modeKey, totalScoreRef.current, eventsPlayedRef.current, maxStreakRef.current);
     } catch {}
+    scheduleCloudBackup();
     try {
       return await checkAndUnlockBadges({
         perfectStreak: maxPerfectStreakRef.current,

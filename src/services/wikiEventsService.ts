@@ -19,6 +19,16 @@ const USER_AGENT = 'ChronoChasseur/1.7 (https://expo.dev/@drexaxm/ChronoChasseur
 
 export type WikiLang = 'fr' | 'en' | 'es' | 'zh' | 'tr';
 
+/**
+ * Nombre de jours d'un mois « calendaire » (pour l'API « Ce jour-là ») :
+ * on prend une année bissextile de référence pour inclure le 29 février.
+ * Ce n'est PAS une limite sur les années des événements.
+ */
+const LEAP_REFERENCE_YEAR = 2000;
+function daysInMonthAnyYear(month: number): number {
+  return new Date(LEAP_REFERENCE_YEAR, month, 0).getDate();
+}
+
 function feedUrl(lang: WikiLang, month: number, day: number): string {
   const mm = String(month).padStart(2, '0');
   const dd = String(day).padStart(2, '0');
@@ -611,7 +621,7 @@ async function fillEventsForLang(
   const dates = new Set<string>();
   while (dates.size < daysToFetch && attempts < maxAttempts) {
     const month = Math.floor(Math.random() * 12) + 1;
-    const maxDay = new Date(2024, month, 0).getDate();
+    const maxDay = daysInMonthAnyYear(month);
     const day = Math.floor(Math.random() * maxDay) + 1;
     const dateStr = `${month}-${day}`;
     if (!fetchedSet.has(dateStr)) {
@@ -662,7 +672,7 @@ export async function forceFetchMoreForLang(
   const dates = new Set<string>();
   while (dates.size < daysToFetch && attempts < maxAttempts) {
     const month = Math.floor(Math.random() * 12) + 1;
-    const maxDay = new Date(2024, month, 0).getDate();
+    const maxDay = daysInMonthAnyYear(month);
     const day = Math.floor(Math.random() * maxDay) + 1;
     const dateStr = `${month}-${day}`;
     if (!fetchedSet.has(dateStr)) dates.add(dateStr);
@@ -672,7 +682,7 @@ export async function forceFetchMoreForLang(
   if (dates.size === 0) {
     while (dates.size < Math.min(20, daysToFetch)) {
       const month = Math.floor(Math.random() * 12) + 1;
-      const maxDay = new Date(2024, month, 0).getDate();
+      const maxDay = daysInMonthAnyYear(month);
       const day = Math.floor(Math.random() * maxDay) + 1;
       dates.add(`${month}-${day}`);
     }
@@ -720,7 +730,7 @@ export async function loadMoreEventsForCountry(
     let dateStr: string | null = null;
     for (let i = 0; i < 20; i++) {
       const month = Math.floor(Math.random() * 12) + 1;
-      const maxDay = new Date(2024, month, 0).getDate();
+      const maxDay = daysInMonthAnyYear(month);
       const day = Math.floor(Math.random() * maxDay) + 1;
       const candidate = `${month}-${day}`;
       if (!fetchedSet.has(candidate)) {
@@ -731,7 +741,7 @@ export async function loadMoreEventsForCountry(
     }
     if (!dateStr) {
       const month = Math.floor(Math.random() * 12) + 1;
-      const maxDay = new Date(2024, month, 0).getDate();
+      const maxDay = daysInMonthAnyYear(month);
       const day = Math.floor(Math.random() * maxDay) + 1;
       dateStr = `${month}-${day}`;
     }

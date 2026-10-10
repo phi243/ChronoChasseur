@@ -21,6 +21,7 @@ import ParchmentBackground from './src/components/ParchmentBackground';
 import { DialogProvider } from './src/components/AppDialog';
 import { initFirebase, ensureAnonymousAuth } from './src/services/firebaseClient';
 import { isFirebaseConfigured } from './src/services/firebaseConfig';
+import { syncNow } from './src/services/cloudSyncService';
 
 /**
  * Point d'entrée : prépare la base SQLite, les réglages (dont la langue),
@@ -59,6 +60,8 @@ export default function App() {
       if (isFirebaseConfigured()) {
         initFirebase()
           .then(() => ensureAnonymousAuth())
+          // Compte relié : on récupère / fusionne / sauvegarde la progression.
+          .then(() => syncNow())
           .catch(() => {});
       }
 

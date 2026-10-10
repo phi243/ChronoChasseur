@@ -14,6 +14,7 @@ import LeaderboardScreen from '../screens/LeaderboardScreen';
 import MultiplayerHomeScreen from '../screens/MultiplayerHomeScreen';
 import MultiplayerLobbyScreen from '../screens/MultiplayerLobbyScreen';
 import MultiplayerGameScreen from '../screens/MultiplayerGameScreen';
+import AccountScreen from '../screens/AccountScreen';
 import { useT } from '../i18n/LanguageContext';
 import { useTheme } from '../theme/ThemeContext';
 
@@ -50,6 +51,7 @@ export type RootStackParamList = {
   MultijoueurAccueil: undefined;
   MultijoueurLobby: { code: string; role: 'host' | 'guest' };
   MultijoueurGame: { code: string; role: 'host' | 'guest' };
+  Compte: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -86,6 +88,7 @@ export default function AppNavigator({ initialRoute }: Props) {
       <Stack.Screen name="MultijoueurAccueil" component={MultiplayerHomeScreen} options={{ title: t('multiplayer.title') }} />
       <Stack.Screen name="MultijoueurLobby" component={MultiplayerLobbyScreen} options={{ title: t('multiplayer.lobbyTitle') }} />
       <Stack.Screen name="MultijoueurGame" component={MultiplayerGameScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="Compte" component={AccountScreen} options={{ title: t('account.title') }} />
     </Stack.Navigator>
   );
 }

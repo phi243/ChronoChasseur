@@ -45,6 +45,20 @@ export const WEB_CONFIG: FirebaseWebConfig = {
   measurementId:     'G-XFY76WCV5Y',
 };
 
+/**
+ * « ID client Web » OAuth utilisé par la connexion Google.
+ * Console Firebase → Authentication → Sign-in method → Google → « Configuration
+ * du SDK Web » → ID client Web (se termine par `.apps.googleusercontent.com`).
+ * Vide = le bouton « Continuer avec Google » est masqué (l'e-mail reste disponible).
+ * Voir docs/COMPTES-EN-LIGNE.md.
+ */
+export const GOOGLE_WEB_CLIENT_ID = '';
+
+/** True si la connexion Google est configurée. */
+export function isGoogleSignInConfigured(): boolean {
+  return GOOGLE_WEB_CLIENT_ID.endsWith('.apps.googleusercontent.com');
+}
+
 /** True si l'utilisateur a renseigné une vraie config Firebase. */
 export function isFirebaseConfigured(): boolean {
   return WEB_CONFIG.apiKey.length > 0 && WEB_CONFIG.projectId.length > 0;

@@ -1,30 +1,76 @@
-import React, { forwardRef, useImperativeHandle, useRef, useState, useEffect } from 'react';
-import { View, Text, StyleSheet, NativeSyntheticEvent, NativeScrollEvent, Animated, TouchableOpacity } from 'react-native';
-import { PinchGestureHandler, State, ScrollView, PanGestureHandler } from 'react-native-gesture-handler';
+import React, {
+  forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState,
+} from 'react';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, {
+  SharedValue, cancelAnimation, runOnJS, useAnimatedReaction, useAnimatedStyle,
+  useSharedValue, withDecay, withTiming,
+} from 'react-native-reanimated';
 import { START_YEAR, END_YEAR, EXTRA_PADDING, ERAS, getEraLabel, formatYear } from '../constants/game';
 import { useT } from '../i18n/LanguageContext';
 
-const PERIODS = ERAS;
-const NUM_ERAS = PERIODS.length;
-
 /**
- * Allocation visuelle :
- *   chaque ère (peu importe sa durée historique réelle) prend la MÊME largeur
- *   horizontale sur la frise. Les années à l'intérieur d'une ère sont réparties
- *   linéairement dans cette largeur. Les bandeaux d'ère sont DANS le scroll
- *   donc ils défilent et zooment AVEC la frise — pas un overlay fixe.
+ * Frise chronologique interactive.
+ *
+ * Chaque ère occupe la MÊME largeur (les années sont réparties linéairement à
+ * l'intérieur). Le zoom (pincement, boutons − / +) et le défilement (glisser,
+ * avec élan) sont calculés sur le fil d'affichage (Reanimated) : graduations,
+ * bandeaux d'ères et marqueurs se déplacent image par image, sans décalage
+ * entre le défilement natif et le rendu React (cause des « sauts » de chiffres).
+ *
+ * React ne re-dessine que lorsque la densité des graduations change (palier de
+ * zoom) ou quand on s'éloigne de plus d'un « tronçon » de l'écran.
  */
-const BASE_PIXELS_PER_ERA = 700;          // largeur d'une ère à scale = 1
-const TIMELINE_HEIGHT      = 130;         // hauteur visible du composant
-const ERA_BAND_HEIGHT      = 22;          // bande de couleur en haut
-const PIN_HEIGHT           = TIMELINE_HEIGHT - ERA_BAND_HEIGHT - 10; // pin clipped
 
-const TICK_LABEL_BOX_WIDTH = 92;          // largeur du conteneur de label (pour centrage)
-const MIN_TICK_SPACING     = 96;          // écart minimal entre deux graduations (px)
-const TICK_INTERVALS       = [1, 2, 5, 10, 25, 50, 100, 200, 250, 500, 1000];
-const CONTAINER_PADDING    = 20;          // marge horizontale autour du cadre
-const MIN_SCALE            = 1;
-const MAX_SCALE            = 30;
+const NUM_ERAS = ERAS.length;
+const ERA_MIN = ERAS.map((e) => e.yearMin);
+const ERA_MAX = ERAS.map((e) => e.yearMax);
+
+const WORLD_ERA = 700;                      // largeur d'une ère à l'échelle 1 (px)
+const WORLD_WIDTH = NUM_ERAS * WORLD_ERA;
+const TIMELINE_HEIGHT = 130;
+const ERA_BAND_HEIGHT = 22;
+const PIN_HEIGHT = TIMELINE_HEIGHT - ERA_BAND_HEIGHT - 10;
+const TICK_LABEL_WIDTH = 92;
+const MIN_TICK_SPACING = 96;
+const TICK_INTERVALS = [1, 2, 5, 10, 25, 50, 100, 200, 250, 500, 1000];
+const ERA_LABEL_WIDTH = 150;
+const CHUNK = 300;                          // pas (px) de rafraîchissement des graduations visibles
+const MIN_SCALE = 1;
+const MAX_SCALE = 30;
+
+/** Position « monde » (échelle 1) d'une année. */
+function worldXForYear(year: number): number {
+  'worklet';
+  const y = Math.max(START_YEAR, Math.min(END_YEAR, year));
+  for (let i = 0; i < NUM_ERAS; i++) {
+    if (y >= ERA_MIN[i] && y <= ERA_MAX[i]) {
+      const span = ERA_MAX[i] - ERA_MIN[i] || 1;
+      return i * WORLD_ERA + ((y - ERA_MIN[i]) / span) * WORLD_ERA;
+    }
+  }
+  return y < ERA_MIN[0] ? 0 : WORLD_WIDTH;
+}
+
+/** Année correspondant à une position « monde ». */
+function yearForWorldX(wx: number): number {
+  'worklet';
+  const x = Math.max(0, Math.min(WORLD_WIDTH, wx));
+  const i = Math.max(0, Math.min(NUM_ERAS - 1, Math.floor(x / WORLD_ERA)));
+  const span = ERA_MAX[i] - ERA_MIN[i] || 1;
+  return Math.round(ERA_MIN[i] + ((x - i * WORLD_ERA) / WORLD_ERA) * span);
+}
+
+function maxOffsetFor(scale: number, boxW: number): number {
+  'worklet';
+  return Math.max(0, WORLD_WIDTH * scale + EXTRA_PADDING - boxW);
+}
+
+function clamp(v: number, min: number, max: number): number {
+  'worklet';
+  return Math.max(min, Math.min(max, v));
+}
 
 export interface TimelineHandle {
   getLayout: () => Promise<{
@@ -32,9 +78,9 @@ export interface TimelineHandle {
     contentWidth: number; scrollX: number;
   }>;
   scrollToYear: (year: number) => void;
-  /** Convertit une coordonnée x (relative au content) en année. */
+  /** Convertit une coordonnée x (relative au contenu défilé) en année. */
   getYearForX: (x: number) => number;
-  /** Convertit une année en coordonnée x (relative au content). */
+  /** Convertit une année en coordonnée x (relative au contenu défilé). */
   getXForYear: (year: number) => number;
 }
 
@@ -48,400 +94,343 @@ interface Props {
   onPlayerYearChange?: (year: number) => void;
 }
 
-const Timeline = forwardRef<TimelineHandle, Props>(
-  ({ highlight = false, playerYear = null, trueYear = null, linkColor = '#F2994A', showResult = false, allowDragMarker = false, onPlayerYearChange }, ref) => {
+// ===== Éléments animés =====
 
-    const t = useT();
+function Tick({ year, scale, offset }: { year: number; scale: SharedValue<number>; offset: SharedValue<number> }) {
+  const wx = worldXForYear(year);
+  const style = useAnimatedStyle(() => ({
+    transform: [{ translateX: wx * scale.value - offset.value - TICK_LABEL_WIDTH / 2 }],
+  }));
+  return (
+    <Animated.View style={[styles.tick, style]}>
+      <View style={styles.tickLine} />
+      <Text style={styles.tickLabel} numberOfLines={1}>{formatYear(year)}</Text>
+    </Animated.View>
+  );
+}
 
-    const eraLabel = (era: typeof PERIODS[0]): string => getEraLabel(era.key);
+function EraBand({
+  index, color, label, scale, offset, boxW,
+}: {
+  index: number; color: string; label: string;
+  scale: SharedValue<number>; offset: SharedValue<number>; boxW: SharedValue<number>;
+}) {
+  const bandStyle = useAnimatedStyle(() => ({
+    width: WORLD_ERA * scale.value,
+    transform: [{ translateX: index * WORLD_ERA * scale.value - offset.value }],
+  }));
+  // Libellé centré quand l'ère tient à l'écran, sinon « collé » au bord gauche visible.
+  const labelStyle = useAnimatedStyle(() => {
+    const bandW = WORLD_ERA * scale.value;
+    const bandLeft = index * WORLD_ERA * scale.value - offset.value;
+    const x = bandW <= boxW.value
+      ? (bandW - ERA_LABEL_WIDTH) / 2
+      : clamp(-bandLeft + 6, 6, Math.max(6, bandW - ERA_LABEL_WIDTH - 6));
+    return { transform: [{ translateX: x }] };
+  });
+  return (
+    <Animated.View
+      style={[styles.eraBand, { backgroundColor: color, borderRightWidth: index < NUM_ERAS - 1 ? 1 : 0 }, bandStyle]}
+    >
+      <Animated.Text style={[styles.eraBandLabel, labelStyle]} numberOfLines={1}>
+        {label}
+      </Animated.Text>
+    </Animated.View>
+  );
+}
 
-    const scrollRef    = useRef<ScrollView>(null);
-    const pinchRef     = useRef(null);
-    const containerRef = useRef<View>(null);
+const Timeline = forwardRef<TimelineHandle, Props>(({
+  highlight = false, playerYear = null, trueYear = null, linkColor = '#F2994A',
+  showResult = false, allowDragMarker = false, onPlayerYearChange,
+}, ref) => {
+  const t = useT();
+  const boxRef = useRef<View>(null);
 
-    const [scrollX, setScrollX] = useState(0);
-    const scrollXRef = useRef(0);
-    const [containerWidth, setContainerWidth] = useState(0);
-    const [isDraggingPin, setIsDraggingPin] = useState(false);
+  const scale = useSharedValue(1);
+  const offset = useSharedValue(0);
+  const boxW = useSharedValue(0);
+  const [boxWidth, setBoxWidth] = useState(0);
 
-    const [scale, setScale] = useState(1);
-    const baseScale    = useRef(1);
-    const baseScrollX  = useRef(0);
-    const pinchFocalX  = useRef(0);
-    const pinchActive  = useRef(false);
-
-    const pixelsPerEra = BASE_PIXELS_PER_ERA * scale;
-    const CONTENT_WIDTH = NUM_ERAS * pixelsPerEra + EXTRA_PADDING;
-
-    // ===== Conversion année <-> x (par-ère, non linéaire au global) =====
-    const getXForYear = (year: number): number => {
-      const y = Math.max(START_YEAR, Math.min(END_YEAR, year));
-      for (let i = 0; i < PERIODS.length; i++) {
-        const era = PERIODS[i];
-        if (y >= era.yearMin && y <= era.yearMax) {
-          const eraStartX = i * pixelsPerEra;
-          const eraSpan   = era.yearMax - era.yearMin || 1;
-          return eraStartX + ((y - era.yearMin) / eraSpan) * pixelsPerEra;
-        }
+  // Palier de zoom (puissance de 2) et tronçon visible : seuls déclencheurs de rendu React.
+  const [view, setView] = useState({ level: 0, chunk: 0, scale: 1 });
+  useAnimatedReaction(
+    () => ({
+      level: Math.floor(Math.log2(Math.max(1, scale.value))),
+      chunk: Math.floor(offset.value / CHUNK),
+    }),
+    (cur, prev) => {
+      if (!prev || cur.level !== prev.level || cur.chunk !== prev.chunk) {
+        runOnJS(setView)({ level: cur.level, chunk: cur.chunk, scale: scale.value });
       }
-      return y < PERIODS[0].yearMin ? 0 : NUM_ERAS * pixelsPerEra;
-    };
+    },
+  );
 
-    const getYearForX = (x: number): number => {
-      const clampedX = Math.max(0, Math.min(NUM_ERAS * pixelsPerEra, x));
-      const eraIdx   = Math.max(0, Math.min(NUM_ERAS - 1, Math.floor(clampedX / pixelsPerEra)));
-      const era      = PERIODS[eraIdx];
-      const eraStartX = eraIdx * pixelsPerEra;
-      const eraSpan   = era.yearMax - era.yearMin || 1;
-      const yearOffset = ((clampedX - eraStartX) / pixelsPerEra) * eraSpan;
-      return Math.round(era.yearMin + yearOffset);
-    };
+  // ===== Gestes : glisser (avec élan) + pincer (zoom ancré sous les doigts) =====
+  const panStart = useSharedValue(0);
+  const pan = Gesture.Pan()
+    .activeOffsetX([-6, 6])
+    .failOffsetY([-24, 24])
+    .onStart(() => {
+      cancelAnimation(offset);
+      panStart.value = offset.value;
+    })
+    .onUpdate((e) => {
+      if (e.numberOfPointers > 1) return; // le pincement gère le déplacement à 2 doigts
+      offset.value = clamp(panStart.value - e.translationX, 0, maxOffsetFor(scale.value, boxW.value));
+    })
+    .onEnd((e) => {
+      offset.value = withDecay({
+        velocity: -e.velocityX,
+        clamp: [0, maxOffsetFor(scale.value, boxW.value)],
+      });
+    });
 
-    /** Position de défilement à appliquer dès que la nouvelle largeur est rendue. */
-    const pendingScrollX = useRef<number | null>(null);
+  const pinchStartScale = useSharedValue(1);
+  const pinchStartOffset = useSharedValue(0);
+  const pinchStartFocal = useSharedValue(0);
+  const pinch = Gesture.Pinch()
+    .onStart((e) => {
+      cancelAnimation(offset);
+      pinchStartScale.value = scale.value;
+      pinchStartOffset.value = offset.value;
+      pinchStartFocal.value = e.focalX;
+    })
+    .onUpdate((e) => {
+      const next = clamp(pinchStartScale.value * e.scale, MIN_SCALE, MAX_SCALE);
+      const ratio = next / pinchStartScale.value;
+      scale.value = next;
+      offset.value = clamp(
+        (pinchStartOffset.value + pinchStartFocal.value) * ratio - e.focalX,
+        0, maxOffsetFor(next, boxW.value),
+      );
+    });
 
-    /** Applique un zoom en gardant fixe le point `anchorX` (relatif au cadre visible). */
-    const applyZoom = (fromScale: number, fromScrollX: number, toScale: number, anchorX: number) => {
-      const newScale = Math.max(MIN_SCALE, Math.min(toScale, MAX_SCALE));
-      const ratio = newScale / fromScale;
-      const maxScroll = Math.max(0, NUM_ERAS * BASE_PIXELS_PER_ERA * newScale + EXTRA_PADDING - containerWidth);
-      const target = Math.max(0, Math.min((fromScrollX + anchorX) * ratio - anchorX, maxScroll));
-      pendingScrollX.current = target;
-      setScale(newScale);
-      scrollRef.current?.scrollTo({ x: target, animated: false });
-    };
+  // ===== Marqueur du joueur (déplaçable en phase d'ajustement) =====
+  const playerWX = useSharedValue(playerYear !== null ? worldXForYear(playerYear) : 0);
+  const trueWX = useSharedValue(trueYear !== null ? worldXForYear(trueYear) : 0);
+  useEffect(() => { if (playerYear !== null) playerWX.value = worldXForYear(playerYear); }, [playerYear, playerWX]);
+  useEffect(() => { if (trueYear !== null) trueWX.value = worldXForYear(trueYear); }, [trueYear, trueWX]);
 
-    const onPinchStateChange = (event: any) => {
-      if (event.nativeEvent.state === State.ACTIVE) {
-        pinchActive.current = true;
-        baseScale.current   = scale;
-        baseScrollX.current = scrollXRef.current;
-        // focalX est relatif au conteneur (qui a une marge intérieure) : on le
-        // ramène au repère du cadre de la frise.
-        pinchFocalX.current = Math.max(0, Math.min(containerWidth, event.nativeEvent.focalX - CONTAINER_PADDING));
-      } else if (event.nativeEvent.state === State.END || event.nativeEvent.state === State.CANCELLED) {
-        pinchActive.current = false;
+  const notifyYear = useCallback((y: number) => { onPlayerYearChange?.(y); }, [onPlayerYearChange]);
+  const markerStart = useSharedValue(0);
+  const markerPan = Gesture.Pan()
+    .enabled(allowDragMarker)
+    .activeOffsetX([-3, 3])
+    .onStart(() => { markerStart.value = playerWX.value; })
+    .onUpdate((e) => {
+      const wx = clamp(markerStart.value + e.translationX / scale.value, 0, WORLD_WIDTH);
+      playerWX.value = wx;
+      runOnJS(notifyYear)(yearForWorldX(wx));
+    })
+    .blocksExternalGesture(pan);
+
+  const timelineGesture = Gesture.Simultaneous(pan, pinch);
+
+  const playerStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: playerWX.value * scale.value - offset.value - 20 }],
+  }));
+  const trueStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: trueWX.value * scale.value - offset.value - 20 }],
+  }));
+  const linkStyle = useAnimatedStyle(() => {
+    const a = playerWX.value * scale.value - offset.value;
+    const b = trueWX.value * scale.value - offset.value;
+    return { width: Math.abs(a - b), transform: [{ translateX: Math.min(a, b) }] };
+  });
+  const lineStyle = useAnimatedStyle(() => ({
+    width: WORLD_WIDTH * scale.value,
+    transform: [{ translateX: -offset.value }],
+  }));
+
+  // ===== Graduations visibles (calculées pour le palier de zoom courant) =====
+  const ticks = useMemo(() => {
+    if (boxWidth <= 0) return [] as number[];
+    const levelScale = Math.pow(2, view.level);          // ≤ échelle réelle → écart ≥ MIN_TICK_SPACING
+    const s = view.scale;
+    const margin = boxWidth * 2;
+    const fromWX = Math.max(0, (view.chunk * CHUNK - margin) / s);
+    const toWX = Math.min(WORLD_WIDTH, (view.chunk * CHUNK + boxWidth + CHUNK + margin) / s);
+    const out: number[] = [];
+    for (let i = 0; i < NUM_ERAS; i++) {
+      const eraStart = i * WORLD_ERA;
+      if (eraStart + WORLD_ERA < fromWX || eraStart > toWX) continue;
+      const span = ERA_MAX[i] - ERA_MIN[i] || 1;
+      const pxPerYear = (WORLD_ERA * levelScale) / span;
+      const interval = TICK_INTERVALS.find((v) => v * pxPerYear >= MIN_TICK_SPACING) ?? 1000;
+      const first = Math.ceil(ERA_MIN[i] / interval) * interval;
+      const last = ERA_MAX[i] - interval * 0.25;            // évite le chevauchement avec l'ère suivante
+      for (let y = first; y <= last; y += interval) {
+        const wx = worldXForYear(y);
+        if (wx >= fromWX && wx <= toWX) out.push(y);
       }
-    };
-
-    const onPinchEvent = (event: any) => {
-      if (!pinchActive.current) return;
-      applyZoom(baseScale.current, baseScrollX.current, baseScale.current * event.nativeEvent.scale, pinchFocalX.current);
-    };
-
-    /** Boutons − / + : zoom centré sur le milieu de la frise visible. */
-    const zoomBy = (factor: number) => {
-      applyZoom(scale, scrollXRef.current, scale * factor, containerWidth / 2);
-    };
-
-    const onContentSizeChange = () => {
-      if (pendingScrollX.current !== null) {
-        scrollRef.current?.scrollTo({ x: pendingScrollX.current, animated: false });
-        if (!pinchActive.current) pendingScrollX.current = null;
-      }
-    };
-
-    const handleScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      scrollXRef.current = event.nativeEvent.contentOffset.x;
-      setScrollX(event.nativeEvent.contentOffset.x);
-    };
-
-    useImperativeHandle(ref, () => ({
-      getLayout: () =>
-        new Promise((resolve) => {
-          if (!containerRef.current) {
-            resolve({ x: 0, y: -10000, width: 0, height: 0, contentWidth: CONTENT_WIDTH, scrollX: scrollXRef.current });
-            return;
-          }
-          containerRef.current.measureInWindow((x, y, width, height) =>
-            resolve({ x, y, width, height, contentWidth: CONTENT_WIDTH, scrollX: scrollXRef.current })
-          );
-        }),
-      scrollToYear: (year: number) => {
-        const x = getXForYear(year);
-        const targetX = x - containerWidth / 2;
-        scrollRef.current?.scrollTo({
-          x: Math.max(0, Math.min(targetX, CONTENT_WIDTH - containerWidth)),
-          animated: true,
-        });
-      },
-      getYearForX,
-      getXForYear,
-    }), [CONTENT_WIDTH, pixelsPerEra, containerWidth]);
-
-    const playerYearRef = useRef(playerYear);
-    useEffect(() => { playerYearRef.current = playerYear; }, [playerYear]);
-    const markerBaseYear = useRef(0);
-
-    const onMarkerStateChange = (event: any) => {
-      if (event.nativeEvent.state === State.BEGAN) {
-        setIsDraggingPin(true);
-        markerBaseYear.current = playerYearRef.current || 0;
-      } else if (event.nativeEvent.state === State.END || event.nativeEvent.state === State.CANCELLED) {
-        setIsDraggingPin(false);
-      }
-    };
-
-    const onMarkerGestureEvent = (event: any) => {
-      if (!isDraggingPin) return;
-      const baseX = getXForYear(markerBaseYear.current);
-      const newX = baseX + event.nativeEvent.translationX;
-      const newYear = getYearForX(newX);
-      if (onPlayerYearChange) {
-        onPlayerYearChange(Math.max(START_YEAR, Math.min(END_YEAR, newYear)));
-      }
-    };
-
-    // ===== Génération des ticks par-ère =====
-    // Chaque ère a sa propre densité (pixelsPerEra / yearSpan).
-    // On choisit un intervalle (en années) tel que la distance ENTRE 2 ticks
-    // soit toujours >= ~70 px (pour que les labels ne se chevauchent jamais).
-    const buildEraTicks = (era: typeof PERIODS[0]) => {
-      const eraSpan      = era.yearMax - era.yearMin || 1;
-      const eraPxPerYear = pixelsPerEra / eraSpan;
-
-      // Cible : ~70-100 px entre 2 ticks (label 4-5 chars + marge)
-      // interval (en années) = ~80 / eraPxPerYear, arrondi à une "belle" valeur
-      // Plus petit intervalle « rond » laissant au moins MIN_TICK_SPACING px entre
-      // deux graduations (les libellés « 2500 av. J.-C. » ne se chevauchent pas).
-      const interval = TICK_INTERVALS.find((i) => i * eraPxPerYear >= MIN_TICK_SPACING) ?? 1000;
-
-      const ticks: number[] = [];
-      const start = Math.ceil(era.yearMin / interval) * interval;
-      // On exclut le tout dernier tick s'il est trop proche du bord droit de l'ère
-      // (sinon il chevauche le 1er tick de l'ère suivante).
-      const endLimit = era.yearMax - Math.max(0, interval * 0.25);
-      for (let y = start; y <= endLimit; y += interval) ticks.push(y);
-      return ticks;
-    };
-
-    const playerMarkerX = playerYear !== null ? getXForYear(playerYear) : null;
-    const trueMarkerX   = trueYear   !== null ? getXForYear(trueYear)   : null;
-    const hasTrait = showResult && playerMarkerX !== null && trueMarkerX !== null;
-    let traitLeft = 0, traitWidth = 0;
-    if (hasTrait) {
-      traitLeft  = Math.min(playerMarkerX!, trueMarkerX!);
-      traitWidth = Math.abs(playerMarkerX! - trueMarkerX!);
     }
+    return out;
+  }, [view, boxWidth]);
 
-    return (
-      <PinchGestureHandler
-        ref={pinchRef}
-        simultaneousHandlers={scrollRef}
-        onGestureEvent={onPinchEvent}
-        onHandlerStateChange={onPinchStateChange}
-      >
-        <View style={styles.container}>
-          <View style={styles.titleRow}>
-            <Text style={styles.titleSection}>{t('game.timelineTitle').toUpperCase()}</Text>
-            <Text style={styles.zoomHint} numberOfLines={1}>{t('game.pinchHint')}</Text>
-            <TouchableOpacity
-              style={[styles.zoomBtn, scale <= MIN_SCALE && styles.zoomBtnDisabled]}
-              onPress={() => zoomBy(0.5)}
-              disabled={scale <= MIN_SCALE}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={t('game.zoomOut')}
-            >
-              <Text style={styles.zoomBtnTxt}>−</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.zoomBtn, scale >= MAX_SCALE && styles.zoomBtnDisabled]}
-              onPress={() => zoomBy(2)}
-              disabled={scale >= MAX_SCALE}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={t('game.zoomIn')}
-            >
-              <Text style={styles.zoomBtnTxt}>+</Text>
-            </TouchableOpacity>
-          </View>
-          <View
-            ref={containerRef}
-            style={styles.timelineBox}
-            onLayout={(e) => setContainerWidth(e.nativeEvent.layout.width)}
-          >
-            <ScrollView
-              ref={scrollRef}
-              simultaneousHandlers={pinchRef}
-              horizontal
-              scrollEnabled={!isDraggingPin}
-              showsHorizontalScrollIndicator={false}
-              onScroll={handleScroll}
-              onContentSizeChange={onContentSizeChange}
-              scrollEventThrottle={16}
-            >
-              <View style={[styles.timeline, { width: CONTENT_WIDTH }]}>
+  // ===== API impérative (utilisée par les écrans de jeu) =====
+  useImperativeHandle(ref, () => ({
+    getLayout: () => new Promise((resolve) => {
+      const node = boxRef.current;
+      const base = { contentWidth: WORLD_WIDTH * scale.value + EXTRA_PADDING, scrollX: offset.value };
+      if (!node) { resolve({ x: 0, y: -10000, width: 0, height: 0, ...base }); return; }
+      node.measureInWindow((x, y, width, height) => resolve({ x, y, width, height, ...base }));
+    }),
+    scrollToYear: (year: number) => {
+      const target = clamp(
+        worldXForYear(year) * scale.value - boxW.value / 2,
+        0, maxOffsetFor(scale.value, boxW.value),
+      );
+      offset.value = withTiming(target, { duration: 260 });
+    },
+    getYearForX: (x: number) => yearForWorldX(x / scale.value),
+    getXForYear: (year: number) => worldXForYear(year) * scale.value,
+  }), [scale, offset, boxW]);
 
-                {/* ===== Bandeaux d'ères (DANS le scroll, alignés sur la frise) ===== */}
-                <View style={styles.eraStrip}>
-                  {PERIODS.map((p, i) => (
-                    <View
-                      key={p.key}
-                      style={{
-                        position: 'absolute',
-                        left: i * pixelsPerEra,
-                        top: 0,
-                        width: pixelsPerEra,
-                        height: ERA_BAND_HEIGHT,
-                        backgroundColor: p.color,
-                        borderRightWidth: i < NUM_ERAS - 1 ? 1 : 0,
-                        borderColor: 'rgba(0,0,0,0.18)',
-                        justifyContent: 'center',
-                        overflow: 'hidden',
-                      }}
-                    >
-                      {/* Libellé « collant » : reste visible même quand l'ère est très zoomée. */}
-                      <Text
-                        style={[styles.eraBandLabel, {
-                          marginLeft: pixelsPerEra <= containerWidth
-                            ? 0
-                            : Math.max(6, Math.min(scrollX - i * pixelsPerEra + 6, pixelsPerEra - 140)),
-                          textAlign: pixelsPerEra <= containerWidth ? 'center' : 'left',
-                        }]}
-                        numberOfLines={1}
-                      >
-                        {eraLabel(p)}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
+  /** Boutons − / + : zoom centré sur le milieu de la frise visible. */
+  const zoomBy = (factor: number) => {
+    const from = scale.value;
+    const next = clamp(from * factor, MIN_SCALE, MAX_SCALE);
+    const anchor = boxW.value / 2;
+    cancelAnimation(offset);
+    const target = clamp((offset.value + anchor) * (next / from) - anchor, 0, maxOffsetFor(next, boxW.value));
+    scale.value = next;
+    offset.value = target;
+  };
 
-                {/* Ligne horizontale principale */}
-                <View style={[styles.line, { width: NUM_ERAS * pixelsPerEra }]} />
+  const showTrue = showResult && trueYear !== null;
+  const showLink = showResult && playerYear !== null && trueYear !== null;
 
-                {/* ===== Ticks par-ère (label CENTRÉ sur le tick) ===== */}
-                {PERIODS.flatMap((era, eraIdx) => {
-                  // Ne dessine que les ères visibles (± un écran) : zoom fluide même à ×30.
-                  const eraLeft = eraIdx * pixelsPerEra;
-                  const margin = Math.max(containerWidth, 300);
-                  if (eraLeft + pixelsPerEra < scrollX - margin || eraLeft > scrollX + containerWidth + margin) return [];
-                  return buildEraTicks(era).map((year) => {
-                    const posX = getXForYear(year);
-                    if (posX < scrollX - margin || posX > scrollX + containerWidth + margin) return null;
-                    return (
-                      <View
-                        key={`${era.key}-${year}`}
-                        style={[
-                          styles.tick,
-                          { left: posX - TICK_LABEL_BOX_WIDTH / 2, width: TICK_LABEL_BOX_WIDTH },
-                        ]}
-                      >
-                        <View style={styles.tickLine} />
-                        <Text style={styles.tickLabel} numberOfLines={1}>
-                          {formatYear(year)}
-                        </Text>
-                      </View>
-                    );
-                  });
-                })}
+  return (
+    <View style={styles.container}>
+      <View style={styles.titleRow}>
+        <Text style={styles.titleSection}>{t('game.timelineTitle').toUpperCase()}</Text>
+        <Text style={styles.zoomHint} numberOfLines={1}>{t('game.pinchHint')}</Text>
+        <TouchableOpacity
+          style={styles.zoomBtn}
+          onPress={() => zoomBy(0.5)}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={t('game.zoomOut')}
+        >
+          <Text style={styles.zoomBtnTxt}>−</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.zoomBtn}
+          onPress={() => zoomBy(2)}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={t('game.zoomIn')}
+        >
+          <Text style={styles.zoomBtnTxt}>+</Text>
+        </TouchableOpacity>
+      </View>
 
-                {/* ===== Marqueur joueur (orange) ===== */}
-                {playerMarkerX !== null && (
-                  <PanGestureHandler
-                    enabled={allowDragMarker}
-                    onGestureEvent={onMarkerGestureEvent}
-                    onHandlerStateChange={onMarkerStateChange}
-                    activeOffsetX={[-5, 5]}
-                  >
-                    <Animated.View style={[styles.playerMarkerContainer, { left: playerMarkerX - 20 }]}>
-                      {!showResult && (
-                        <View style={styles.tooltip}>
-                          <Text style={styles.tooltipText} numberOfLines={1}>~ {formatYear(Math.round(playerYear!))}</Text>
-                        </View>
-                      )}
-                      <View style={styles.playerMarkerLine} />
-                    </Animated.View>
-                  </PanGestureHandler>
-                )}
+      <GestureDetector gesture={timelineGesture}>
+        <View
+          ref={boxRef}
+          style={[styles.timelineBox, highlight && styles.timelineBoxHighlight]}
+          onLayout={(e) => {
+            const w = e.nativeEvent.layout.width;
+            boxW.value = w;
+            setBoxWidth(w);
+          }}
+          collapsable={false}
+        >
+          {ERAS.map((era, i) => (
+            <EraBand
+              key={era.key}
+              index={i}
+              color={era.color}
+              label={getEraLabel(era.key)}
+              scale={scale}
+              offset={offset}
+              boxW={boxW}
+            />
+          ))}
 
-                {/* Trait reliant marqueur joueur ↔ vraie année (en mode résultat) */}
-                {hasTrait && (
-                  <View style={[styles.linkLine, { left: traitLeft, width: traitWidth, backgroundColor: linkColor }]} />
-                )}
+          <Animated.View style={[styles.line, lineStyle]} />
 
-                {/* ===== Marqueur "vraie année" (vert) ===== */}
-                {showResult && trueMarkerX !== null && (
-                  <View style={[styles.trueMarker, { left: trueMarkerX - 20 }]}>
-                    <View style={styles.trueMarkerLine} />
-                    <Text style={styles.trueMarkerLabel}>✓</Text>
+          {ticks.map((year) => (
+            <Tick key={year} year={year} scale={scale} offset={offset} />
+          ))}
+
+          {showLink && (
+            <Animated.View style={[styles.linkLine, { backgroundColor: linkColor }, linkStyle]} />
+          )}
+
+          {playerYear !== null && (
+            <GestureDetector gesture={markerPan}>
+              <Animated.View style={[styles.playerMarker, playerStyle]} hitSlop={{ left: 10, right: 10 }}>
+                {!showResult && (
+                  <View style={styles.tooltip}>
+                    <Text style={styles.tooltipText} numberOfLines={1}>~ {formatYear(playerYear)}</Text>
                   </View>
                 )}
-              </View>
-            </ScrollView>
-          </View>
+                <View style={styles.playerMarkerLine} />
+              </Animated.View>
+            </GestureDetector>
+          )}
+
+          {showTrue && (
+            <Animated.View style={[styles.trueMarker, trueStyle]} pointerEvents="none">
+              <View style={styles.trueMarkerLine} />
+              <Text style={styles.trueMarkerLabel}>✓</Text>
+            </Animated.View>
+          )}
         </View>
-      </PinchGestureHandler>
-    );
-  }
-);
+      </GestureDetector>
+    </View>
+  );
+});
 
 const styles = StyleSheet.create({
-  container:    { paddingHorizontal: 20, marginTop: 10 },
-  titleRow:     { flexDirection: 'row', alignItems: 'center', marginBottom: 6, gap: 8 },
+  container: { paddingHorizontal: 20, marginTop: 10 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 6, gap: 8 },
   titleSection: { color: '#4A6B8C', fontSize: 12, fontWeight: '700', letterSpacing: 1 },
-  zoomHint:     { flex: 1, color: '#7A8CA3', fontSize: 10, textAlign: 'right' },
-  zoomBtn:      { width: 30, height: 26, borderRadius: 6, backgroundColor: '#131F33', alignItems: 'center', justifyContent: 'center' },
-  zoomBtnDisabled: { opacity: 0.35 },
-  zoomBtnTxt:   { color: '#fff', fontSize: 16, fontWeight: '800', lineHeight: 18 },
-  timelineBox:  { height: TIMELINE_HEIGHT, backgroundColor: '#131F33', borderRadius: 8, overflow: 'hidden' },
-  timeline:     { height: '100%', position: 'relative', paddingTop: ERA_BAND_HEIGHT + 4 },
+  zoomHint: { flex: 1, color: '#7A8CA3', fontSize: 10, textAlign: 'right' },
+  zoomBtn: { width: 34, height: 28, borderRadius: 6, backgroundColor: '#131F33', alignItems: 'center', justifyContent: 'center' },
+  zoomBtnTxt: { color: '#fff', fontSize: 17, fontWeight: '800', lineHeight: 20 },
 
-  eraStrip:     { position: 'absolute', top: 0, left: 0, right: 0, height: ERA_BAND_HEIGHT },
-  eraBandLabel: { fontSize: 10, color: 'rgba(255,255,255,0.95)', fontWeight: '700', textAlign: 'center', paddingHorizontal: 2 },
+  timelineBox: {
+    height: TIMELINE_HEIGHT, backgroundColor: '#131F33', borderRadius: 8, overflow: 'hidden',
+    borderWidth: 2, borderColor: 'transparent',
+  },
+  timelineBoxHighlight: { borderColor: '#F2994A' },
 
-  line: {
-    position: 'absolute',
-    top: ERA_BAND_HEIGHT + 38,
-    left: 0,
-    height: 2,
-    backgroundColor: '#2C4463',
+  eraBand: {
+    position: 'absolute', left: 0, top: 0, height: ERA_BAND_HEIGHT,
+    borderColor: 'rgba(0,0,0,0.18)', justifyContent: 'center', overflow: 'hidden',
+  },
+  eraBandLabel: {
+    position: 'absolute', left: 0, width: ERA_LABEL_WIDTH,
+    fontSize: 10, color: 'rgba(255,255,255,0.95)', fontWeight: '700', textAlign: 'center',
   },
 
-  // Conteneur de tick : largeur fixe, centré sur la position de l'année
-  tick: {
-    position: 'absolute',
-    top: ERA_BAND_HEIGHT + 28,
-    alignItems: 'center',
-  },
-  tickLine:  { width: 2, height: 14, backgroundColor: '#2C4463', marginBottom: 4 },
-  tickLabel: { fontSize: 10, color: '#4A6B8C', fontWeight: '500', textAlign: 'center' },
+  line: { position: 'absolute', left: 0, top: ERA_BAND_HEIGHT + 38, height: 2, backgroundColor: '#2C4463' },
 
-  // Pin du joueur — hauteur strictement contenue dans le cadre
-  playerMarkerContainer: {
-    position: 'absolute',
-    top: ERA_BAND_HEIGHT + 8,
-    width: 40,
-    height: PIN_HEIGHT,
-    alignItems: 'center',
-    zIndex: 10,
+  tick: { position: 'absolute', left: 0, top: ERA_BAND_HEIGHT + 28, width: TICK_LABEL_WIDTH, alignItems: 'center' },
+  tickLine: { width: 2, height: 14, backgroundColor: '#2C4463', marginBottom: 4 },
+  tickLabel: { fontSize: 10, color: '#7F9BB8', fontWeight: '500', textAlign: 'center' },
+
+  playerMarker: {
+    position: 'absolute', left: 0, top: ERA_BAND_HEIGHT + 8,
+    width: 40, height: PIN_HEIGHT, alignItems: 'center', zIndex: 10,
   },
   playerMarkerLine: { width: 3, height: PIN_HEIGHT - 22, backgroundColor: '#F2994A', marginTop: 22 },
   tooltip: {
-    backgroundColor: '#F2994A',
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-    borderRadius: 6,
-    position: 'absolute',
-    top: 0,
-    minWidth: 70,
-    alignItems: 'center',
+    position: 'absolute', top: 0, minWidth: 70,
+    backgroundColor: '#F2994A', paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6, alignItems: 'center',
   },
   tooltipText: { color: '#fff', fontSize: 11, fontWeight: 'bold' },
 
-  // Marqueur "vraie année"
   trueMarker: {
-    position: 'absolute',
-    top: ERA_BAND_HEIGHT + 12,
-    height: PIN_HEIGHT - 4,
-    width: 40,
-    alignItems: 'center',
-    zIndex: 10,
+    position: 'absolute', left: 0, top: ERA_BAND_HEIGHT + 12,
+    height: PIN_HEIGHT - 4, width: 40, alignItems: 'center', zIndex: 10,
   },
-  trueMarkerLine:  { width: 3, height: PIN_HEIGHT - 28, backgroundColor: '#4CAF50', marginTop: 16 },
+  trueMarkerLine: { width: 3, height: PIN_HEIGHT - 28, backgroundColor: '#4CAF50', marginTop: 16 },
   trueMarkerLabel: { fontSize: 14, fontWeight: 'bold', color: '#4CAF50', marginTop: 2 },
 
-  linkLine: { position: 'absolute', top: ERA_BAND_HEIGHT + 38, height: 3, zIndex: 9 },
+  linkLine: { position: 'absolute', left: 0, top: ERA_BAND_HEIGHT + 38, height: 3, zIndex: 9 },
 });
 
 export default Timeline;

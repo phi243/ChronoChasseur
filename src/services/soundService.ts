@@ -1,40 +1,37 @@
-import { Audio, AVPlaybackSource } from 'expo-av';
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import { isSoundEnabled } from './settingsService';
 
 /**
- * Lecteur léger de petits effets sonores via expo-av.
- * Charge UNE FOIS chaque fichier au démarrage (`initSounds()`),
- * puis `play('click')` n'a aucune latence.
+ * Petits effets sonores (expo-audio, remplaçant d'expo-av).
+ * Chaque son est chargé UNE fois (`initSounds()` au démarrage), puis
+ * `play('click')` le rejoue depuis le début sans latence.
  *
- * Toujours respecte le toggle `isSoundEnabled()` (préf utilisateur).
+ * Respecte toujours le réglage « Sons d'interface » et le mode silencieux.
  */
 
 type SoundKey = 'click' | 'success' | 'error';
 
-const SOURCES: Record<SoundKey, AVPlaybackSource> = {
+const SOURCES: Record<SoundKey, number> = {
   click:   require('../../assets/sounds/click.wav'),
   success: require('../../assets/sounds/success.wav'),
   error:   require('../../assets/sounds/error.wav'),
 };
 
-const sounds: Partial<Record<SoundKey, Audio.Sound>> = {};
+const players: Partial<Record<SoundKey, AudioPlayer>> = {};
 let initialized = false;
 
 export async function initSounds(): Promise<void> {
   if (initialized) return;
   try {
-    await Audio.setAudioModeAsync({
-      allowsRecordingIOS: false,
-      playsInSilentModeIOS: false,
-      staysActiveInBackground: false,
-      shouldDuckAndroid: true,
+    await setAudioModeAsync({
+      playsInSilentMode: false,
+      shouldPlayInBackground: false,
+      interruptionMode: 'mixWithOthers',
     });
     for (const key of Object.keys(SOURCES) as SoundKey[]) {
-      const { sound } = await Audio.Sound.createAsync(SOURCES[key], {
-        volume: 0.7,
-        shouldPlay: false,
-      });
-      sounds[key] = sound;
+      const player = createAudioPlayer(SOURCES[key]);
+      player.volume = 0.7;
+      players[key] = player;
     }
     initialized = true;
   } catch (e) {
@@ -44,24 +41,21 @@ export async function initSounds(): Promise<void> {
 
 export async function play(key: SoundKey): Promise<void> {
   if (!isSoundEnabled()) return;
-  if (!initialized) {
-    // init paresseuse au cas où l'app n'aurait pas pu init au démarrage
-    await initSounds();
-  }
-  const s = sounds[key];
-  if (!s) return;
+  if (!initialized) await initSounds();
+  const p = players[key];
+  if (!p) return;
   try {
-    await s.setPositionAsync(0);
-    await s.playAsync();
+    await p.seekTo(0);
+    p.play();
   } catch {
-    // ignore — son non chargé / lecture en cours
+    // son non chargé : on ignore
   }
 }
 
-export async function unloadSounds(): Promise<void> {
-  for (const key of Object.keys(sounds) as SoundKey[]) {
-    try { await sounds[key]?.unloadAsync(); } catch {}
-    delete sounds[key];
+export function unloadSounds(): void {
+  for (const key of Object.keys(players) as SoundKey[]) {
+    try { players[key]?.remove(); } catch {}
+    delete players[key];
   }
   initialized = false;
 }

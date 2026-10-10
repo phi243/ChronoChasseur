@@ -6,7 +6,8 @@ import {
 import { useDialog } from '../components/AppDialog';
 import { useReminderPermission } from '../hooks/useReminderPermission';
 import { getCurrentUid, initFirebase, ensureAnonymousAuth } from '../services/firebaseClient';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { describeAccount } from '../services/accountService';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme, ThemeMode, ThemeColorKey } from '../theme/ThemeContext';
@@ -59,6 +60,8 @@ export default function SettingsScreen() {
   const { enableReminder } = useReminderPermission();
   const { language, setLanguage, availableLanguages } = useLanguage();
   const [fbState, setFbState] = useState<'connecting' | 'ok' | 'error'>(getCurrentUid() ? 'ok' : 'connecting');
+  const [accountInfo, setAccountInfo] = useState(describeAccount());
+  useFocusEffect(React.useCallback(() => { setAccountInfo(describeAccount()); }, []));
 
   const [haptics, setHaptics] = useState(getSettings().hapticsEnabled);
   const [sound, setSound] = useState(getSettings().soundEnabled);
@@ -244,6 +247,19 @@ export default function SettingsScreen() {
     <View style={[styles.safe, { backgroundColor: colors.background }]}>
       <StatusBar barStyle="light-content" backgroundColor={colors.primary} />
       <ScrollView contentContainerStyle={styles.scroll}>
+
+        {/* === COMPTE === */}
+        <Text style={[styles.section, { color: colors.textDim }]}>{t('account.title').toUpperCase()}</Text>
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <ActionRow
+            label={accountInfo.isGuest ? t('account.guestTitle') : (accountInfo.email ?? t('account.linkedTitle'))}
+            desc={accountInfo.isGuest ? t('account.guestShort') : t('account.linkedShort')}
+            icon={accountInfo.isGuest ? '📱' : '☁️'}
+            onPress={() => navigation.navigate('Compte')}
+            colors={colors}
+            last
+          />
+        </View>
 
         {/* === LANGUE === */}
         <Text style={[styles.section, { color: colors.textDim }]}>{t('settings.sectionLanguage').toUpperCase()}</Text>
