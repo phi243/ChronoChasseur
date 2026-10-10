@@ -174,9 +174,7 @@ export default function GameScreen({ route, navigation }: Props) {
   };
 
   useEffect(() => {
-    loadNextEvent().then((ok) => {
-      if (ok && config.timerSec !== null) timerRunning.current = true;
-    });
+    loadNextEvent();
     const tm = setTimeout(() => { timelineRef.current?.scrollToYear(computeInitialYear()); }, 300);
     return () => clearTimeout(tm);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -272,6 +270,9 @@ export default function GameScreen({ route, navigation }: Props) {
     }
 
     setEmptyReason(null);
+    // Le chrono (Sprint) démarre avec la première carte affichée. Le drapeau est
+    // posé AVANT le setState pour que l'effet du chrono le voie au rendu suivant.
+    if (config.timerSec !== null && !endingRef.current) timerRunning.current = true;
     setCurrentEvent(ev);
     setGameState('playing');
     setEstimatedYear(null);

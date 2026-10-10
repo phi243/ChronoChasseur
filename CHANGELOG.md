@@ -1,0 +1,42 @@
+# Journal des versions — Chrono-Chasseur
+
+## 1.7.0 (build 27)
+
+### Jeu
+- **Marathon** : la partie s'arrête après 3 erreurs (plus de 100 ans d'écart), comme annoncé. Les vies sont affichées.
+- **Expert** : sans indice ni catégorie, 3 vies, points ×2 (la description promettait « scores doublés » sans le faire).
+- **Série** : le badge ×1.5 n'apparaît qu'à partir de 5 bonnes réponses (seuil réel du bonus).
+- **Pause** : nouveau bouton « Terminer et voir le score ». Les modes sans fin ont enfin un écran de résultats et débloquent les badges.
+- **Rejouer** relance exactement le même mode (catégorie, siècle ou pays conservé).
+- **Défi du jour** : basé sur la date locale (plus de décalage entre minuit et 2 h), n'est plus marqué « terminé » quand il n'a pas pu se charger, et compte dans les révisions et l'encyclopédie.
+- **Mode filtré sans événement** : écran explicite au lieu de servir des événements hors filtre.
+- **Badges** : « Perfectionniste » se base sur la meilleure série de la partie, et non plus sur la dernière.
+- **Duel local** : l'année visée était mal calculée (la frise n'est pas linéaire), et le joueur 2 voyait le choix du joueur 1. Les deux problèmes sont corrigés.
+
+### Masquage des dates
+- Le texte Wikipédia n'est plus amputé au téléchargement (les phrases devenaient incompréhensibles).
+- Pendant la partie, la carte remplace les indices par `????` : année exacte et années proches, plages, siècles, décennies et millénaires, dans les 5 langues. Le texte complet reste visible dans « Voir le détail » après la réponse.
+
+### Gestes et interface
+- **Carte** : le glisser ne peut plus être interrompu ; la description défile dans une zone plus grande ; la taille s'adapte à l'écran.
+- **Frise** : le zoom reste ancré sous les doigts, boutons − / + ajoutés, graduations lisibles (y compris av. J.-C.), affichage fluide même très zoomé.
+- **Fenêtres et messages** aux couleurs de l'app partout (plus de boîtes grises du système).
+- **Notifications** : aucune demande d'autorisation au démarrage. L'app l'explique d'abord dans son propre style, depuis les Réglages ou après le premier défi du jour. Le rappel quotidien fonctionne de nouveau sur Android.
+- **Langue** : celle du téléphone est détectée au premier lancement ; toutes les chaînes sont traduites (fr, en, es, zh, tr).
+- **Accueil** : barre de progression du niveau, chargement plus rapide.
+
+### Multijoueur
+- Un coup n'est joué que si la carte est lâchée sur la frise.
+- Même barème de points que le solo.
+- Le dernier coup de l'adversaire est affiché.
+- L'écran de résultats ne disparaît plus quand l'adversaire ferme le salon.
+- Le mode et le filtre choisis sont visibles dans la salle d'attente.
+- Règles de sécurité Firestore ajoutées au projet (`firestore.rules`), et date d'expiration des salons (`expiresAt`) pour une politique TTL.
+
+### Technique
+- Dépendances alignées sur Expo SDK 54.
+- Nettoyage de la base Wikipédia exécuté une seule fois par version.
+- Écritures SQLite groupées en transactions.
+- Téléchargements dédoublonnés.
+- Signature release locale via `plugins/withReleaseSigning.js`.
+- `credentials.json` exclu de Git.
