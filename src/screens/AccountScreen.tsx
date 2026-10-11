@@ -10,12 +10,13 @@ import { useDialog } from '../components/AppDialog';
 import {
   AccountInfo, AccountServiceError, describeAccount, createEmailAccount, signInWithEmail,
   sendPasswordReset, continueWithGoogle, isGoogleAvailable, signOutAccount, deleteAccount,
+  addPasswordToAccount,
 } from '../services/accountService';
 import { syncNow, getLastBackup } from '../services/cloudSyncService';
 import { initFirebase, ensureAnonymousAuth, subscribeAuth } from '../services/firebaseClient';
 
 import AppIcon, { IconBadge, type IconName } from '../components/AppIcon';
-type FormMode = 'create' | 'signin' | null;
+type FormMode = 'create' | 'signin' | 'password' | null;
 
 /**
  * Compte & sauvegarde en ligne.
@@ -81,6 +82,29 @@ export default function AccountScreen() {
   const closeForm = () => { setForm(null); setPassword(''); setConfirm(''); };
 
   const submitForm = () => {
+    if (form === 'password') {
+      // Compte Google : mot de passe pour la MÊME adresse.
+      if (!password) return;
+      if (password.length < 6) { showError(new AccountServiceError('weak-password')); return; }
+      if (password !== confirm) {
+        dialog.show({ icon: 'alert-circle', title: t('account.errorTitle'), message: t('account.passwordMismatch') });
+        return;
+      }
+      run(async () => {
+        const result = await addPasswordToAccount(password);
+        closeForm();
+        if (result === 'email-sent') {
+          dialog.show({
+            icon: 'mail-unread-outline',
+            title: t('account.passwordEmailTitle'),
+            message: t('account.passwordEmailBody', { email: info.email ?? '' }),
+          });
+        } else {
+          dialog.toast(t('account.passwordAddedToast'));
+        }
+      });
+      return;
+    }
     if (!email.trim() || !password) return;
     if (form === 'create') {
       if (password.length < 6) { showError(new AccountServiceError('weak-password')); return; }
@@ -195,21 +219,33 @@ export default function AccountScreen() {
         ) : form ? (
           <View style={[styles.formCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={[styles.formTitle, { color: colors.text }]}>
-              {form === 'create' ? (info.isGuest ? t('account.createEmail') : t('account.addEmail')) : t('account.haveAccount')}
+              {form === 'password'
+                ? t('account.addPassword')
+                : form === 'create' ? (info.isGuest ? t('account.createEmail') : t('account.addEmail')) : t('account.haveAccount')}
             </Text>
+            {form === 'password' && (
+              <Text style={[styles.formHint, { color: colors.textDim }]}>
+                {t('account.addPasswordHint', { email: info.email ?? '' })}
+              </Text>
+            )}
             {form === 'signin' && info.isGuest && (
               <Text style={[styles.formHint, { color: colors.textDim }]}>{t('account.mergeHint')}</Text>
             )}
             <TextInput
-              value={email}
+              value={form === 'password' ? (info.email ?? '') : email}
               onChangeText={setEmail}
+              editable={form !== 'password'}
               placeholder={t('account.emailPlaceholder')}
               placeholderTextColor={colors.textDim}
               keyboardType="email-address"
               autoCapitalize="none"
               autoComplete="email"
               textContentType="emailAddress"
-              style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
+              style={[
+                styles.input,
+                { color: colors.text, borderColor: colors.border, backgroundColor: colors.background },
+                form === 'password' && { opacity: 0.7 },
+              ]}
             />
             <TextInput
               value={password}
@@ -218,11 +254,11 @@ export default function AccountScreen() {
               placeholderTextColor={colors.textDim}
               secureTextEntry
               autoCapitalize="none"
-              autoComplete={form === 'create' ? 'new-password' : 'current-password'}
-              textContentType={form === 'create' ? 'newPassword' : 'password'}
+              autoComplete={form === 'signin' ? 'current-password' : 'new-password'}
+              textContentType={form === 'signin' ? 'password' : 'newPassword'}
               style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
             />
-            {form === 'create' && (
+            {form !== 'signin' && (
               <TextInput
                 value={confirm}
                 onChangeText={setConfirm}
@@ -237,7 +273,7 @@ export default function AccountScreen() {
               <View style={styles.flex}><Btn label={t('common.cancel')} kind="secondary" onPress={closeForm} /></View>
               <View style={styles.flex}>
                 <Btn
-                  label={form === 'create' ? t('account.createBtn') : t('account.signInBtn')}
+                  label={form === 'password' ? t('account.addPasswordBtn') : form === 'create' ? t('account.createBtn') : t('account.signInBtn')}
                   onPress={submitForm}
                 />
               </View>
@@ -266,7 +302,10 @@ export default function AccountScreen() {
               <Btn icon="logo-google" label={t('account.addGoogle')} kind="secondary" onPress={() => run(continueWithGoogle, 'account.linkedToast')} />
             )}
             {!info.hasPassword && (
-              <Btn icon="mail-outline" label={t('account.addEmail')} kind="secondary" onPress={() => { setEmail(info.email ?? ''); setForm('create'); }} />
+              info.hasGoogle && info.email
+                // Compte Google : même adresse, on ajoute seulement un mot de passe.
+                ? <Btn icon="key-outline" label={t('account.addPassword')} kind="secondary" onPress={() => setForm('password')} />
+                : <Btn icon="mail-outline" label={t('account.addEmail')} kind="secondary" onPress={() => { setEmail(info.email ?? ''); setForm('create'); }} />
             )}
             <Btn icon="log-out-outline" label={t('account.signOut')} kind="secondary" onPress={onSignOut} />
             <Btn icon="trash-outline" label={t('account.delete')} kind="danger" onPress={onDelete} />

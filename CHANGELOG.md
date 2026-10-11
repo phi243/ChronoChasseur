@@ -1,5 +1,14 @@
 # Journal des versions — Chrono-Chasseur
 
+## 1.8.5 (build 33)
+
+- **Accueil** : la carte « Sauvegarde ta progression » disparaît dès qu'un compte est relié, sans redémarrer l'app. Avant, une liaison ne changeait pas l'identifiant, donc Firebase ne prévenait pas l'accueil.
+- **Compte Google** :
+  - « Ajouter un mot de passe » permet aussi de se connecter avec la même adresse et un mot de passe. Si Firebase refuse, un e-mail est envoyé pour créer le mot de passe.
+  - Une session Google trop ancienne est renouvelée automatiquement, y compris pour supprimer le compte.
+  - Relier un compte Google déjà utilisé par un autre compte Chrono-Chasseur est refusé avec une explication, au lieu de changer de compte sans prévenir.
+- **Connexion par e-mail** : en cas d'échec, le message rappelle d'utiliser « Continuer avec Google » si le compte a été créé avec Google.
+
 ## 1.8.4 (build 32)
 
 - **Connexion Google activée** : le bouton « Continuer avec Google » apparaît dans Compte & sauvegarde (ID client Web du projet Firebase intégré).

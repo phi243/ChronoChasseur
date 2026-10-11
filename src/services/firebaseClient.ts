@@ -145,8 +145,21 @@ export function getCurrentUser(): User | null {
   return handles?.auth.currentUser ?? currentUser;
 }
 
+const linkListeners = new Set<(user: User | null) => void>();
+
+/**
+ * À appeler après une LIAISON (invité → Google / e-mail, ajout d'un moyen de
+ * connexion) : l'identifiant ne change pas, donc Firebase ne prévient pas
+ * `onAuthStateChanged` ; on prévient nous-mêmes les écrans abonnés.
+ */
+export function notifyAccountChanged(): void {
+  const u = getCurrentUser();
+  linkListeners.forEach((cb) => { try { cb(u); } catch {} });
+}
+
 /** Abonnement aux changements de compte (connexion, liaison, déconnexion). */
 export function subscribeAuth(cb: (user: User | null) => void): () => void {
-  if (!handles) return () => {};
-  return onAuthStateChanged(handles.auth, (u) => { currentUser = u; cb(u); });
+  linkListeners.add(cb);
+  const unsubFb = handles ? onAuthStateChanged(handles.auth, (u) => { currentUser = u; cb(u); }) : () => {};
+  return () => { linkListeners.delete(cb); unsubFb(); };
 }

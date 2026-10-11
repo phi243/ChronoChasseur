@@ -116,7 +116,11 @@ export default function HomeScreen() {
     }
   }, [language]);
 
-  useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
+  useFocusEffect(useCallback(() => {
+    refresh();
+    // Compte relié depuis l'écran Compte : la carte « Sauvegarde ta progression » disparaît.
+    setIsGuest(describeAccount().isGuest);
+  }, [refresh]));
 
   const onPressMode = (m: ModeDef) => {
     if (m.key === 'duel') { navigation.navigate('Duel'); return; }

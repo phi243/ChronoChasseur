@@ -13,10 +13,11 @@
 import {
   EmailAuthProvider, GoogleAuthProvider, User,
   linkWithCredential, signInWithCredential, signInWithEmailAndPassword,
-  sendPasswordResetEmail, signOut as fbSignOut, deleteUser,
+  sendPasswordResetEmail, signOut as fbSignOut, deleteUser, reauthenticateWithCredential,
+  AuthCredential,
 } from 'firebase/auth';
 import { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } from '@react-native-google-signin/google-signin';
-import { initFirebase, ensureAnonymousAuth, getCurrentUser } from './firebaseClient';
+import { initFirebase, ensureAnonymousAuth, getCurrentUser, notifyAccountChanged } from './firebaseClient';
 import { GOOGLE_WEB_CLIENT_ID, isGoogleSignInConfigured } from './firebaseConfig';
 import { syncNow, deleteCloudData } from './cloudSyncService';
 import { getLanguagePref } from './settingsService';
@@ -33,7 +34,7 @@ export interface AccountInfo {
 export type AccountError =
   | 'cancelled' | 'email-in-use' | 'invalid-email' | 'weak-password' | 'wrong-credentials'
   | 'network' | 'too-many-requests' | 'recent-login' | 'google-unavailable' | 'not-ready'
-  | 'not-enabled' | 'unknown';
+  | 'not-enabled' | 'google-other-account' | 'unknown';
 
 export class AccountServiceError extends Error {
   constructor(public code: AccountError) { super(code); }
@@ -86,6 +87,7 @@ async function requireUser(): Promise<User> {
 
 /** Après toute connexion / liaison : on réunit la progression du compte et du téléphone. */
 async function afterSignIn(): Promise<AccountInfo> {
+  notifyAccountChanged();
   await syncNow().catch(() => false);
   return describeAccount();
 }
@@ -143,20 +145,27 @@ export function isGoogleAvailable(): boolean {
   return isGoogleSignInConfigured();
 }
 
+/** Ouvre le choix du compte Google et renvoie l'identifiant Firebase correspondant. */
+async function getGoogleCredential(): Promise<AuthCredential> {
+  configureGoogle();
+  await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+  const res = await GoogleSignin.signIn();
+  if (!isSuccessResponse(res) || !res.data.idToken) throw new AccountServiceError('cancelled');
+  return GoogleAuthProvider.credential(res.data.idToken);
+}
+
 /**
  * « Continuer avec Google » :
- *   - invité ou compte e-mail sans Google → on RELIE Google au compte actuel ;
- *   - ce compte Google existe déjà ailleurs → on s'y CONNECTE et on fusionne.
+ *   - invité → on RELIE Google au compte invité ; si ce compte Google existe
+ *     déjà (autre téléphone), on s'y CONNECTE et la progression est fusionnée ;
+ *   - compte e-mail sans Google → on RELIE Google. Si ce compte Google
+ *     appartient déjà à un AUTRE compte Chrono-Chasseur, on refuse plutôt que
+ *     de changer de compte sans prévenir.
  */
 export async function continueWithGoogle(): Promise<AccountInfo> {
   if (!isGoogleSignInConfigured()) throw new AccountServiceError('google-unavailable');
   try {
-    configureGoogle();
-    await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
-    const res = await GoogleSignin.signIn();
-    if (!isSuccessResponse(res) || !res.data.idToken) throw new AccountServiceError('cancelled');
-    const credential = GoogleAuthProvider.credential(res.data.idToken);
-
+    const credential = await getGoogleCredential();
     const fb = await initFirebase();
     if (!fb) throw new AccountServiceError('not-ready');
     const user = await requireUser();
@@ -168,11 +177,53 @@ export async function continueWithGoogle(): Promise<AccountInfo> {
         return await afterSignIn();
       } catch (err: any) {
         if (err?.code !== 'auth/credential-already-in-use') throw err;
-        // Ce compte Google est déjà un compte Chrono-Chasseur : on s'y connecte.
+        if (!info.isGuest) throw new AccountServiceError('google-other-account');
+        // Invité : ce compte Google est déjà un compte Chrono-Chasseur, on s'y connecte.
       }
     }
     await signInWithCredential(fb.auth, credential);
     return await afterSignIn();
+  } catch (err) {
+    throw mapError(err);
+  }
+}
+
+/** Résultat de l'ajout d'un mot de passe à un compte Google. */
+export type AddPasswordResult = 'linked' | 'email-sent';
+
+/**
+ * Compte Google → permet AUSSI la connexion « e-mail + mot de passe » avec la
+ * MÊME adresse (utile sur un appareil sans compte Google).
+ *   - cas normal : le mot de passe est ajouté au compte ;
+ *   - connexion trop ancienne : on redemande Google, puis on réessaie ;
+ *   - si Firebase refuse malgré tout : on envoie un e-mail pour créer le mot
+ *     de passe (même compte, même progression).
+ */
+export async function addPasswordToAccount(password: string): Promise<AddPasswordResult> {
+  try {
+    const fb = await initFirebase();
+    if (!fb) throw new AccountServiceError('not-ready');
+    const user = await requireUser();
+    const info = describeAccount(user);
+    if (!info.email) throw new AccountServiceError('invalid-email');
+    const credential = EmailAuthProvider.credential(info.email, password);
+    try {
+      await linkWithCredential(user, credential);
+    } catch (err: any) {
+      const code: string = err?.code ?? '';
+      if (code === 'auth/requires-recent-login' && info.hasGoogle) {
+        await reauthenticateWithCredential(user, await getGoogleCredential());
+        await linkWithCredential(user, credential);
+      } else if (code === 'auth/email-already-in-use' || code === 'auth/credential-already-in-use') {
+        fb.auth.languageCode = getLanguagePref();
+        await sendPasswordResetEmail(fb.auth, info.email);
+        return 'email-sent';
+      } else {
+        throw err;
+      }
+    }
+    await afterSignIn();
+    return 'linked';
   } catch (err) {
     throw mapError(err);
   }
@@ -190,6 +241,7 @@ export async function signOutAccount(): Promise<void> {
   try { if (googleConfigured) await GoogleSignin.signOut(); } catch {}
   await fbSignOut(fb.auth);
   await ensureAnonymousAuth();
+  notifyAccountChanged();
 }
 
 /** Supprime le compte et sa sauvegarde en ligne (la progression locale reste). */
@@ -197,9 +249,15 @@ export async function deleteAccount(): Promise<void> {
   try {
     const user = await requireUser();
     if (user.isAnonymous) return;
+    // Firebase exige une connexion récente pour supprimer un compte :
+    // avec Google, on la redemande d'abord (sans rien effacer avant).
+    if (describeAccount(user).hasGoogle) {
+      await reauthenticateWithCredential(user, await getGoogleCredential());
+    }
     await deleteCloudData();
     await deleteUser(user);
     await ensureAnonymousAuth();
+    notifyAccountChanged();
   } catch (err) {
     throw mapError(err);
   }
