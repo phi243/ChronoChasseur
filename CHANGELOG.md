@@ -1,5 +1,32 @@
 # Journal des versions — Chrono-Chasseur
 
+## 1.9.0 (build 35) — nouvelle organisation et nouveaux modes
+
+### Accueil réorganisé en quatre onglets
+- **Jouer** : défi du jour en tête, campagne, parties rapides (Marathon, Sprint, Construis ta frise, Avant ou après), « À la carte » (thème, siècle, pays, Expert) et « Avec des amis » (même téléphone ou en ligne).
+- **Apprendre** : révision (avec le nombre de cartes à revoir), encyclopédie, tutoriel.
+- **Progrès** : niveau, statistiques, records, badges, campagne.
+- **Profil** : compte, réglages, thème.
+- Le choix « Solo / En ligne » disparaît des modes solo ; le jeu à plusieurs a sa propre entrée.
+
+### Nouveaux modes
+- **Avant ou après ?** : deux événements, lequel est le plus ancien ? 60 secondes, cinq niveaux de plus en plus serrés (de plus de 300 ans d'écart à moins de 10). Une erreur coûte 5 secondes et fait redescendre d'un niveau. Les années s'affichent après chaque réponse.
+- **Construis ta frise** : place chaque événement avant, après ou entre les cartes déjà posées, sans deviner l'année. Plus la frise s'allonge, plus chaque carte rapporte. Trois vies, et la carte rejoint toujours sa vraie place pour qu'on apprenne en jouant.
+- **Campagne « La Grande Frise »** :
+  - une histoire en sept chapitres, un par époque, avec un sceau à récupérer face à un Gardien ;
+  - chaque chapitre compte quatre étapes qui mêlent les mécaniques du jeu ;
+  - de 0 à 3 étoiles par étape, avec des objectifs adaptés à la durée de l'époque ;
+  - les cartes sont tirées au hasard à chaque essai, donc on peut rejouer.
+- **Expédition de la semaine** : dès le premier sceau, une nouvelle période à explorer chaque semaine, générée automatiquement, sans fin.
+- **Durable** : le dernier chapitre et les expéditions suivent l'année en cours.
+- 5 nouveaux badges : Bâtisseur, Éclair, Premier sceau, Gardien de la Frise, Explorateur.
+- La progression de campagne est sauvegardée avec le compte (règles Firestore à republier).
+
+### Cohérence
+- **Référentiel unique des modes** : mêmes couleurs, icônes et noms partout (accueil, fin de partie, records, statistiques).
+- **Statistiques** : les modes relatifs affichent un taux de réussite au lieu d'un écart en années, et ils ne faussent plus la précision, les badges d'époque ni la révision.
+- **Frise** : les années sont plus nombreuses à tous les niveaux de zoom.
+
 ## 1.8.6 (build 34) — audit sécurité et données personnelles
 
 - **Sauvegarde Android automatique désactivée** : les fichiers de l'app, dont le jeton de connexion, ne sont plus copiés sur Google Drive. Seule la sauvegarde du compte existe.

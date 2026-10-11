@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity, StatusBar, ScrollView,
+  View, Text, StyleSheet, TouchableOpacity, StatusBar, ScrollView, BackHandler, useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import Constants from 'expo-constants';
 import { getBestScore } from '../database/sessions';
 import {
   countAvailableEvents, countPlayableEvents, ensureEnoughEventsForLang, hasPlayedTodayChallenge,
@@ -13,56 +14,56 @@ import { useTheme } from '../theme/ThemeContext';
 import { getTotalExperience, getLevel, getTitleKey, getXPForLevel } from '../services/levelService';
 import { countDueEvents } from '../services/repetitionService';
 import { getEncyclopediaProgress } from '../services/encyclopediaService';
+import { getUnlockedBadges } from '../services/badgeService';
+import {
+  getProgress, nextStage, sealsCount, totalStars, MAX_CAMPAIGN_STARS, CHAPTERS, isExpeditionUnlocked,
+  weeklyExpedition, type StageDef,
+} from '../services/campaignService';
 import { useT, useLanguage } from '../i18n/LanguageContext';
 import { SUPPORTED_LANGUAGES } from '../i18n';
-import { getLanguagePref } from '../services/settingsService';
-import { createRoom, getOrCreatePseudo, multiplayerErrorKey } from '../services/multiplayerService';
-import PlayChoiceModal from '../components/PlayChoiceModal';
 import { useDialog } from '../components/AppDialog';
+import OptionSheet, { type SheetOption } from '../components/OptionSheet';
+import { useStageLauncher } from '../components/useStageLauncher';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { WikiLang } from '../services/wikiEventsService';
 import { describeAccount } from '../services/accountService';
 import { subscribeAuth, initFirebase } from '../services/firebaseClient';
+import { MODE_INFO } from '../constants/modes';
+import { getEraLabel } from '../constants/game';
+import AppIcon, { IconBadge, type IconName } from '../components/AppIcon';
 
-import AppIcon, { IconBadge } from '../components/AppIcon';
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Accueil'>;
+type Tab = 'play' | 'learn' | 'progress' | 'profile';
 
 /** Nombre d'événements Wikipédia visé par langue avant d'arrêter le téléchargement auto. */
 const TARGET_EVENTS = 400;
 
-interface ModeDef {
-  key: string;
-  titleKey: string;
-  subKey: string;
-  color: string;
-  /** Le mode peut aussi se jouer en salon en ligne. */
-  online?: boolean;
-  /** Écran de choix intermédiaire (catégorie / siècle / pays). */
-  select?: 'thematique' | 'siecle' | 'pays';
-}
+/** Parties rapides (grille 2 × 2). */
+const QUICK_MODES = ['marathon', 'sprint', 'frise', 'avantapres'] as const;
+const QUICK_SUB: Record<(typeof QUICK_MODES)[number], string> = {
+  marathon: 'home.modeMarathonSub',
+  sprint: 'home.modeSprintSub',
+  frise: 'modes.frise.desc',
+  avantapres: 'modes.avantApres.desc',
+};
 
-const PRIMARY_MODES: ModeDef[] = [
-  { key: 'marathon',  titleKey: 'modes.marathon.name', subKey: 'home.modeMarathonSub', color: '#1D9E75', online: true },
-  { key: 'sprint',    titleKey: 'modes.sprint.name',   subKey: 'home.modeSprintSub',   color: '#D85A30' },
-  { key: 'quotidien', titleKey: 'modes.daily.name',    subKey: 'home.modeDailySub',    color: '#534AB7' },
-];
-
-const SECONDARY_MODES: ModeDef[] = [
-  { key: 'expert',     titleKey: 'modes.expert.name',          subKey: 'modes.expert.desc',          color: '#712B13', online: true },
-  { key: 'thematique', titleKey: 'home.modeTheme',             subKey: 'home.modeThemeSub',          color: '#085041', select: 'thematique' },
-  { key: 'siecle',     titleKey: 'modes.centuryTargeted.name', subKey: 'modes.centuryTargeted.desc', color: '#1B5E50', select: 'siecle' },
-  { key: 'pays',       titleKey: 'modes.countryTargeted.name', subKey: 'modes.countryTargeted.desc', color: '#A04D1F', select: 'pays' },
-  { key: 'revision',   titleKey: 'home.modeReview',            subKey: 'home.modeReviewSub',         color: '#0C447C' },
-  { key: 'duel',       titleKey: 'modes.duel.name',            subKey: 'modes.duel.desc',            color: '#633806' },
-];
-
+/**
+ * Accueil organisé en quatre onglets :
+ *   - Jouer     : défi du jour, campagne, parties rapides, à la carte, avec des amis
+ *   - Apprendre : révision, encyclopédie, contenus disponibles
+ *   - Progrès   : niveau, statistiques, records, badges, sauvegarde
+ *   - Profil    : compte, réglages, thème, à propos
+ */
 export default function HomeScreen() {
   const { colors, theme, toggleTheme } = useTheme();
   const navigation = useNavigation<Nav>();
   const t = useT();
   const dialog = useDialog();
   const { language } = useLanguage();
+  const { launch } = useStageLauncher();
+  const { width } = useWindowDimensions();
 
+  const [tab, setTab] = useState<Tab>('play');
   const [eventCount, setEventCount] = useState(0);
   const [playableCount, setPlayableCount] = useState(0);
   const [bestScores, setBestScores] = useState<Record<string, number>>({});
@@ -70,8 +71,12 @@ export default function HomeScreen() {
   const [xp, setXp] = useState(0);
   const [dueCount, setDueCount] = useState(0);
   const [encyclopedia, setEncyclopedia] = useState<{ seen: number; total: number }>({ seen: 0, total: 0 });
+  const [badges, setBadges] = useState({ got: 0, total: 0 });
+  const [campaign, setCampaign] = useState<{ next: StageDef | null; seals: number; stars: number; expedition: boolean }>({
+    next: null, seals: 0, stars: 0, expedition: false,
+  });
   const [loadingMore, setLoadingMore] = useState(false);
-  const [choice, setChoice] = useState<ModeDef | null>(null);
+  const [sheet, setSheet] = useState<'custom' | 'friends' | null>(null);
   const [isGuest, setIsGuest] = useState(describeAccount().isGuest);
 
   useEffect(() => {
@@ -82,6 +87,15 @@ export default function HomeScreen() {
     });
     return () => unsub();
   }, []);
+
+  // Bouton retour Android : revient d'abord à l'onglet Jouer.
+  useFocusEffect(useCallback(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (tab !== 'play') { setTab('play'); return true; }
+      return false;
+    });
+    return () => sub.remove();
+  }, [tab]));
 
   const level = getLevel(xp);
   const levelStart = getXPForLevel(level);
@@ -96,14 +110,20 @@ export default function HomeScreen() {
     setPlayableCount(await countPlayableEvents(lang));
 
     const scores: Record<string, number> = {};
-    for (const m of ['marathon', 'sprint', 'quotidien']) {
-      scores[m] = await getBestScore(m);
-    }
+    for (const m of QUICK_MODES) scores[m] = await getBestScore(m);
     setBestScores(scores);
     setDailyDone(await hasPlayedTodayChallenge());
     setXp(await getTotalExperience());
     setDueCount(await countDueEvents());
     try { setEncyclopedia(await getEncyclopediaProgress(lang)); } catch {}
+    try {
+      const all = await getUnlockedBadges();
+      setBadges({ got: all.filter((b) => b.unlocked).length, total: all.length });
+    } catch {}
+    try {
+      const p = await getProgress();
+      setCampaign({ next: nextStage(p), seals: sealsCount(p), stars: totalStars(p), expedition: isExpeditionUnlocked(p) });
+    } catch {}
 
     if (count < TARGET_EVENTS) {
       setLoadingMore(true);
@@ -118,279 +138,352 @@ export default function HomeScreen() {
 
   useFocusEffect(useCallback(() => {
     refresh();
-    // Compte relié depuis l'écran Compte : la carte « Sauvegarde ta progression » disparaît.
     setIsGuest(describeAccount().isGuest);
   }, [refresh]));
 
-  const onPressMode = (m: ModeDef) => {
-    if (m.key === 'duel') { navigation.navigate('Duel'); return; }
-    if (m.select) { navigation.navigate('ModeSelect', { type: m.select }); return; }
-    if (m.key === 'quotidien' && dailyDone) {
+  // ----- Actions -----
+  const openMode = (key: string) => {
+    if (key === 'frise') { navigation.navigate('Frise'); return; }
+    if (key === 'avantapres') { navigation.navigate('AvantApres'); return; }
+    navigation.navigate('Jeu', { mode: key });
+  };
+
+  const openDaily = () => {
+    if (dailyDone) {
       dialog.show({ icon: 'calendar', title: t('modes.daily.name'), message: t('home.dailyComeBack') });
       return;
     }
-    if (m.online) { setChoice(m); return; }
-    navigation.navigate('Jeu', { mode: m.key });
+    navigation.navigate('Jeu', { mode: 'quotidien' });
   };
 
-  const playSolo = () => {
-    if (!choice) return;
-    const mode = choice.key;
-    setChoice(null);
-    navigation.navigate('Jeu', { mode });
-  };
-
-  const playOnline = async () => {
-    if (!choice) return;
-    try {
-      const pseudo = await getOrCreatePseudo();
-      const res = await createRoom(pseudo, getLanguagePref(), choice.key, {});
-      setChoice(null);
-      navigation.navigate('MultijoueurLobby', { code: res.code, role: 'host' });
-    } catch (err: any) {
-      dialog.show({ title: t('common.error'), message: t(multiplayerErrorKey(err?.message)) });
+  const openReview = () => {
+    if (dueCount === 0) {
+      dialog.show({ icon: 'refresh-circle', title: t('home.modeReview'), message: t('learn.reviewEmpty') });
+      return;
     }
+    navigation.navigate('Jeu', { mode: 'revision' });
   };
+
+  const continueCampaign = () => {
+    if (campaign.next) launch(campaign.next, { showStory: campaign.next.index === 1 });
+    else navigation.navigate('Campagne');
+  };
+
+  const customOptions: SheetOption[] = [
+    { key: 'thematique', icon: MODE_INFO.thematique.icon, color: MODE_INFO.thematique.color, title: t('home.modeTheme'), desc: t('home.modeThemeSub'), onPress: () => navigation.navigate('ModeSelect', { type: 'thematique' }) },
+    { key: 'siecle', icon: MODE_INFO.siecle.icon, color: MODE_INFO.siecle.color, title: t('modes.centuryTargeted.name'), desc: t('modes.centuryTargeted.desc'), onPress: () => navigation.navigate('ModeSelect', { type: 'siecle' }) },
+    { key: 'pays', icon: MODE_INFO.pays.icon, color: MODE_INFO.pays.color, title: t('modes.countryTargeted.name'), desc: t('modes.countryTargeted.desc'), onPress: () => navigation.navigate('ModeSelect', { type: 'pays' }) },
+    { key: 'expert', icon: MODE_INFO.expert.icon, color: MODE_INFO.expert.color, title: t('modes.expert.name'), desc: t('modes.expert.desc'), onPress: () => openMode('expert') },
+  ];
+  const friendsOptions: SheetOption[] = [
+    { key: 'duel', icon: 'phone-portrait-outline', color: MODE_INFO.duel.color, title: t('play.friendsLocal'), desc: t('modes.duel.desc'), onPress: () => navigation.navigate('Duel') },
+    { key: 'online', icon: 'globe-outline', color: '#A04D1F', title: t('play.friendsOnline'), desc: t('home.multiplayerSub'), onPress: () => navigation.navigate('MultijoueurAccueil') },
+  ];
 
   const dayLabel = new Date().toLocaleDateString(language, { day: 'numeric', month: 'long' });
   const downloading = loadingMore && eventCount < TARGET_EVENTS;
+  const gridCols = width >= 600 ? 4 : 2;
 
-  return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top']}>
-      <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
-      <ScrollView contentContainerStyle={styles.scroll}>
+  // ----- Petits blocs réutilisés -----
+  const RowCard = ({ icon, color, title, sub, onPress, badge, children }: {
+    icon: IconName; color: string; title: string; sub?: string; onPress: () => void; badge?: string; children?: React.ReactNode;
+  }) => (
+    <TouchableOpacity
+      style={[styles.rowCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+      onPress={onPress}
+      activeOpacity={0.75}
+      accessibilityRole="button"
+    >
+      <IconBadge name={icon} color={color} size={44} />
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.rowTitle, { color: colors.text }]}>{title}</Text>
+        {sub ? <Text style={[styles.rowSub, { color: colors.textDim }]}>{sub}</Text> : null}
+        {children}
+      </View>
+      {badge ? (
+        <View style={[styles.countPill, { backgroundColor: color }]}>
+          <Text style={styles.countPillTxt}>{badge}</Text>
+        </View>
+      ) : null}
+      <AppIcon name="chevron-forward" size={18} color={colors.textDim} />
+    </TouchableOpacity>
+  );
 
-        <View style={styles.header}>
-          <View style={styles.topRow}>
-            <TouchableOpacity
-              style={styles.iconBtn}
-              onPress={toggleTheme}
-              accessibilityRole="button"
-              accessibilityLabel={t('settings.themeMode')}
-            >
-              <AppIcon name={theme === 'dark' ? 'sunny-outline' : 'moon-outline'} size={24} color={colors.textDim} />
-            </TouchableOpacity>
-            <View style={styles.topRight}>
-              <TouchableOpacity
-                style={styles.iconBtn}
-                onPress={() => navigation.navigate('Compte')}
-                accessibilityRole="button"
-                accessibilityLabel={t('account.title')}
-              >
-                <AppIcon name={isGuest ? 'person-circle-outline' : 'cloud-done-outline'} size={26} color={colors.primary} />
-                {isGuest && <View style={[styles.dot, { backgroundColor: '#D85A30' }]} />}
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.iconBtn}
-                onPress={() => navigation.navigate('Reglages')}
-                accessibilityRole="button"
-                accessibilityLabel={t('settings.title')}
-              >
-                <AppIcon name="settings-outline" size={24} color={colors.textDim} />
-              </TouchableOpacity>
-            </View>
-          </View>
+  const Section = ({ label }: { label: string }) => (
+    <Text style={[styles.sectionLabel, { color: colors.textDim }]}>{label.toUpperCase()}</Text>
+  );
 
+  const ProgressBar = ({ pct, color }: { pct: number; color: string }) => (
+    <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
+      <View style={[styles.progressFill, { backgroundColor: color, width: `${Math.round(Math.min(1, Math.max(0, pct)) * 100)}%` }]} />
+    </View>
+  );
+
+  // ----- Onglets -----
+  const renderPlay = () => {
+    const campaignColor = MODE_INFO.campagne.color;
+    const nextCh = campaign.next ? CHAPTERS.find((c) => c.key === campaign.next!.chapter) : null;
+    return (
+      <>
+        <View style={styles.brand}>
           <Text style={[styles.appTitle, { color: colors.text }]}>{t('app.name')}</Text>
           <Text style={[styles.appSub, { color: colors.textDim }]}>{t('app.tagline')}</Text>
-
-          <View style={[styles.levelCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.levelText, { color: colors.primary }]}>
-              {t('home.levelTitle', { level, title: t(getTitleKey(level)) })}
-            </Text>
-            <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
-              <View style={[styles.progressFill, { backgroundColor: colors.primary, width: `${Math.round(levelPct * 100)}%` }]} />
-            </View>
-            <Text style={[styles.levelXp, { color: colors.textDim }]}>
-              {t('home.xpToNext', { n: Math.max(0, levelEnd - xp), level: level + 1 })}
-            </Text>
-          </View>
-
-          {isGuest && (
-            <TouchableOpacity
-              style={[styles.saveBanner, { backgroundColor: colors.surface, borderColor: colors.primary }]}
-              onPress={() => navigation.navigate('Compte')}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-            >
-              <IconBadge name="cloud-upload-outline" color={colors.primary} size={40} />
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.saveTitle, { color: colors.text }]}>{t('account.bannerTitle')}</Text>
-                <Text style={[styles.saveSub, { color: colors.textDim }]}>{t('account.bannerSub')}</Text>
-              </View>
-              <Text style={[styles.arrow, { color: colors.primary, fontSize: 22 }]}>›</Text>
-            </TouchableOpacity>
-          )}
-
-          <View style={[styles.countBadge, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.countText, { color: colors.textDim }]}>
-              {t('home.eventsAvailable', { n: playableCount.toLocaleString() })}
-              {downloading ? ` — ${t('home.loadingForLang', { lang: langLabel })}` : ''}
-            </Text>
-          </View>
         </View>
 
-        <Text style={[styles.sectionLabel, { color: colors.textDim }]}>{t('home.primaryModes').toUpperCase()}</Text>
-        {PRIMARY_MODES.map((m) => {
-          const isDailyDone = m.key === 'quotidien' && dailyDone;
-          return (
-            <TouchableOpacity
-              key={m.key}
-              style={[styles.modeCard, {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                borderLeftColor: isDailyDone ? colors.border : m.color,
-                opacity: isDailyDone ? 0.65 : 1,
-              }]}
-              onPress={() => onPressMode(m)}
-              activeOpacity={0.75}
-              accessibilityRole="button"
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.modeTitle, { color: isDailyDone ? colors.textDim : m.color }]}>
-                  {t(m.titleKey)}
-                  {m.key === 'quotidien' ? ` — ${dayLabel}` : ''}
-                </Text>
-                <Text style={[styles.modeSub, { color: colors.textDim }]}>
-                  {isDailyDone ? t('home.dailyAlreadyPlayed') : t(m.subKey)}
-                </Text>
-                {bestScores[m.key] > 0 && (
-                  <Text style={[styles.bestTxt, { color: m.color }]}>
-                    {t('home.bestScore', { n: bestScores[m.key].toLocaleString() })}
-                  </Text>
-                )}
-              </View>
-              <Text style={[styles.arrow, { color: isDailyDone ? colors.border : m.color }]}>›</Text>
-            </TouchableOpacity>
-          );
-        })}
+        {/* Défi du jour */}
+        <TouchableOpacity
+          style={[styles.daily, { backgroundColor: dailyDone ? colors.surface : MODE_INFO.quotidien.color, borderColor: dailyDone ? colors.border : MODE_INFO.quotidien.color }]}
+          onPress={openDaily}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+        >
+          {/* Pastille claire : icône blanche sur fond violet (défi à jouer), violette sinon. */}
+          <IconBadge name={dailyDone ? 'checkmark-done' : 'calendar'} color={dailyDone ? MODE_INFO.quotidien.color : '#ffffff'} size={46} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.dailyOver, { color: dailyDone ? colors.textDim : 'rgba(255,255,255,0.85)' }]}>
+              {t('modes.daily.name').toUpperCase()} · {dayLabel}
+            </Text>
+            <Text style={[styles.dailyTitle, { color: dailyDone ? colors.text : '#fff' }]}>
+              {dailyDone ? t('play.dailyDone') : t('play.dailyCta')}
+            </Text>
+            <Text style={[styles.dailySub, { color: dailyDone ? colors.textDim : 'rgba(255,255,255,0.9)' }]}>
+              {dailyDone ? t('home.dailyAlreadyPlayed') : t('home.modeDailySub')}
+            </Text>
+          </View>
+          {!dailyDone && <AppIcon name="arrow-forward" size={22} color="#fff" />}
+        </TouchableOpacity>
 
-        <Text style={[styles.sectionLabel, { color: colors.textDim, marginTop: 20 }]}>{t('home.otherModes').toUpperCase()}</Text>
-        <View style={styles.gridSecondary}>
-          {SECONDARY_MODES.map((m) => {
-            const showBadge = m.key === 'revision' && dueCount > 0;
+        {/* Campagne */}
+        <View style={[styles.campaign, { backgroundColor: colors.surface, borderColor: campaignColor }]}>
+          <TouchableOpacity style={styles.campaignHead} onPress={() => navigation.navigate('Campagne')} activeOpacity={0.8} accessibilityRole="button">
+            <IconBadge name="map" color={campaignColor} size={46} filled />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.campaignTitle, { color: colors.text }]}>{t('campaign.title')}</Text>
+              <Text style={[styles.rowSub, { color: colors.textDim }]}>
+                {t('campaign.sealsProgress', { n: campaign.seals, total: CHAPTERS.length })} · {t('campaign.starsProgress', { n: campaign.stars, total: MAX_CAMPAIGN_STARS })}
+              </Text>
+            </View>
+            <AppIcon name="chevron-forward" size={18} color={colors.textDim} />
+          </TouchableOpacity>
+          <View style={styles.sealsMini}>
+            {CHAPTERS.map((c, i) => (
+              <View key={c.key} style={[styles.sealDot, { backgroundColor: i < campaign.seals ? c.color : colors.border }]} />
+            ))}
+          </View>
+          <TouchableOpacity style={[styles.campaignBtn, { backgroundColor: campaignColor }]} onPress={continueCampaign} activeOpacity={0.85}>
+            <Text style={styles.campaignBtnTxt} numberOfLines={1}>
+              {campaign.next
+                ? (campaign.stars === 0 ? t('campaign.begin') : t('campaign.continueAt', { era: getEraLabel(campaign.next.chapter), stage: t(`campaign.kinds.${campaign.next.kind}.name`) }))
+                : t('campaign.openMap')}
+            </Text>
+            <AppIcon name="arrow-forward" size={18} color="#fff" />
+          </TouchableOpacity>
+          {campaign.expedition && (
+            <Text style={[styles.expHint, { color: nextCh?.color ?? colors.textDim }]}>
+              {t('campaign.expeditionHint', { era: getEraLabel(weeklyExpedition().chapter.key) })}
+            </Text>
+          )}
+        </View>
+
+        {/* Parties rapides */}
+        <Section label={t('play.quick')} />
+        <View style={styles.grid}>
+          {QUICK_MODES.map((k) => {
+            const info = MODE_INFO[k];
             return (
               <TouchableOpacity
-                key={m.key}
-                style={[styles.secondaryCard, {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                  borderTopColor: m.color,
-                }]}
-                onPress={() => onPressMode(m)}
+                key={k}
+                style={[styles.quickCard, { width: gridCols === 4 ? '23.5%' : '48.5%', backgroundColor: colors.surface, borderColor: colors.border, borderTopColor: info.color }]}
+                onPress={() => openMode(k)}
                 activeOpacity={0.75}
                 accessibilityRole="button"
               >
-                <View style={styles.secHeader}>
-                  <Text style={[styles.secTitle, { color: m.color }]} numberOfLines={1}>{t(m.titleKey)}</Text>
-                  {showBadge && (
-                    <View style={[styles.dueBadge, { backgroundColor: m.color }]}>
-                      <Text style={styles.dueBadgeTxt}>{dueCount > 99 ? '99+' : dueCount}</Text>
-                    </View>
-                  )}
-                </View>
-                <Text style={[styles.secSub, { color: colors.textDim }]}>{t(m.subKey)}</Text>
+                <AppIcon name={info.icon} size={22} color={info.color} />
+                <Text style={[styles.quickTitle, { color: colors.text }]} numberOfLines={1}>{t(info.labelKey)}</Text>
+                <Text style={[styles.quickSub, { color: colors.textDim }]} numberOfLines={3}>{t(QUICK_SUB[k])}</Text>
+                {bestScores[k] > 0 && (
+                  <Text style={[styles.best, { color: info.color }]}>{t('home.bestScore', { n: bestScores[k].toLocaleString() })}</Text>
+                )}
               </TouchableOpacity>
             );
           })}
         </View>
 
-        <Text style={[styles.sectionLabel, { color: colors.textDim, marginTop: 20 }]}>
-          {t('home.multiplayerSection').toUpperCase()}
+        <Section label={t('play.more')} />
+        <RowCard icon="options-outline" color={MODE_INFO.thematique.color} title={t('play.custom')} sub={t('play.customSub')} onPress={() => setSheet('custom')} />
+        <RowCard icon="people-outline" color={MODE_INFO.duel.color} title={t('play.friends')} sub={t('play.friendsSub')} onPress={() => setSheet('friends')} />
+      </>
+    );
+  };
+
+  const renderLearn = () => (
+    <>
+      <Text style={[styles.tabTitle, { color: colors.text }]}>{t('tabs.learn')}</Text>
+      <Text style={[styles.tabIntro, { color: colors.textDim }]}>{t('learn.intro')}</Text>
+      <RowCard
+        icon={MODE_INFO.revision.icon}
+        color={MODE_INFO.revision.color}
+        title={t('home.modeReview')}
+        sub={dueCount > 0 ? t('learn.reviewDue', { n: dueCount }) : t('learn.reviewNone')}
+        badge={dueCount > 0 ? (dueCount > 99 ? '99+' : String(dueCount)) : undefined}
+        onPress={openReview}
+      />
+      <RowCard
+        icon="library-outline"
+        color={colors.primary}
+        title={t('encyclopedia.title')}
+        sub={encyclopedia.total > 0
+          ? t('home.encyclopediaProgress', { seen: encyclopedia.seen.toLocaleString(), total: encyclopedia.total.toLocaleString() })
+          : t('encyclopedia.subtitle')}
+        onPress={() => navigation.navigate('Encyclopedie')}
+      >
+        {encyclopedia.total > 0 && <View style={{ marginTop: 8 }}><ProgressBar pct={encyclopedia.seen / encyclopedia.total} color={colors.primary} /></View>}
+      </RowCard>
+      <RowCard icon="school-outline" color={colors.primary} title={t('learn.tutorial')} sub={t('learn.tutorialSub')} onPress={() => navigation.navigate('Onboarding')} />
+      <View style={[styles.infoPill, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <AppIcon name={downloading ? 'cloud-download-outline' : 'albums-outline'} size={16} color={colors.textDim} />
+        <Text style={[styles.infoTxt, { color: colors.textDim }]}>
+          {t('home.eventsAvailable', { n: playableCount.toLocaleString() })}
+          {downloading ? ` — ${t('home.loadingForLang', { lang: langLabel })}` : ''}
         </Text>
+      </View>
+    </>
+  );
+
+  const renderProgress = () => (
+    <>
+      <Text style={[styles.tabTitle, { color: colors.text }]}>{t('tabs.progress')}</Text>
+      <View style={[styles.levelCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <Text style={[styles.levelText, { color: colors.primary }]}>
+          {t('home.levelTitle', { level, title: t(getTitleKey(level)) })}
+        </Text>
+        <ProgressBar pct={levelPct} color={colors.primary} />
+        <Text style={[styles.levelXp, { color: colors.textDim }]}>
+          {t('home.xpToNext', { n: Math.max(0, levelEnd - xp), level: level + 1 })}
+        </Text>
+      </View>
+
+      {isGuest && (
         <TouchableOpacity
-          style={[styles.wideCard, { backgroundColor: colors.surface, borderColor: colors.border, borderLeftColor: '#A04D1F', borderLeftWidth: 4 }]}
-          onPress={() => navigation.navigate('MultijoueurAccueil')}
-          activeOpacity={0.75}
+          style={[styles.saveBanner, { backgroundColor: colors.surface, borderColor: colors.primary }]}
+          onPress={() => navigation.navigate('Compte')}
+          activeOpacity={0.8}
           accessibilityRole="button"
         >
+          <IconBadge name="cloud-upload-outline" color={colors.primary} size={40} />
           <View style={{ flex: 1 }}>
-            <View style={styles.wideTitleRow}>
-              <AppIcon name="globe-outline" size={18} color="#A04D1F" />
-              <Text style={[styles.wideTitle, { color: '#A04D1F' }]}>{t('multiplayer.title')}</Text>
-            </View>
-            <Text style={[styles.wideSub, { color: colors.textDim }]}>{t('home.multiplayerSub')}</Text>
+            <Text style={[styles.rowTitle, { color: colors.text, fontSize: 14 }]}>{t('account.bannerTitle')}</Text>
+            <Text style={[styles.rowSub, { color: colors.textDim }]}>{t('account.bannerSub')}</Text>
           </View>
-          <Text style={[styles.arrow, { color: '#A04D1F' }]}>›</Text>
+          <AppIcon name="chevron-forward" size={18} color={colors.primary} />
         </TouchableOpacity>
+      )}
 
-        <Text style={[styles.sectionLabel, { color: colors.textDim, marginTop: 20 }]}>{t('home.discovery').toUpperCase()}</Text>
+      <RowCard icon="stats-chart-outline" color={colors.primary} title={t('home.myStats')} sub={t('progress.statsSub')} onPress={() => navigation.navigate('Stats')} />
+      <RowCard icon="trophy-outline" color="#C9A227" title={t('leaderboard.title')} sub={t('leaderboard.subtitle')} onPress={() => navigation.navigate('Classement')} />
+      <RowCard icon="ribbon-outline" color="#B8860B" title={t('home.myBadges')} sub={t('progress.badgesSub', { n: badges.got, total: badges.total })} onPress={() => navigation.navigate('Badges')}>
+        {badges.total > 0 && <View style={{ marginTop: 8 }}><ProgressBar pct={badges.got / badges.total} color="#C9A227" /></View>}
+      </RowCard>
+      <RowCard icon="map-outline" color={MODE_INFO.campagne.color} title={t('campaign.title')} sub={t('campaign.starsProgress', { n: campaign.stars, total: MAX_CAMPAIGN_STARS })} onPress={() => navigation.navigate('Campagne')}>
+        <View style={{ marginTop: 8 }}><ProgressBar pct={campaign.stars / MAX_CAMPAIGN_STARS} color={MODE_INFO.campagne.color} /></View>
+      </RowCard>
+    </>
+  );
 
+  const renderProfile = () => {
+    const acc = describeAccount();
+    const version = Constants?.expoConfig?.version ?? '';
+    return (
+      <>
+        <Text style={[styles.tabTitle, { color: colors.text }]}>{t('tabs.profile')}</Text>
         <TouchableOpacity
-          style={[styles.wideCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
-          onPress={() => navigation.navigate('Encyclopedie')}
-          activeOpacity={0.75}
+          style={[styles.accountCard, { backgroundColor: colors.surface, borderColor: isGuest ? colors.border : colors.primary }]}
+          onPress={() => navigation.navigate('Compte')}
+          activeOpacity={0.8}
           accessibilityRole="button"
         >
+          <IconBadge name={isGuest ? 'person-circle-outline' : 'cloud-done-outline'} color={colors.primary} size={52} />
           <View style={{ flex: 1 }}>
-            <View style={styles.wideTitleRow}>
-              <AppIcon name="library-outline" size={18} color={colors.primary} />
-              <Text style={[styles.wideTitle, { color: colors.text }]}>{t('encyclopedia.title')}</Text>
-            </View>
-            <Text style={[styles.wideSub, { color: colors.textDim }]}>
-              {encyclopedia.total > 0
-                ? t('home.encyclopediaProgress', { seen: encyclopedia.seen.toLocaleString(), total: encyclopedia.total.toLocaleString() })
-                : t('encyclopedia.subtitle')}
+            <Text style={[styles.rowTitle, { color: colors.text }]}>{isGuest ? t('account.guestTitle') : t('account.linkedTitle')}</Text>
+            <Text style={[styles.rowSub, { color: isGuest ? colors.textDim : colors.primary }]} numberOfLines={isGuest ? 2 : 1}>
+              {isGuest ? t('profile.guestSub') : acc.email ?? ''}
             </Text>
-            {encyclopedia.total > 0 && (
-              <View style={[styles.progressTrack, { backgroundColor: colors.border, marginTop: 8 }]}>
-                <View style={[styles.progressFill, {
-                  backgroundColor: colors.primary,
-                  width: `${Math.min(100, Math.round((encyclopedia.seen / encyclopedia.total) * 100))}%`,
-                }]} />
-              </View>
-            )}
           </View>
-          <Text style={[styles.arrow, { color: colors.primary }]}>›</Text>
+          <AppIcon name="chevron-forward" size={18} color={colors.textDim} />
         </TouchableOpacity>
+        <RowCard icon="settings-outline" color={colors.primary} title={t('settings.title')} sub={t('profile.settingsSub', { lang: langLabel })} onPress={() => navigation.navigate('Reglages')} />
+        <RowCard
+          icon={theme === 'dark' ? 'sunny-outline' : 'moon-outline'}
+          color={colors.primary}
+          title={theme === 'dark' ? t('profile.lightTheme') : t('profile.darkTheme')}
+          sub={t('profile.themeSub')}
+          onPress={toggleTheme}
+        />
+        <Text style={[styles.version, { color: colors.textDim }]}>{t('app.name')} · {t('settings.versionLabel', { v: version })}</Text>
+      </>
+    );
+  };
 
-        <TouchableOpacity
-          style={[styles.wideCard, { backgroundColor: colors.surface, borderColor: colors.border, marginTop: 8 }]}
-          onPress={() => navigation.navigate('Classement')}
-          activeOpacity={0.75}
-          accessibilityRole="button"
-        >
-          <View style={{ flex: 1 }}>
-            <View style={styles.wideTitleRow}>
-              <AppIcon name="trophy-outline" size={18} color={colors.primary} />
-              <Text style={[styles.wideTitle, { color: colors.text }]}>{t('leaderboard.title')}</Text>
-            </View>
-            <Text style={[styles.wideSub, { color: colors.textDim }]}>{t('leaderboard.subtitle')}</Text>
-          </View>
-          <Text style={[styles.arrow, { color: colors.primary }]}>›</Text>
-        </TouchableOpacity>
+  const TABS: { key: Tab; icon: IconName; iconActive: IconName; label: string; dot?: boolean; badge?: number }[] = [
+    { key: 'play', icon: 'game-controller-outline', iconActive: 'game-controller', label: t('tabs.play') },
+    { key: 'learn', icon: 'library-outline', iconActive: 'library', label: t('tabs.learn'), badge: dueCount },
+    { key: 'progress', icon: 'trending-up-outline', iconActive: 'trending-up', label: t('tabs.progress') },
+    { key: 'profile', icon: 'person-circle-outline', iconActive: 'person-circle', label: t('tabs.profile'), dot: isGuest },
+  ];
 
-        <View style={styles.bottomRow}>
-          <TouchableOpacity
-            style={[styles.bottomBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
-            onPress={() => navigation.navigate('Stats')}
-            accessibilityRole="button"
-          >
-            <View style={styles.wideTitleRow}>
-              <AppIcon name="stats-chart-outline" size={18} color={colors.primary} />
-              <Text style={[styles.bottomBtnTxt, { color: colors.primary }]}>{t('home.myStats')}</Text>
-            </View>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.bottomBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
-            onPress={() => navigation.navigate('Badges')}
-            accessibilityRole="button"
-          >
-            <View style={styles.wideTitleRow}>
-              <AppIcon name="ribbon-outline" size={18} color={colors.primary} />
-              <Text style={[styles.bottomBtnTxt, { color: colors.primary }]}>{t('home.myBadges')}</Text>
-            </View>
-          </TouchableOpacity>
-        </View>
+  return (
+    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
+      <ScrollView contentContainerStyle={styles.scroll} key={tab}>
+        {tab === 'play' && renderPlay()}
+        {tab === 'learn' && renderLearn()}
+        {tab === 'progress' && renderProgress()}
+        {tab === 'profile' && renderProfile()}
       </ScrollView>
 
-      <PlayChoiceModal
-        visible={!!choice}
-        title={choice ? t(choice.titleKey) : ''}
-        color={choice?.color ?? colors.primary}
-        onClose={() => setChoice(null)}
-        onSolo={playSolo}
-        onOnline={playOnline}
+      {/* Barre d'onglets */}
+      <View style={[styles.tabBar, { backgroundColor: colors.surface, borderTopColor: colors.border }]} accessibilityRole="tablist">
+        {TABS.map((tb) => {
+          const active = tab === tb.key;
+          return (
+            <TouchableOpacity
+              key={tb.key}
+              style={styles.tabItem}
+              onPress={() => setTab(tb.key)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={tb.label}
+            >
+              <View>
+                <AppIcon name={active ? tb.iconActive : tb.icon} size={24} color={active ? colors.primary : colors.textDim} />
+                {tb.dot && <View style={[styles.tabDot, { backgroundColor: '#D85A30', borderColor: colors.surface }]} />}
+                {!!tb.badge && tb.badge > 0 && (
+                  <View style={[styles.tabBadge, { backgroundColor: MODE_INFO.revision.color, borderColor: colors.surface }]}>
+                    <Text style={styles.tabBadgeTxt}>{tb.badge > 99 ? '99+' : tb.badge}</Text>
+                  </View>
+                )}
+              </View>
+              <Text style={[styles.tabLabel, { color: active ? colors.primary : colors.textDim, fontWeight: active ? '800' : '600' }]} numberOfLines={1}>
+                {tb.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      <OptionSheet
+        visible={sheet === 'custom'}
+        title={t('play.custom')}
+        subtitle={t('play.customSub')}
+        options={customOptions}
+        onClose={() => setSheet(null)}
+      />
+      <OptionSheet
+        visible={sheet === 'friends'}
+        title={t('play.friends')}
+        subtitle={t('play.friendsSub')}
+        options={friendsOptions}
+        onClose={() => setSheet(null)}
       />
     </SafeAreaView>
   );
@@ -398,44 +491,55 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  scroll: { paddingHorizontal: 16, paddingBottom: 32, paddingTop: 4 },
-  header: { alignItems: 'center', marginBottom: 20 },
-  topRow: { width: '100%', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  iconBtn: { padding: 10 },
-  topRight: { flexDirection: 'row', alignItems: 'center' },
-  dot: { position: 'absolute', top: 8, right: 8, width: 8, height: 8, borderRadius: 4 },
-  saveBanner: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, borderWidth: 1, paddingVertical: 10, paddingHorizontal: 14, marginBottom: 10 },
-  saveIcon: { fontSize: 22 },
-  saveTitle: { fontSize: 13, fontWeight: '700' },
-  saveSub: { fontSize: 11, marginTop: 2 },
-  iconTxt: { fontSize: 20 },
-  appTitle: { fontSize: 28, fontWeight: '800', letterSpacing: -0.5 },
-  appSub: { fontSize: 13, marginTop: 4, marginBottom: 14, textAlign: 'center' },
-  levelCard: { width: '100%', borderRadius: 14, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 12, marginBottom: 10 },
-  levelText: { fontSize: 14, fontWeight: '700', marginBottom: 8 },
-  levelXp: { fontSize: 11, marginTop: 6 },
-  countBadge: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 5 },
-  countText: { fontSize: 12, fontWeight: '500', textAlign: 'center' },
-  sectionLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 0.8, marginBottom: 10 },
-  modeCard: { borderRadius: 12, borderWidth: 1, borderLeftWidth: 4, padding: 16, marginBottom: 10, flexDirection: 'row', alignItems: 'center' },
-  modeTitle: { fontSize: 16, fontWeight: '700', marginBottom: 3 },
-  modeSub: { fontSize: 12, marginBottom: 2 },
-  bestTxt: { fontSize: 11, marginTop: 4, fontWeight: '600' },
-  arrow: { fontSize: 26, marginLeft: 10 },
-  gridSecondary: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10, marginBottom: 10 },
-  secondaryCard: { borderRadius: 12, borderWidth: 1, borderTopWidth: 3, padding: 14, width: '48.5%', minHeight: 86 },
-  secHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, gap: 6 },
-  secTitle: { fontSize: 14, fontWeight: '700', flexShrink: 1 },
-  secSub: { fontSize: 11, lineHeight: 16 },
-  dueBadge: { minWidth: 22, height: 22, borderRadius: 11, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6 },
-  dueBadgeTxt: { color: '#fff', fontSize: 11, fontWeight: '700' },
-  wideCard: { borderRadius: 12, borderWidth: 1, padding: 16, flexDirection: 'row', alignItems: 'center' },
-  wideTitle: { fontSize: 15, fontWeight: '700' },
-  wideTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 3 },
-  wideSub: { fontSize: 12 },
+  scroll: { paddingHorizontal: 16, paddingBottom: 24, paddingTop: 8, gap: 10, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  brand: { alignItems: 'center', marginTop: 4, marginBottom: 2 },
+  appTitle: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
+  appSub: { fontSize: 13, marginTop: 2, textAlign: 'center' },
+  tabTitle: { fontSize: 26, fontWeight: '800', marginTop: 6 },
+  tabIntro: { fontSize: 13, lineHeight: 19, marginBottom: 2 },
+  sectionLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.8, marginTop: 10 },
+
+  daily: { borderRadius: 18, borderWidth: 1.5, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  dailyOver: { fontSize: 11, fontWeight: '800', letterSpacing: 0.6 },
+  dailyTitle: { fontSize: 18, fontWeight: '800', marginTop: 2 },
+  dailySub: { fontSize: 12, marginTop: 2 },
+
+  campaign: { borderRadius: 18, borderWidth: 1.5, padding: 14, gap: 12 },
+  campaignHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  campaignTitle: { fontSize: 18, fontWeight: '800' },
+  sealsMini: { flexDirection: 'row', gap: 6 },
+  sealDot: { flex: 1, height: 6, borderRadius: 3 },
+  campaignBtn: { borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  campaignBtnTxt: { color: '#fff', fontSize: 15, fontWeight: '800', flexShrink: 1 },
+  expHint: { fontSize: 12, fontWeight: '700', textAlign: 'center' },
+
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
+  quickCard: { borderRadius: 14, borderWidth: 1, borderTopWidth: 4, padding: 12, gap: 4, minHeight: 124 },
+  quickTitle: { fontSize: 15, fontWeight: '800', marginTop: 2 },
+  quickSub: { fontSize: 12, lineHeight: 16 },
+  best: { fontSize: 11, fontWeight: '700', marginTop: 'auto' },
+
+  rowCard: { borderRadius: 14, borderWidth: 1, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  rowTitle: { fontSize: 15, fontWeight: '700' },
+  rowSub: { fontSize: 12, marginTop: 2, lineHeight: 16 },
+  countPill: { minWidth: 24, height: 24, borderRadius: 12, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6 },
+  countPillTxt: { color: '#fff', fontSize: 12, fontWeight: '800' },
+  infoPill: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, alignSelf: 'center', marginTop: 6 },
+  infoTxt: { fontSize: 12, fontWeight: '500', flexShrink: 1 },
+
+  levelCard: { borderRadius: 14, borderWidth: 1, padding: 14, gap: 8 },
+  levelText: { fontSize: 15, fontWeight: '800' },
+  levelXp: { fontSize: 12 },
   progressTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
   progressFill: { height: '100%', borderRadius: 3 },
-  bottomRow: { flexDirection: 'row', gap: 10, marginTop: 16 },
-  bottomBtn: { flex: 1, alignItems: 'center', paddingVertical: 14, borderRadius: 12, borderWidth: 1 },
-  bottomBtnTxt: { fontSize: 14, fontWeight: '600' },
+  saveBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 14, borderWidth: 1, padding: 12 },
+  accountCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, borderWidth: 1.5, padding: 14 },
+  version: { fontSize: 12, textAlign: 'center', marginTop: 12 },
+
+  tabBar: { flexDirection: 'row', borderTopWidth: 1, paddingTop: 6, paddingBottom: 4 },
+  tabItem: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: 4 },
+  tabLabel: { fontSize: 11 },
+  tabDot: { position: 'absolute', top: -1, right: -3, width: 10, height: 10, borderRadius: 5, borderWidth: 2 },
+  tabBadge: { position: 'absolute', top: -6, right: -14, minWidth: 18, height: 18, borderRadius: 9, borderWidth: 2, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 3 },
+  tabBadgeTxt: { color: '#fff', fontSize: 9, fontWeight: '800' },
 });

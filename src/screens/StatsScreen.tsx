@@ -12,6 +12,7 @@ import ScoreLineChart from '../components/ScoreLineChart';
 import { getCategoryLabel, getCategoryColor } from '../constants/game';
 import EmptyState from '../components/EmptyState';
 import AppIcon, { type IconName } from '../components/AppIcon';
+import { precisionOnlySql, RELATIVE_MODES } from '../constants/modes';
 
 /**
  * Statistiques du joueur.
@@ -48,6 +49,8 @@ const MODES = [
   { key: 'siecle',     tabKey: 'modes.centuryTargeted.name', color: '#1B5E50' },
   { key: 'pays',       tabKey: 'modes.countryTargeted.name', color: '#A04D1F' },
   { key: 'revision',   tabKey: 'home.modeReview',            color: '#0C447C' },
+  { key: 'frise',      tabKey: 'modes.frise.name',           color: '#8A5A2B' },
+  { key: 'avantapres', tabKey: 'modes.avantApres.name',      color: '#B03A6B' },
 ];
 
 /**
@@ -69,7 +72,8 @@ interface AggregatedStats {
   avgScore: number;
   bestScore: number;
   bestStreak: number;
-  accuracyPct: number;          // % d'ecarts <= 20 ans
+  accuracyPct: number;          // % d'ecarts <= 20 ans (ou % de réussite pour un mode relatif)
+  isRelative: boolean;
   recentScores: { x: number; y: number }[];
   distribution: number[];        // 6 entrees (par bucket)
   topCategories: { key: string; name: string; count: number }[];
@@ -82,6 +86,7 @@ const EMPTY_STATS: AggregatedStats = {
   bestScore: 0,
   bestStreak: 0,
   accuracyPct: 0,
+  isRelative: false,
   recentScores: [],
   distribution: [0, 0, 0, 0, 0, 0],
   topCategories: [],
@@ -176,13 +181,27 @@ async function loadStats(mode: string): Promise<AggregatedStats> {
   const histWhere = mode === 'all' ? '' : 'WHERE h.mode = ?';
   const histParams = mode === 'all' ? [] : [mode];
 
-  // Distribution des écarts (filtrée par mode, comme le reste de l'écran)
+  // Placements : tous ceux du mode (y compris Avant/Après et Frise).
+  let historyCount = 0;
+  try {
+    const c = await db.getFirstAsync<{ n: number }>(`SELECT COUNT(*) AS n FROM event_history h ${histWhere}`, histParams);
+    historyCount = c?.n ?? 0;
+  } catch {}
+
+  // Modes relatifs : pas d'écart en années, mais un taux de réussite
+  // (placement juste = écart enregistré à 0).
+  const isRelative = (RELATIVE_MODES as readonly string[]).includes(mode);
+
+  // Distribution des écarts (filtrée par mode ; seuls les placements « à l'année »).
   const distribution = [0, 0, 0, 0, 0, 0];
   let okCount = 0;
   let totalEcart = 0;
   try {
+    const precisionWhere = isRelative
+      ? histWhere
+      : `${histWhere ? `${histWhere} AND` : 'WHERE'} ${precisionOnlySql('h')}`;
     const histRows = await db.getAllAsync<{ ecart: number }>(
-      `SELECT h.ecart AS ecart FROM event_history h ${histWhere}`, histParams,
+      `SELECT h.ecart AS ecart FROM event_history h ${precisionWhere}`, histParams,
     );
     for (const r of histRows) {
       const e = r.ecart ?? 0;
@@ -192,7 +211,7 @@ async function loadStats(mode: string): Promise<AggregatedStats> {
           break;
         }
       }
-      if (e <= 20) okCount++;
+      if (isRelative ? e === 0 : e <= 20) okCount++;
       totalEcart++;
     }
   } catch {
@@ -201,7 +220,7 @@ async function loadStats(mode: string): Promise<AggregatedStats> {
   const accuracyPct = totalEcart > 0 ? Math.round((okCount / totalEcart) * 100) : 0;
   // Placements : comptés dans l'historique (comme le calendrier et les écarts),
   // y compris ceux d'une partie abandonnée en cours de route.
-  const totalPlacements = Math.max(totalEcart, sessionPlacements);
+  const totalPlacements = Math.max(historyCount, sessionPlacements);
 
   // Top 5 categories via JOIN
   let topCategories: { key: string; name: string; count: number }[] = [];
@@ -234,6 +253,7 @@ async function loadStats(mode: string): Promise<AggregatedStats> {
     bestScore,
     bestStreak,
     accuracyPct,
+    isRelative,
     recentScores,
     distribution,
     topCategories,
@@ -321,7 +341,13 @@ export default function StatsScreen() {
                 <StatTile icon="trophy-outline" label={t('stats.bestScore')} value={stats.totalGames > 0 ? stats.bestScore.toLocaleString(locale) : '—'} {...tileProps} />
               </View>
               <View style={styles.gridRow}>
-                <StatTile icon="locate-outline" label={t('stats.accuracy')} hint={t('stats.accuracyHint')} value={`${stats.accuracyPct} %`} {...tileProps} />
+                <StatTile
+                  icon="locate-outline"
+                  label={stats.isRelative ? t('stats.successRate') : t('stats.accuracy')}
+                  hint={stats.isRelative ? t('stats.successRateHint') : t('stats.accuracyHint')}
+                  value={`${stats.accuracyPct} %`}
+                  {...tileProps}
+                />
                 <StatTile icon="flame-outline" label={t('end.bestStreak')} value={stats.bestStreak.toLocaleString(locale)} {...tileProps} />
               </View>
             </View>
@@ -344,17 +370,19 @@ export default function StatsScreen() {
               )}
             </Section>
 
-            {/* Distribution des écarts */}
-            <Section title={t('stats.distribution')} subtitle={t('stats.distributionSub')} colors={colors}>
-              <DistributionBars
-                values={stats.distribution}
-                labels={ECART_BUCKETS.map((b) => t(b.key))}
-                text={colors.text}
-                dim={colors.textDim}
-                track={colors.border}
-                locale={locale}
-              />
-            </Section>
+            {/* Distribution des écarts (sans objet pour les modes relatifs) */}
+            {!stats.isRelative && (
+              <Section title={t('stats.distribution')} subtitle={t('stats.distributionSub')} colors={colors}>
+                <DistributionBars
+                  values={stats.distribution}
+                  labels={ECART_BUCKETS.map((b) => t(b.key))}
+                  text={colors.text}
+                  dim={colors.textDim}
+                  track={colors.border}
+                  locale={locale}
+                />
+              </Section>
+            )}
 
             {/* Catégories les plus jouées */}
             <Section title={t('stats.topCategories')} subtitle={t('stats.categoriesHint')} colors={colors}>

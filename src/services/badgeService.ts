@@ -1,5 +1,7 @@
 import { getDatabase } from '../database/init';
 import { ERAS } from '../constants/game';
+import { precisionOnlySql } from '../constants/modes';
+import { getProgress, sealsCount, expeditionsCompleted, CHAPTERS } from './campaignService';
 import { i18n } from '../i18n';
 
 import type { IconName } from '../components/AppIcon';
@@ -19,6 +21,11 @@ export const BADGE_ICONS: Record<string, IconName> = {
   perfectionniste:         'locate',
   oracle:                  'eye',
   chasseur_serie:          'flame',
+  batisseur:               'construct',
+  eclair:                  'flash',
+  premier_sceau:           'ribbon',
+  gardien_frise:           'trophy',
+  explorateur:             'navigate',
 };
 
 /** Nom traduit d'un badge (repli : libellé FR de la définition). */
@@ -59,6 +66,13 @@ const BADGE_DEFINITIONS: Omit<Badge, 'unlocked' | 'unlockedAt'>[] = [
   { id: 'perfectionniste',         label: 'Perfectionniste',              description: '10 placements consécutifs à moins de 5 ans' },
   { id: 'oracle',                  label: 'Oracle',                       description: '3 événements parfaits (0 an d’écart) en une session' },
   { id: 'chasseur_serie',          label: 'Chasseur en série',            description: 'Atteindre un streak de 20 dans une seule session' },
+
+  // Nouveaux modes et campagne
+  { id: 'batisseur',               label: 'Bâtisseur',                    description: 'Placer 15 cartes dans une même partie de Construis ta frise' },
+  { id: 'eclair',                  label: 'Éclair',                       description: 'Enchaîner 15 bonnes réponses en Avant ou après' },
+  { id: 'premier_sceau',           label: 'Premier sceau',                description: 'Vaincre le premier Gardien de la campagne' },
+  { id: 'gardien_frise',           label: 'Gardien de la Frise',          description: 'Réunir les 7 sceaux de la campagne' },
+  { id: 'explorateur',             label: 'Explorateur',                  description: 'Terminer 3 expéditions de la semaine' },
 ];
 
 const ERA_TO_BADGE: Record<string, string> = {
@@ -81,7 +95,7 @@ function getEraForYear(year: number): string | null {
 export async function getEraAccuracyFromHistory(): Promise<{ era: string; avgEcart: number; count: number }[]> {
   const db = await getDatabase();
   const rows = await db.getAllAsync<{ year: number; ecart: number }>(
-    'SELECT year, ecart FROM event_history'
+    `SELECT year, ecart FROM event_history WHERE ${precisionOnlySql()}`
   );
   const eraStats: Record<string, { sumEcart: number; count: number }> = {};
   for (const row of rows) {
@@ -139,6 +153,10 @@ export async function checkAndUnlockBadges(
     perfectStreak: number;
     perfectInSession: number;
     streakInSession?: number;
+    /** Cartes placées dans une partie de Construis ta frise. */
+    friseCards?: number;
+    /** Meilleure série d'une partie d'Avant ou après. */
+    pairStreak?: number;
   }
 ): Promise<string[]> {
   const newlyUnlocked: string[] = [];
@@ -171,6 +189,20 @@ export async function checkAndUnlockBadges(
     await unlockBadge('chasseur_serie');
     newlyUnlocked.push('chasseur_serie');
   }
+
+  // ===== Nouveaux modes et campagne =====
+  const unlockIf = async (cond: boolean, id: string) => {
+    if (cond && !isUnlocked(id)) { await unlockBadge(id); newlyUnlocked.push(id); }
+  };
+  await unlockIf((sessionData.friseCards ?? 0) >= 15, 'batisseur');
+  await unlockIf((sessionData.pairStreak ?? 0) >= 15, 'eclair');
+  try {
+    const progress = await getProgress();
+    const seals = sealsCount(progress);
+    await unlockIf(seals >= 1, 'premier_sceau');
+    await unlockIf(seals >= CHAPTERS.length, 'gardien_frise');
+    await unlockIf(expeditionsCompleted(progress) >= 3, 'explorateur');
+  } catch {}
 
   return newlyUnlocked;
 }

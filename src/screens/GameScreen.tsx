@@ -38,6 +38,9 @@ import { getCountryLabelTranslated } from '../utils/country';
 import { useT, useLanguage } from '../i18n/LanguageContext';
 
 import AppIcon, { IconBadge } from '../components/AppIcon';
+import { getStage, starsForPlacement, placementLimits, CHAPTERS } from '../services/campaignService';
+import { finishStage } from '../utils/modeRuntime';
+import { getEraLabel } from '../constants/game';
 type Props = NativeStackScreenProps<RootStackParamList, 'Jeu'>;
 
 interface ModeCfg {
@@ -62,6 +65,8 @@ const MODE_CONFIG: Record<string, ModeCfg> = {
   siecle:     { maxEvents: Infinity, timerSec: null, lives: null, labelKey: 'modes.centuryTargeted.name', color: '#1B5E50' },
   pays:       { maxEvents: Infinity, timerSec: null, lives: null, labelKey: 'modes.countryTargeted.name', color: '#A04D1F' },
   revision:   { maxEvents: 20,       timerSec: null, lives: null, labelKey: 'home.modeReview',            color: '#0C447C' },
+  // Étapes « Reconnaissance » / « Le Gardien » de la campagne (réglées par l'étape).
+  campagne:   { maxEvents: 5,        timerSec: null, lives: null, labelKey: 'modes.campaign.name',        color: '#2F5D8A' },
 };
 
 function formatTime(sec: number) { return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; }
@@ -94,13 +99,24 @@ export default function GameScreen({ route, navigation }: Props) {
   const lang = language as WikiLang;
 
   const modeKey = route.params?.mode ?? 'marathon';
+  // Étape de campagne : l'époque, le nombre de cartes et la difficulté viennent de l'étape.
+  const stage = modeKey === 'campagne' && route.params?.stageId ? getStage(route.params.stageId) : null;
   const filters: GameFilters = {
     category: route.params?.category,
-    yearMin: route.params?.yearMin,
-    yearMax: route.params?.yearMax,
+    yearMin: stage ? stage.yearMin : route.params?.yearMin,
+    yearMax: stage ? stage.yearMax : route.params?.yearMax,
     countryKey: route.params?.countryKey,
   };
-  const config = MODE_CONFIG[modeKey] ?? MODE_CONFIG.marathon;
+  const baseConfig = MODE_CONFIG[modeKey] ?? MODE_CONFIG.marathon;
+  const config: ModeCfg = stage
+    ? {
+        ...baseConfig,
+        maxEvents: stage.count,
+        color: CHAPTERS.find((c) => c.key === stage.chapter)?.color ?? baseConfig.color,
+        noHint: stage.kind === 'gardien',
+        noCategory: stage.kind === 'gardien',
+      }
+    : baseConfig;
   const isDark = theme === 'dark';
   const animsReduced = areAnimationsReduced();
 
@@ -171,6 +187,8 @@ export default function GameScreen({ route, navigation }: Props) {
   /** Empêche de terminer deux fois la partie (timer + bouton en même temps). */
   const endingRef = useRef(false);
   const sessionSavedRef = useRef(false);
+  /** Somme des écarts (étapes de campagne : étoiles selon l'écart moyen). */
+  const ecartSumRef = useRef(0);
 
   const computeInitialYear = (): number => {
     if (filters.yearMin !== undefined && filters.yearMax !== undefined) {
@@ -181,7 +199,11 @@ export default function GameScreen({ route, navigation }: Props) {
 
   useEffect(() => {
     loadNextEvent();
-    const tm = setTimeout(() => { timelineRef.current?.scrollToYear(computeInitialYear()); }, 300);
+    const tm = setTimeout(() => {
+      // Étape de campagne : la frise s'ouvre cadrée sur l'époque.
+      if (stage) timelineRef.current?.showYears(stage.yearMin, stage.yearMax);
+      else timelineRef.current?.scrollToYear(computeInitialYear());
+    }, 300);
     return () => clearTimeout(tm);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -198,9 +220,12 @@ export default function GameScreen({ route, navigation }: Props) {
   const persistSession = async (): Promise<string[]> => {
     if (sessionSavedRef.current || eventsPlayedRef.current <= 0) return [];
     sessionSavedRef.current = true;
-    try {
-      await saveSession(modeKey, totalScoreRef.current, eventsPlayedRef.current, maxStreakRef.current);
-    } catch {}
+    // Les étapes de campagne ont leurs propres étoiles : pas de « partie » dans les records.
+    if (!stage) {
+      try {
+        await saveSession(modeKey, totalScoreRef.current, eventsPlayedRef.current, maxStreakRef.current);
+      } catch {}
+    }
     scheduleCloudBackup();
     try {
       return await checkAndUnlockBadges({
@@ -217,6 +242,22 @@ export default function GameScreen({ route, navigation }: Props) {
     if (endingRef.current) return;
     endingRef.current = true;
     timerRunning.current = false;
+
+    if (stage) {
+      // Fin d'étape : étoiles selon l'écart moyen, rapporté à la durée de l'époque.
+      const played = eventsPlayedRef.current;
+      if (played === 0) { navigation.goBack(); return; }
+      const avg = Math.round(ecartSumRef.current / played);
+      const stageBadges = await persistSession();
+      await finishStage(navigation, {
+        extraBadges: stageBadges,
+        stageId: stage.id,
+        stars: played >= stage.count ? starsForPlacement(stage, avg) : 0,
+        score: totalScoreRef.current,
+        detail: t('campaign.placementDetail', { avg, limit: placementLimits(stage)[2] }),
+      });
+      return;
+    }
 
     const previousBest = await getBestScore(modeKey).catch(() => 0);
     const unlockedBadges = await persistSession();
@@ -342,6 +383,7 @@ export default function GameScreen({ route, navigation }: Props) {
     confirmingRef.current = true;
     try {
       const ecartCalc = Math.abs(estimatedYear - currentEvent.year);
+      ecartSumRef.current += ecartCalc;
       const newStreak = ecartCalc <= STREAK_MAX_ECART ? streak + 1 : 0;
       const newMaxStreak = Math.max(maxStreakRef.current, newStreak);
 
@@ -482,9 +524,11 @@ export default function GameScreen({ route, navigation }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const headerLabel = modeKey === 'pays' && filters.countryKey
-    ? `${t(config.labelKey)} · ${getCountryLabelTranslated(filters.countryKey)}`
-    : t(config.labelKey);
+  const headerLabel = stage
+    ? `${getEraLabel(stage.chapter)} · ${t(`campaign.kinds.${stage.kind}.name`)}`
+    : modeKey === 'pays' && filters.countryKey
+      ? `${t(config.labelKey)} · ${getCountryLabelTranslated(filters.countryKey)}`
+      : t(config.labelKey);
 
   // ===== Écran « aucun événement » =====
   if (emptyReason) {

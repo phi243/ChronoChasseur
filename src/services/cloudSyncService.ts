@@ -13,6 +13,7 @@
  *   - event_srs       : on garde l'état révisé le plus récemment
  *   - badges          : union, date de déblocage la plus ancienne
  *   - daily_played    : meilleur résultat par jour
+ *   - campagne        : meilleures étoiles et meilleur score par étape
  *   - XP              : maximum des deux (l'XP est cumulative sur un même compte)
  *   - réglages        : la version modifiée le plus récemment l'emporte
  *                       (document `data/prefs_0`, envoyé à part : une ancienne
@@ -42,6 +43,7 @@ interface LocalSnapshot {
   srs: Row[];           // [event_key, event_source, event_id, ef, interval_days, repetitions, last_played_at, due_at]
   badges: Row[];        // [id, unlocked_at]
   daily: Row[];         // [date, score, events_count, completed]
+  campaign: Row[];      // [stage_id, stars, best_score, completed_at]
   xp: number;
 }
 
@@ -60,6 +62,7 @@ async function readSnapshot(): Promise<LocalSnapshot> {
     srs: await rows('SELECT event_key, event_source, event_id, ef, interval_days, repetitions, last_played_at, due_at FROM event_srs'),
     badges: await rows('SELECT id, unlocked_at FROM badges'),
     daily: await rows('SELECT date, score, events_count, completed FROM daily_played'),
+    campaign: await rows('SELECT stage_id, stars, best_score, completed_at FROM campaign_progress'),
     xp: await getTotalExperience(),
   };
 }
@@ -94,7 +97,7 @@ export async function backupNow(): Promise<boolean> {
 
   const snap = await readSnapshot();
   const parts: { name: string; rows: Row[] }[] = [];
-  (['sessions', 'history', 'srs', 'badges', 'daily'] as const).forEach((table) => {
+  (['sessions', 'history', 'srs', 'badges', 'daily', 'campaign'] as const).forEach((table) => {
     chunk(snap[table], ROWS_PER_PART).forEach((rows, i) => {
       // Firestore n'accepte pas les tableaux imbriqués : chaque ligne est encodée en JSON.
       parts.push({ name: `${table}_${i}`, rows });
@@ -150,7 +153,7 @@ async function readCloud(): Promise<(LocalSnapshot & { prefs: CloudPrefs }) | nu
   const manifest = await getDoc(doc(fb.db, 'users', user.uid));
   if (!manifest.exists()) return null;
   const out: LocalSnapshot & { prefs: CloudPrefs } = {
-    sessions: [], history: [], srs: [], badges: [], daily: [], xp: Number(manifest.data().xp) || 0,
+    sessions: [], history: [], srs: [], badges: [], daily: [], campaign: [], xp: Number(manifest.data().xp) || 0,
     prefs: { updatedAt: null, values: [] },
   };
   const docs = await getDocs(collection(fb.db, 'users', user.uid, 'data'));
@@ -238,6 +241,18 @@ async function mergeIntoLocal(cloud: LocalSnapshot): Promise<void> {
            score = MAX(score, excluded.score),
            events_count = MAX(events_count, excluded.events_count),
            completed = MAX(completed, excluded.completed)`, r,
+      );
+    }
+
+    // Campagne : meilleures étoiles, meilleur score, première date de réussite.
+    for (const r of cloud.campaign) {
+      await db.runAsync(
+        `INSERT INTO campaign_progress (stage_id, stars, best_score, completed_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(stage_id) DO UPDATE SET
+           stars = MAX(stars, excluded.stars),
+           best_score = MAX(best_score, excluded.best_score),
+           completed_at = COALESCE(MIN(completed_at, excluded.completed_at), completed_at, excluded.completed_at)`,
+        [r[0], r[1] ?? 0, r[2] ?? 0, r[3] ?? null],
       );
     }
 

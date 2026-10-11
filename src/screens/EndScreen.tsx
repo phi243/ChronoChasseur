@@ -12,28 +12,26 @@ import { useDialog } from '../components/AppDialog';
 import { useReminderPermission } from '../hooks/useReminderPermission';
 
 import AppIcon, { IconBadge } from '../components/AppIcon';
+import { modeInfo } from '../constants/modes';
 type Props = NativeStackScreenProps<RootStackParamList, 'Resultat'>;
 
-const MODE_TO_KEY: Record<string, string> = {
-  marathon:   'modes.marathon.name',
-  sprint:     'modes.sprint.name',
-  quotidien:  'modes.daily.name',
-  expert:     'modes.expert.name',
-  thematique: 'home.modeTheme',
-  siecle:     'modes.centuryTargeted.name',
-  pays:       'modes.countryTargeted.name',
-  revision:   'home.modeReview',
-  duel:       'modes.duel.name',
-};
+// Libellés : référentiel commun des modes (constants/modes).
 
-function getRankKey(score: number, events: number): string {
+/** Rang de fin de partie : paliers propres à chaque famille de modes. */
+function getRankKey(mode: string, score: number, events: number): string {
   if (events === 0) return 'end.rankBeginner';
-  const avg = score / events;
-  if (avg >= 900) return 'end.rankOracle';
-  if (avg >= 700) return 'end.rankGuardian';
-  if (avg >= 500) return 'end.rankArchivist';
-  if (avg >= 350) return 'end.rankCurious';
-  return 'end.rankApprentice';
+  const ladder = (v: number, steps: [number, number, number, number]) => {
+    if (v >= steps[0]) return 'end.rankOracle';
+    if (v >= steps[1]) return 'end.rankGuardian';
+    if (v >= steps[2]) return 'end.rankArchivist';
+    if (v >= steps[3]) return 'end.rankCurious';
+    return 'end.rankApprentice';
+  };
+  // Frise : cartes bien posées (la partie s'arrête à la 3e erreur).
+  if (mode === 'frise') return ladder(Math.max(0, events - 3), [25, 18, 12, 7]);
+  // Avant ou après : score de la minute.
+  if (mode === 'avantapres') return ladder(score, [900, 600, 350, 150]);
+  return ladder(score / events, [900, 700, 500, 350]);
 }
 
 export default function EndScreen({ route, navigation }: Props) {
@@ -43,8 +41,8 @@ export default function EndScreen({ route, navigation }: Props) {
   const { offerReminderOnce } = useReminderPermission();
   const { mode, filters, totalScore, eventsPlayed, maxStreak, newBadges, isNewBest } = route.params;
   const avg = eventsPlayed > 0 ? Math.round(totalScore / eventsPlayed) : 0;
-  const rank = t(getRankKey(totalScore, eventsPlayed));
-  const modeLabel = t(MODE_TO_KEY[mode] ?? 'modes.marathon.name');
+  const rank = t(getRankKey(mode, totalScore, eventsPlayed));
+  const modeLabel = t(modeInfo(mode).labelKey);
   const canReplay = mode !== 'quotidien';
 
   const [unlockedDetails, setUnlockedDetails] = useState<Badge[]>([]);
@@ -65,11 +63,28 @@ export default function EndScreen({ route, navigation }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const STATS = [
-    { label: t('end.eventsPlayed'),       value: String(eventsPlayed) },
-    { label: t('end.avgScorePerEvent'),   value: t('end.pointsValue', { n: avg }) },
-    { label: t('end.bestStreak'),         value: String(maxStreak) },
-  ];
+  // Modes relatifs : pas de « score moyen par événement », mais des cartes / paires.
+  const STATS = mode === 'frise'
+    ? [
+        { label: t('end.cardsAttempted'), value: String(eventsPlayed) },
+        { label: t('end.bestStreak'),     value: String(maxStreak) },
+      ]
+    : mode === 'avantapres'
+      ? [
+          { label: t('end.pairsPlayed'),  value: String(eventsPlayed) },
+          { label: t('end.bestStreak'),   value: String(maxStreak) },
+        ]
+      : [
+          { label: t('end.eventsPlayed'),       value: String(eventsPlayed) },
+          { label: t('end.avgScorePerEvent'),   value: t('end.pointsValue', { n: avg }) },
+          { label: t('end.bestStreak'),         value: String(maxStreak) },
+        ];
+
+  const replay = () => {
+    if (mode === 'frise') navigation.replace('Frise');
+    else if (mode === 'avantapres') navigation.replace('AvantApres');
+    else navigation.replace('Jeu', { mode, ...(filters ?? {}) });
+  };
 
   const handleShare = async () => {
     try {
@@ -92,7 +107,7 @@ export default function EndScreen({ route, navigation }: Props) {
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
       <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <View style={[styles.topBand, { backgroundColor: colors.primary }]}>
+        <View style={[styles.topBand, { backgroundColor: modeInfo(mode).color }]}>
           <Text style={styles.topMode}>{modeLabel}</Text>
           <Text style={styles.topTitle}>{t('end.gameOver')}</Text>
           <Text style={styles.topScore}>{totalScore.toLocaleString()}</Text>
@@ -152,7 +167,7 @@ export default function EndScreen({ route, navigation }: Props) {
           {canReplay && (
             <TouchableOpacity
               style={[styles.replayBtn, { backgroundColor: colors.primary }]}
-              onPress={() => navigation.replace('Jeu', { mode, ...(filters ?? {}) })}
+              onPress={replay}
             >
               <View style={styles.rowCenter}>
                 <AppIcon name="refresh" size={18} color="#fff" />

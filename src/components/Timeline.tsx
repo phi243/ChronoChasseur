@@ -166,11 +166,13 @@ const Timeline = forwardRef<TimelineHandle, Props>(({
   const boxW = useSharedValue(0);
   const [boxWidth, setBoxWidth] = useState(0);
 
-  // Palier de zoom (puissance de 2) et tronçon visible : seuls déclencheurs de rendu React.
+  // Palier de zoom (quart de puissance de 2 : l'échelle réelle reste à moins de
+  // 19 % du palier, donc les graduations restent denses) et tronçon visible :
+  // seuls déclencheurs de rendu React.
   const [view, setView] = useState({ level: 0, chunk: 0, scale: 1 });
   useAnimatedReaction(
     () => ({
-      level: Math.floor(Math.log2(scale.value)),
+      level: Math.floor(Math.log2(scale.value) * 4),
       chunk: Math.floor(offset.value / CHUNK),
     }),
     (cur, prev) => {
@@ -293,7 +295,7 @@ const Timeline = forwardRef<TimelineHandle, Props>(({
   // ===== Graduations visibles (calculées pour le palier de zoom courant) =====
   const ticks = useMemo(() => {
     if (boxWidth <= 0) return [] as number[];
-    const levelScale = Math.pow(2, view.level);          // ≤ échelle réelle → écart ≥ MIN_TICK_SPACING
+    const levelScale = Math.pow(2, view.level / 4);      // ≤ échelle réelle → écart ≥ palier choisi
     const s = view.scale;
     const margin = boxWidth * 2;
     const fromWX = Math.max(0, (view.chunk * CHUNK - margin) / s);
@@ -304,7 +306,11 @@ const Timeline = forwardRef<TimelineHandle, Props>(({
       if (eraStart + WORLD_ERA < fromWX || eraStart > toWX) continue;
       const span = ERA_MAX[i] - ERA_MIN[i] || 1;
       const pxPerYear = (WORLD_ERA * levelScale) / span;
-      const interval = TICK_INTERVALS.find((v) => v * pxPerYear >= MIN_TICK_SPACING);
+      // Écart minimal : la largeur du plus long libellé de l'ère (« 2000 av. J.-C. »
+      // est plus large que « 1950 ») + une marge, sans descendre sous 64 px.
+      const widest = Math.max(labelWidth(ERA_MIN[i]), labelWidth(ERA_MAX[i]));
+      const minSpacing = Math.max(64, Math.min(MIN_TICK_SPACING, widest + 16));
+      const interval = TICK_INTERVALS.find((v) => v * pxPerYear >= minSpacing);
       let eraTicks = 0;
       if (interval !== undefined) {
         const first = Math.ceil(ERA_MIN[i] / interval) * interval;

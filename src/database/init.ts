@@ -119,6 +119,15 @@ export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
       lang TEXT NOT NULL,
       PRIMARY KEY (date, lang)
     );
+
+    -- Campagne et expéditions : meilleures étoiles / meilleur score par étape.
+    -- stage_id : « c:<ère>:<n> » (campagne) ou « w:<semaine>:<n> » (expédition).
+    CREATE TABLE IF NOT EXISTS campaign_progress (
+      stage_id TEXT PRIMARY KEY,
+      stars INTEGER NOT NULL DEFAULT 0,
+      best_score INTEGER NOT NULL DEFAULT 0,
+      completed_at TEXT
+    );
   `);
 
   // ===== Migrations L8 (idempotentes) =====

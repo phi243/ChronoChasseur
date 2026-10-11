@@ -16,6 +16,8 @@ const MODE_KEYS: { key: string; tabKey: string; color: string }[] = [
   { key: 'sprint',    tabKey: 'leaderboard.tabSprint',   color: '#D85A30' },
   { key: 'quotidien', tabKey: 'leaderboard.tabDaily',    color: '#534AB7' },
   { key: 'expert',    tabKey: 'leaderboard.tabExpert',   color: '#712B13' },
+  { key: 'frise',      tabKey: 'modes.frise.name',        color: '#8A5A2B' },
+  { key: 'avantapres', tabKey: 'modes.avantApres.name',   color: '#B03A6B' },
 ];
 
 const LOCALE_FOR_LANG: Record<string, string> = {

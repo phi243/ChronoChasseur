@@ -58,7 +58,7 @@ Ces empreintes correspondent à ta clé de signature (`credentials/android/keyst
 
 Avec ces règles, chaque joueur connecté ne peut lire et écrire que sa propre sauvegarde ; les invités n'y ont pas accès.
 
-> **Mise à jour 1.8.4** : le fichier `firestore.rules` a changé (sauvegarde des réglages). Si tu as déjà fait cette étape, refais-la une fois avec le nouveau contenu. En attendant, tout fonctionne, sauf la sauvegarde des réglages.
+> **Mises à jour 1.8.4 → 1.9.0** : le fichier `firestore.rules` a changé (réglages, sécurité des salons, campagne). Si tu as déjà fait cette étape, refais-la une fois avec le nouveau contenu. En attendant, tout fonctionne, sauf la sauvegarde des réglages.
 
 ## Étape 6 (facultatif) — Personnaliser l'e-mail « Mot de passe oublié »
 

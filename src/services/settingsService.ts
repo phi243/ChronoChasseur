@@ -359,6 +359,8 @@ export async function resetBadges(): Promise<void> {
 export async function resetAllProgress(): Promise<void> {
   await resetStats();
   await resetBadges();
+  const db = await getDatabase();
+  await db.execAsync('DELETE FROM campaign_progress;');
 }
 
 /**

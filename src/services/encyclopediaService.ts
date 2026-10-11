@@ -1,4 +1,5 @@
 import { getDatabase } from '../database/init';
+import { precisionOnlySql } from '../constants/modes';
 import { ERAS } from '../constants/game';
 import { COUNTRIES, extractCountry } from '../utils/country';
 import { getLanguagePref } from './settingsService';
@@ -105,8 +106,9 @@ export async function listEncyclopediaEvents(
     min_ecart: number;
     plays: number;
   }>(
+    // Meilleur écart : seulement les placements « à l'année » (pas Avant/Après ni Frise).
     `SELECT event_source, event_id,
-            MIN(ecart) AS min_ecart,
+            MIN(CASE WHEN ${precisionOnlySql()} THEN ecart END) AS min_ecart,
             COUNT(*)   AS plays
      FROM event_history
      GROUP BY event_source, event_id`

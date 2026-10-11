@@ -15,6 +15,10 @@ import MultiplayerHomeScreen from '../screens/MultiplayerHomeScreen';
 import MultiplayerLobbyScreen from '../screens/MultiplayerLobbyScreen';
 import MultiplayerGameScreen from '../screens/MultiplayerGameScreen';
 import AccountScreen from '../screens/AccountScreen';
+import AvantApresScreen from '../screens/AvantApresScreen';
+import FriseScreen from '../screens/FriseScreen';
+import CampaignScreen from '../screens/CampaignScreen';
+import StageResultScreen from '../screens/StageResultScreen';
 import { useT } from '../i18n/LanguageContext';
 import { useTheme } from '../theme/ThemeContext';
 
@@ -26,7 +30,8 @@ export interface GameFilters {
   countryKey?: string;
 }
 
-export type GameParams = { mode: string } & GameFilters;
+/** `stageId` : étape de campagne / expédition (mode « campagne »). */
+export type GameParams = { mode: string; stageId?: string } & GameFilters;
 
 export type RootStackParamList = {
   Onboarding: undefined;
@@ -52,6 +57,19 @@ export type RootStackParamList = {
   MultijoueurLobby: { code: string; role: 'host' | 'guest' };
   MultijoueurGame: { code: string; role: 'host' | 'guest' };
   Compte: undefined;
+  /** Modes « relatifs » : partie libre, ou étape de campagne si `stageId`. */
+  AvantApres: { stageId?: string } | undefined;
+  Frise: { stageId?: string } | undefined;
+  Campagne: undefined;
+  EtapeResultat: {
+    stageId: string;
+    stars: number;
+    previousStars: number;
+    score: number;
+    /** Ligne de détail déjà traduite (ex. « 8 bonnes réponses sur 10 »). */
+    detail: string;
+    newBadges?: string[];
+  };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -89,6 +107,10 @@ export default function AppNavigator({ initialRoute }: Props) {
       <Stack.Screen name="MultijoueurLobby" component={MultiplayerLobbyScreen} options={{ title: t('multiplayer.lobbyTitle') }} />
       <Stack.Screen name="MultijoueurGame" component={MultiplayerGameScreen} options={{ headerShown: false }} />
       <Stack.Screen name="Compte" component={AccountScreen} options={{ title: t('account.title') }} />
+      <Stack.Screen name="AvantApres" component={AvantApresScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="Frise" component={FriseScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="Campagne" component={CampaignScreen} options={{ title: t('campaign.title') }} />
+      <Stack.Screen name="EtapeResultat" component={StageResultScreen} options={{ headerShown: false, gestureEnabled: false }} />
     </Stack.Navigator>
   );
 }

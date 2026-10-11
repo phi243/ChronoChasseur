@@ -92,7 +92,7 @@ service cloud.firestore {
       match /data/{part} {
         allow read, delete: if isOwner(userId);
         allow create, update: if isOwner(userId)
-          && part.matches('^(sessions|history|srs|badges|daily|prefs)_[0-9]+$')
+          && part.matches('^(sessions|history|srs|badges|daily|campaign|prefs)_[0-9]+$')
           && request.resource.data.keys().hasOnly(['rows'])
           && request.resource.data.rows is list
           && request.resource.data.rows.size() <= 1500;

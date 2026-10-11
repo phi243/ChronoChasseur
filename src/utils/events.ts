@@ -3,6 +3,7 @@ import { getDatabase } from '../database/init';
 import { getDueEvents } from '../services/repetitionService';
 import { getEraDistribution, getLanguagePref } from '../services/settingsService';
 import { ERAS } from '../constants/game';
+import { precisionOnlySql } from '../constants/modes';
 import { extractCountry } from './country';
 import type { WikiLang } from '../services/wikiEventsService';
 
@@ -129,7 +130,7 @@ export async function getRandomEvent(filter?: EventFilter): Promise<EventData | 
 
     const candidates = await db.getAllAsync<{ id: number }>(
       `SELECT DISTINCT CAST(event_id AS INTEGER) as id FROM event_history
-       WHERE event_source = 'local' AND ecart > 40`
+       WHERE event_source = 'local' AND ecart > 40 AND ${precisionOnlySql()}`
     );
     if (candidates.length > 0) {
       const pick = candidates[Math.floor(Math.random() * candidates.length)];
@@ -307,4 +308,49 @@ export async function recordEventHistory(
      VALUES (?, ?, ?, ?, ?, ?)`,
     [eventId, eventSource, year, ecart, now, mode]
   );
+}
+
+/**
+ * Lot d'événements tirés au hasard (base intégrée + Wikipédia dans la langue
+ * active), pour les modes qui ont besoin de plusieurs cartes d'un coup
+ * (Avant ou après, Construis ta frise, Campagne).
+ *
+ * - `yearMin` / `yearMax` : restreint à une époque ;
+ * - doublons écartés (même titre) ;
+ * - les événements joués récemment passent en dernier, pour varier les parties.
+ */
+export async function getEventPool(opts: {
+  count: number;
+  yearMin?: number;
+  yearMax?: number;
+  lang?: WikiLang;
+}): Promise<EventData[]> {
+  const db = await getDatabase();
+  const lang = opts.lang ?? (getLanguagePref() as WikiLang);
+  const yMin = opts.yearMin ?? -100000;
+  const yMax = opts.yearMax ?? 100000;
+  const limit = Math.max(opts.count * 3, 30);
+  const rows = await db.getAllAsync<any>(
+    `SELECT * FROM (
+       SELECT CAST(id AS TEXT) AS id, title, desc, year, category, difficulty,
+              source_url AS source, 'local' AS _source
+         FROM events WHERE year BETWEEN ? AND ?
+       UNION ALL
+       SELECT id, title, desc, year, category, difficulty, source, 'wiki' AS _source
+         FROM wiki_events WHERE lang = ? AND year BETWEEN ? AND ?
+     ) ORDER BY RANDOM() LIMIT ?`,
+    [yMin, yMax, lang, yMin, yMax, limit],
+  );
+  const recent = await getRecentEventKeys(db, 60);
+  const seenTitles = new Set<string>();
+  const fresh: EventData[] = [];
+  const stale: EventData[] = [];
+  for (const r of rows) {
+    const norm = String(r.title ?? '').trim().toLowerCase();
+    if (!norm || seenTitles.has(norm)) continue;
+    seenTitles.add(norm);
+    const ev: EventData = { ...r, _source: r._source === 'wiki' ? 'wiki' : 'local' };
+    (recent.has(`${ev._source}:${ev.id}`) ? stale : fresh).push(ev);
+  }
+  return [...fresh, ...stale].slice(0, opts.count);
 }
