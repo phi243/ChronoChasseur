@@ -1,5 +1,13 @@
 # Journal des versions — Chrono-Chasseur
 
+## 1.9.1 (build 36)
+
+- **Avant ou après ? et Construis ta frise à deux**, sur le même téléphone et en ligne :
+  - Avant ou après : 8 manches ; chaque joueur reçoit sa propre paire, de même difficulté que celle de l'adversaire (on ne peut pas copier), et les dates se rapprochent de manche en manche.
+  - Construis ta frise : une frise commune, 12 cartes posées à tour de rôle ; chaque carte garde la couleur de son joueur et rapporte plus quand la frise s'allonge.
+- **Duel sur ce téléphone** : choix entre Classique, Avant ou après et Construis ta frise.
+- **Salon en ligne** : choix du mode à la création (Classique, Avant ou après, Construis ta frise, Expert), affiché dans la salle d'attente. Les anciens salons restent compatibles.
+
 ## 1.9.0 (build 35) — nouvelle organisation et nouveaux modes
 
 ### Accueil réorganisé en quatre onglets

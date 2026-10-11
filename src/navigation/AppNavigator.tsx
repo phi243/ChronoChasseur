@@ -19,6 +19,7 @@ import AvantApresScreen from '../screens/AvantApresScreen';
 import FriseScreen from '../screens/FriseScreen';
 import CampaignScreen from '../screens/CampaignScreen';
 import StageResultScreen from '../screens/StageResultScreen';
+import DuoLocalScreen from '../screens/DuoLocalScreen';
 import { useT } from '../i18n/LanguageContext';
 import { useTheme } from '../theme/ThemeContext';
 
@@ -61,6 +62,8 @@ export type RootStackParamList = {
   AvantApres: { stageId?: string } | undefined;
   Frise: { stageId?: string } | undefined;
   Campagne: undefined;
+  /** Duel sur un seul téléphone, modes relatifs. */
+  DuoLocal: { mode: 'avantapres' | 'frise' };
   EtapeResultat: {
     stageId: string;
     stars: number;
@@ -109,6 +112,7 @@ export default function AppNavigator({ initialRoute }: Props) {
       <Stack.Screen name="Compte" component={AccountScreen} options={{ title: t('account.title') }} />
       <Stack.Screen name="AvantApres" component={AvantApresScreen} options={{ headerShown: false }} />
       <Stack.Screen name="Frise" component={FriseScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="DuoLocal" component={DuoLocalScreen} options={{ headerShown: false }} />
       <Stack.Screen name="Campagne" component={CampaignScreen} options={{ title: t('campaign.title') }} />
       <Stack.Screen name="EtapeResultat" component={StageResultScreen} options={{ headerShown: false, gestureEnabled: false }} />
     </Stack.Navigator>

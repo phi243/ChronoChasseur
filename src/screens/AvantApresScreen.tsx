@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, StatusBar, BackHandler, useWindowDimensions,
+  View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, StatusBar, BackHandler,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -10,15 +10,16 @@ import { useT, useLanguage } from '../i18n/LanguageContext';
 import { useDialog } from '../components/AppDialog';
 import ModeHeader from '../components/ModeHeader';
 import AppIcon from '../components/AppIcon';
+import PairBoard from '../components/PairBoard';
 import { getEventPool, recordEventHistory, type EventData } from '../utils/events';
-import { maskYearHints } from '../utils/spoiler';
-import { formatYear, getCategoryColor, getCategoryLabel, getEraLabel } from '../constants/game';
+import { getEraLabel } from '../constants/game';
 import { modeInfo } from '../constants/modes';
 import { getStage, starsForPairs, CHAPTERS } from '../services/campaignService';
 import { addExperience } from '../services/levelService';
 import { play as playSound } from '../services/soundService';
 import { finishFreeGame, finishStage, hapticResult, hapticTap } from '../utils/modeRuntime';
 import type { WikiLang } from '../services/wikiEventsService';
+import { PAIR_LEVELS, pickPair } from '../utils/pairs';
 
 /**
  * « Avant ou après ? » : deux événements, lequel s'est produit en premier ?
@@ -36,50 +37,19 @@ type Props = NativeStackScreenProps<RootStackParamList, 'AvantApres'>;
 
 const GAME_SECONDS = 60;
 const WRONG_PENALTY = 5;
-/** Écarts (en années) visés par niveau en partie libre. */
-const LEVELS = [
-  { min: 300, max: 100000 },
-  { min: 100, max: 299 },
-  { min: 30, max: 99 },
-  { min: 10, max: 29 },
-  { min: 1, max: 9 },
-];
+const LEVELS = PAIR_LEVELS;
 const LEVEL_EVERY = 4;
-const key = (e: EventData) => `${e._source}:${e.id}`;
-
-/** Paire dont l'écart est dans [min, max] ; relâche les contraintes si besoin. */
-function pickPair(pool: EventData[], min: number, max: number, used: Set<string>): [EventData, EventData] | null {
-  const attempt = (lo: number, hi: number, avoidUsed: boolean) => {
-    for (let i = 0; i < 250; i++) {
-      const a = pool[Math.floor(Math.random() * pool.length)];
-      const b = pool[Math.floor(Math.random() * pool.length)];
-      if (a === b || a.year === b.year) continue;
-      const gap = Math.abs(a.year - b.year);
-      if (gap < lo || gap > hi) continue;
-      if (avoidUsed && (used.has(key(a)) || used.has(key(b)))) continue;
-      return [a, b] as [EventData, EventData];
-    }
-    return null;
-  };
-  return attempt(min, max, true)
-    ?? attempt(Math.max(1, Math.floor(min / 3)), max * 3, true)
-    ?? attempt(1, 100000, true)
-    ?? attempt(1, 100000, false);
-}
 
 export default function AvantApresScreen({ route, navigation }: Props) {
   const { colors, theme } = useTheme();
   const t = useT();
   const dialog = useDialog();
   const { language } = useLanguage();
-  const { height } = useWindowDimensions();
   const stage = route.params?.stageId ? getStage(route.params.stageId) : null;
   const isStage = !!stage;
   const color = isStage
     ? CHAPTERS.find((c) => c.key === stage!.chapter)?.color ?? modeInfo('avantapres').color
     : modeInfo('avantapres').color;
-  // Les cartes occupent la hauteur disponible : autant de lignes que l'écran le permet.
-  const descLines = height < 700 ? 2 : height < 820 ? 4 : height < 950 ? 6 : 8;
 
   const [pool, setPool] = useState<EventData[] | null>(null);
   const [pair, setPair] = useState<[EventData, EventData] | null>(null);
@@ -133,9 +103,7 @@ export default function AvantApresScreen({ route, navigation }: Props) {
       const lv = LEVELS[Math.min(LEVELS.length - 1, Math.floor(streakNow / LEVEL_EVERY))];
       min = lv.min; max = lv.max;
     }
-    const pr = pickPair(p, min, max, usedRef.current);
-    if (pr) { usedRef.current.add(key(pr[0])); usedRef.current.add(key(pr[1])); }
-    setPair(pr);
+    setPair(pickPair(p, min, max, usedRef.current));
     setChosen(null);
     setLastPoints(null);
   }, [stage]);
@@ -314,49 +282,7 @@ export default function AvantApresScreen({ route, navigation }: Props) {
           )}
         </View>
 
-        {[0, 1].map((i) => {
-          const ev = pair[i as 0 | 1];
-          const isFirst = i === firstIdx;
-          const picked = chosen === i;
-          const border = !revealed ? colors.border : isFirst ? '#2E8B3E' : picked ? '#C0392B' : colors.border;
-          const catColor = getCategoryColor(ev.category);
-          return (
-            <TouchableOpacity
-              key={`${key(ev)}-${i}`}
-              style={[styles.card, { backgroundColor: colors.surface, borderColor: border, borderWidth: revealed && (isFirst || picked) ? 2.5 : 1 }]}
-              onPress={() => answer(i as 0 | 1)}
-              activeOpacity={0.85}
-              disabled={revealed}
-              accessibilityRole="button"
-              accessibilityLabel={`${maskYearHints(ev.title, ev.year)}`}
-            >
-              <View style={styles.cardTop}>
-                <View style={[styles.catPill, { backgroundColor: catColor + '22', borderColor: catColor }]}>
-                  <Text style={[styles.catTxt, { color: catColor }]}>{getCategoryLabel(ev.category).toUpperCase()}</Text>
-                </View>
-                {revealed && (
-                  <View style={[styles.yearBadge, { backgroundColor: isFirst ? '#2E8B3E' : colors.border }]}>
-                    <Text style={[styles.yearTxt, { color: isFirst ? '#fff' : colors.text }]}>{formatYear(ev.year)}</Text>
-                  </View>
-                )}
-              </View>
-              <Text style={[styles.title, { color: colors.text }]} numberOfLines={3}>
-                {revealed ? ev.title : maskYearHints(ev.title, ev.year)}
-              </Text>
-              {!!ev.desc && (
-                <Text style={[styles.desc, { color: colors.textDim }]} numberOfLines={descLines}>
-                  {revealed ? ev.desc : maskYearHints(ev.desc, ev.year)}
-                </Text>
-              )}
-              {revealed && isFirst && (
-                <View style={styles.firstTag}>
-                  <AppIcon name="checkmark-circle" size={16} color="#2E8B3E" />
-                  <Text style={[styles.firstTagTxt, { color: '#2E8B3E' }]}>{t('avantApres.cameFirst')}</Text>
-                </View>
-              )}
-            </TouchableOpacity>
-          );
-        })}
+        <PairBoard pair={pair} chosen={chosen} onAnswer={answer} />
 
         <View style={styles.footer}>
           {revealed ? (

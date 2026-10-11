@@ -43,6 +43,8 @@ import {
   initFirebase, isFirebaseReady, ensureAnonymousAuth,
 } from '../services/firebaseClient';
 import { isFirebaseConfigured } from '../services/firebaseConfig';
+import OptionSheet, { type SheetOption } from '../components/OptionSheet';
+import { MODE_INFO } from '../constants/modes';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'MultijoueurAccueil'>;
 
@@ -61,6 +63,7 @@ export default function MultiplayerHomeScreen() {
   );
   const [joinCode, setJoinCode] = useState<string>('');
   const [busy, setBusy] = useState<'create' | 'join' | null>(null);
+  const [modeSheet, setModeSheet] = useState(false);
   const [fbReady, setFbReady] = useState<boolean>(isFirebaseReady());
   const [fbConfigured] = useState<boolean>(isFirebaseConfigured());
 
@@ -143,7 +146,21 @@ export default function MultiplayerHomeScreen() {
     setEditing(false);
   };
 
-  const onCreate = async () => {
+  /** Bouton « Créer » : vérifications, puis choix du mode de jeu du salon. */
+  const onCreate = () => {
+    if (!pseudo) {
+      showError(t('multiplayer.pseudoRequired'));
+      setEditing(true);
+      return;
+    }
+    if (!fbReady) {
+      showError(t('multiplayer.firebaseNotReady'));
+      return;
+    }
+    setModeSheet(true);
+  };
+
+  const createWithMode = async (mode: string) => {
     if (!pseudo) {
       showError(t('multiplayer.pseudoRequired'));
       setEditing(true);
@@ -155,7 +172,7 @@ export default function MultiplayerHomeScreen() {
     }
     setBusy('create');
     try {
-      const res = await createRoom(pseudo, language as any);
+      const res = await createRoom(pseudo, language as any, mode);
       navigation.replace('MultijoueurLobby', { code: res.code, role: 'host' });
     } catch (err: any) {
       showError(t(multiplayerErrorKey(err?.message)));
@@ -343,6 +360,19 @@ export default function MultiplayerHomeScreen() {
           </Text>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <OptionSheet
+        visible={modeSheet}
+        title={t('multiplayer.createBtn')}
+        subtitle={t('duo.chooseMode')}
+        onClose={() => setModeSheet(false)}
+        options={([
+          { key: 'classique', icon: 'locate-outline', color: MODE_INFO.marathon.color, title: t('duo.classic'), desc: t('duo.classicOnlineDesc'), onPress: () => createWithMode('classique') },
+          { key: 'avantapres', icon: MODE_INFO.avantapres.icon, color: MODE_INFO.avantapres.color, title: t('modes.avantApres.name'), desc: t('duo.avantApresDesc'), onPress: () => createWithMode('avantapres') },
+          { key: 'frise', icon: MODE_INFO.frise.icon, color: MODE_INFO.frise.color, title: t('modes.frise.name'), desc: t('duo.friseDesc'), onPress: () => createWithMode('frise') },
+          { key: 'expert', icon: MODE_INFO.expert.icon, color: MODE_INFO.expert.color, title: t('modes.expert.name'), desc: t('duo.expertOnlineDesc'), onPress: () => createWithMode('expert') },
+        ] as SheetOption[])}
+      />
     </View>
   );
 }

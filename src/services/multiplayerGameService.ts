@@ -18,7 +18,19 @@ export interface Placement {
   points: number;
 }
 
+/**
+ * Type de partie :
+ *   - 'classic'    : un événement par tour, à dater sur la frise ;
+ *   - 'avantapres' : une paire par tour (events[2t], events[2t+1]) ;
+ *   - 'frise'      : frise commune, events[0] = carte de départ, le tour t pose events[t + 1].
+ * Absent (anciens salons) = 'classic'.
+ */
+export type GameKind = 'classic' | 'avantapres' | 'frise';
+
 export interface GameState {
+  kind?:        GameKind;
+  /** Nombre de tours de la partie (absent = un tour par événement). */
+  totalTurns?:  number;
   currentTurn:  number;
   activePlayer: 'host' | 'guest';
   events:       MultiplayerEvent[];
@@ -55,10 +67,17 @@ export async function startGame(code: string, language: string): Promise<void> {
   if (events.length < 1) {
     throw new Error('no-events');
   }
+  const kind: GameKind = gameMode === 'avantapres' || gameMode === 'frise' ? gameMode : 'classic';
+  const totalTurns = kind === 'avantapres'
+    ? Math.floor(events.length / 2)
+    : kind === 'frise' ? events.length - 1 : events.length;
+  if (totalTurns < 2) throw new Error('no-events');
 
   await updateDoc(roomRef, {
     status: 'playing',
     gameState: {
+      kind,
+      totalTurns,
       currentTurn:  0,
       activePlayer: 'host',
       events,
@@ -122,7 +141,7 @@ export async function submitPlacement(
 
     // Condition de fin de partie basée dynamiquement sur la taille du deck pioché
     let newStatus = data.status;
-    if (gs.currentTurn >= gs.events.length) {
+    if (gs.currentTurn >= (gs.totalTurns ?? gs.events.length)) {
       newStatus = 'finished';
       gs.finishedAt = serverTimestamp();
     }

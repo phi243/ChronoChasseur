@@ -8,6 +8,12 @@ import { getDatabase } from '../database/init';
 import { enrichTitle } from './wikiEventsService';
 import { extractCountry } from '../utils/country';
 import type { WikiLang } from './wikiEventsService';
+import { buildDuoPairs } from '../utils/pairs';
+
+/** Manches d'« Avant ou après ? » en ligne (chaque joueur reçoit sa paire). */
+const ONLINE_PAIR_ROUNDS = 8;
+/** Cartes posées sur la frise commune en ligne (6 chacun). */
+const ONLINE_FRISE_CARDS = 12;
 
 export interface MultiplayerEvent {
   id:       string;
@@ -98,12 +104,7 @@ export async function pickMultiplayerEvents(
     [merged[i], merged[j]] = [merged[j], merged[i]];
   }
 
-  // Détermination de la taille du deck (7 cartes pour le Défi Quotidien, maximum 10 sinon)
-  const targetSize = gameMode === 'quotidien' ? 7 : 10;
-  const deckSize = Math.min(targetSize, merged.length);
-  const picked = merged.slice(0, deckSize);
-
-  return picked.map<MultiplayerEvent>(({ row, src }) => {
+  const toEvent = ({ row, src }: Tagged): MultiplayerEvent => {
     const rawTitle = (row.title ?? '').trim();
     const rawDesc  = (row.desc  ?? '').trim();
     // Texte intact : la carte masque elle-même les indices de date à l'affichage.
@@ -121,5 +122,36 @@ export async function pickMultiplayerEvents(
       category: row.category ?? 'autre',
       source,
     };
-  });
+  };
+
+  // Avant ou après : paires de difficulté égale pour les deux joueurs, aplaties
+  // dans l'ordre des tours (hôte manche 1, invité manche 1, hôte manche 2…).
+  if (gameMode === 'avantapres') {
+    const pool = merged.slice(0, 260).map(toEvent);
+    const pairs = buildDuoPairs(pool, ONLINE_PAIR_ROUNDS);
+    return pairs.flatMap((p) => p);
+  }
+
+  // Frise commune : carte de départ à l'année médiane, puis des années toutes différentes.
+  if (gameMode === 'frise') {
+    const pool = merged.slice(0, 80).map(toEvent);
+    const sample = pool.slice(0, 20);
+    const years = sample.map((e) => e.year).sort((a, b) => a - b);
+    const median = years[Math.floor(years.length / 2)];
+    const anchor = sample.reduce((best, e) => (Math.abs(e.year - median) < Math.abs(best.year - median) ? e : best), sample[0]);
+    const usedYears = new Set([anchor.year]);
+    const cards: MultiplayerEvent[] = [];
+    for (const e of pool) {
+      if (cards.length >= ONLINE_FRISE_CARDS) break;
+      if (e === anchor || usedYears.has(e.year)) continue;
+      usedYears.add(e.year);
+      cards.push(e);
+    }
+    return [anchor, ...cards];
+  }
+
+  // Détermination de la taille du deck (7 cartes pour le Défi Quotidien, maximum 10 sinon)
+  const targetSize = gameMode === 'quotidien' ? 7 : 10;
+  const deckSize = Math.min(targetSize, merged.length);
+  return merged.slice(0, deckSize).map(toEvent);
 }

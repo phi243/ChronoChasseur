@@ -1107,6 +1107,24 @@ const zh = {
       },
     },
   },
+  duo: {
+    chooseMode: '选择游戏模式',
+    classic: '经典',
+    classicDesc: '5 轮：双方把同一张卡牌放到时间轴上，更准确的一方获胜。',
+    classicOnlineDesc: '轮流把 10 张卡牌放到时间轴上。',
+    expertOnlineDesc: '无提示、事件更古老的经典模式。',
+    avantApresDesc: '8 轮：每人各有一组难度相同的事件。哪个更早？',
+    friseDesc: '两人共用一条时间线：轮流放置 12 张卡牌。',
+    handTo: '轮到{{player}}',
+    correctPairs: '答对：{{n}} / {{total}}',
+    correctCards: '放对的卡牌：{{n}} / {{total}}',
+    oppAnswering: '对手正在思考自己的那组事件……',
+    oppRight: '对手答对了（+{{n}}）',
+    oppWrong: '对手答错了',
+    oppPlacing: '对手正在放置这张卡牌……',
+    oppPlacedRight: '对手：放对了（+{{n}}）',
+    oppPlacedWrong: '对手：放错了，发生在 {{year}}',
+  },
 };
 
 export default zh;

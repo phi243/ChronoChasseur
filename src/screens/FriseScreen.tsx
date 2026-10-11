@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, StatusBar, BackHandler, ScrollView,
-  useWindowDimensions,
+  View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, StatusBar, BackHandler,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -11,9 +10,9 @@ import { useT, useLanguage } from '../i18n/LanguageContext';
 import { useDialog } from '../components/AppDialog';
 import ModeHeader from '../components/ModeHeader';
 import AppIcon from '../components/AppIcon';
+import FriseBoard from '../components/FriseBoard';
 import { getEventPool, recordEventHistory, type EventData } from '../utils/events';
-import { maskYearHints } from '../utils/spoiler';
-import { formatYear, getCategoryColor, getCategoryLabel, getEraLabel } from '../constants/game';
+import { formatYear, getEraLabel } from '../constants/game';
 import { modeInfo } from '../constants/modes';
 import { getStage, starsForFrise, FRISE_STAGE_MISTAKES, CHAPTERS } from '../services/campaignService';
 import { addExperience } from '../services/levelService';
@@ -36,15 +35,8 @@ import type { WikiLang } from '../services/wikiEventsService';
 type Props = NativeStackScreenProps<RootStackParamList, 'Frise'>;
 
 const LIVES = FRISE_STAGE_MISTAKES + 1;
-const SLOT_H = 46;
-const ROW_H = 66;
 const key = (e: EventData) => `${e._source}:${e.id}`;
 
-/** Première phrase utile de la description (les titres Wikipédia seuls, « Prusse », sont trop vagues). */
-function summary(ev: EventData): string {
-  const first = String(ev.desc ?? '').split(/\n+/).map((l) => l.trim()).find((l) => l.length > 0) ?? '';
-  return first.replace(/^[a-zà-ÿ]/, (c) => c.toUpperCase());
-}
 
 interface Placed { ev: EventData; anchor?: boolean }
 
@@ -53,7 +45,6 @@ export default function FriseScreen({ route, navigation }: Props) {
   const t = useT();
   const dialog = useDialog();
   const { language } = useLanguage();
-  const { height } = useWindowDimensions();
   const stage = route.params?.stageId ? getStage(route.params.stageId) : null;
   const isStage = !!stage;
   const color = isStage
@@ -67,13 +58,11 @@ export default function FriseScreen({ route, navigation }: Props) {
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
   const [reveal, setReveal] = useState<{ ok: boolean; index: number; points: number } | null>(null);
-  const [expanded, setExpanded] = useState(false);
 
   const poolRef = useRef<EventData[]>([]);
   const usedRef = useRef<Set<string>>(new Set());
   const stats = useRef({ score: 0, attempts: 0, correct: 0, mistakes: 0, bestStreak: 0 });
   const endingRef = useRef(false);
-  const scrollRef = useRef<ScrollView>(null);
 
   const lang = language as WikiLang;
   const yearMin = stage?.yearMin;
@@ -184,14 +173,9 @@ export default function FriseScreen({ route, navigation }: Props) {
     setScore(s.score);
     if (!ok) setLives((l) => l - 1);
     setReveal({ ok, index: trueIndex, points: pts });
-    setExpanded(false);
     recordEventHistory(String(current.id), current._source ?? 'local', y, ecart, 'frise').catch(() => {});
     addExperience(ok ? 5 : 1).catch(() => {});
 
-    // Fait défiler jusqu'à la carte posée.
-    setTimeout(() => {
-      scrollRef.current?.scrollTo({ y: Math.max(0, trueIndex * (SLOT_H + ROW_H) - 120), animated: true });
-    }, 60);
   };
 
   const continueGame = async () => {
@@ -263,8 +247,6 @@ export default function FriseScreen({ route, navigation }: Props) {
     </View>
   );
 
-  const cardDescLines = height < 700 ? 2 : 3;
-  const yearText = (y: number) => formatYear(y);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
@@ -272,153 +254,30 @@ export default function FriseScreen({ route, navigation }: Props) {
       <ModeHeader color={color} label={label} onQuit={onQuit} center={headerCenter} score={score} />
 
       <View style={styles.inner}>
-        {/* Carte à placer (ou résultat du dernier placement) */}
-        {reveal ? (
-          <View style={[styles.feedbackCard, { backgroundColor: colors.surface, borderColor: reveal.ok ? '#2E8B3E' : '#C0392B' }]}>
-            <View style={styles.feedbackRow}>
-              <AppIcon name={reveal.ok ? 'checkmark-circle' : 'close-circle'} size={22} color={reveal.ok ? '#2E8B3E' : '#C0392B'} />
-              <Text style={[styles.feedbackTitle, { color: reveal.ok ? '#2E8B3E' : '#C0392B' }]}>
-                {reveal.ok ? t('frise.right', { n: reveal.points }) : t('frise.wrong', { year: yearText(placed[reveal.index].ev.year) })}
-              </Text>
-            </View>
-            <Text style={[styles.feedbackSub, { color: colors.text, fontWeight: '700' }]} numberOfLines={2}>
-              {placed[reveal.index].ev.title}
-            </Text>
-            {!!summary(placed[reveal.index].ev) && (
-              <Text style={[styles.feedbackSub, { color: colors.textDim }]} numberOfLines={3}>
-                {summary(placed[reveal.index].ev)}
-              </Text>
-            )}
-            <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: color, alignSelf: 'stretch' }]} onPress={continueGame}>
-              <Text style={styles.primaryTxt}>{t('common.next')}</Text>
-            </TouchableOpacity>
-          </View>
-        ) : current ? (
-          <TouchableOpacity
-            activeOpacity={0.9}
-            onPress={() => setExpanded((v) => !v)}
-            style={[styles.currentCard, { backgroundColor: colors.surface, borderColor: color }]}
-            accessibilityHint={t('frise.tapToRead')}
-          >
-            <View style={styles.cardTop}>
-              <View style={[styles.catPill, { backgroundColor: getCategoryColor(current.category) + '22', borderColor: getCategoryColor(current.category) }]}>
-                <Text style={[styles.catTxt, { color: getCategoryColor(current.category) }]}>{getCategoryLabel(current.category).toUpperCase()}</Text>
-              </View>
-              <Text style={[styles.instruction, { color }]}>{t('frise.instruction')}</Text>
-            </View>
-            <Text style={[styles.currentTitle, { color: colors.text }]} numberOfLines={expanded ? undefined : 2}>
-              {maskYearHints(current.title, current.year)}
-            </Text>
-            {!!current.desc && (
-              <Text style={[styles.currentDesc, { color: colors.textDim }]} numberOfLines={expanded ? 12 : cardDescLines}>
-                {maskYearHints(current.desc, current.year)}
-              </Text>
-            )}
-          </TouchableOpacity>
-        ) : null}
-
-        {/* La frise : emplacements et cartes posées, du plus ancien au plus récent */}
-        <ScrollView ref={scrollRef} style={styles.frise} contentContainerStyle={styles.friseContent}>
-          {placed.map((p, i) => (
-            <React.Fragment key={key(p.ev)}>
-              <Slot
-                disabled={!!reveal}
-                color={color}
-                label={i === 0 ? t('frise.slotBefore', { year: yearText(p.ev.year) }) : t('frise.slotBetween', { a: yearText(placed[i - 1].ev.year), b: yearText(p.ev.year) })}
-                onPress={() => place(i)}
-              />
-              <PlacedRow
-                ev={p.ev}
-                anchor={!!p.anchor}
-                highlight={reveal && reveal.index === i ? (reveal.ok ? 'ok' : 'ko') : null}
-                anchorLabel={t('frise.anchor')}
-              />
-            </React.Fragment>
-          ))}
-          <Slot
-            disabled={!!reveal}
-            color={color}
-            label={t('frise.slotAfter', { year: yearText(placed[placed.length - 1]?.ev.year ?? 0) })}
-            onPress={() => place(placed.length)}
-          />
-        </ScrollView>
+        <FriseBoard
+          placed={placed}
+          current={current}
+          color={color}
+          onPlace={place}
+          reveal={reveal ? {
+            ok: reveal.ok,
+            index: reveal.index,
+            headline: reveal.ok ? t('frise.right', { n: reveal.points }) : t('frise.wrong', { year: formatYear(placed[reveal.index].ev.year) }),
+            action: { label: t('common.next'), onPress: continueGame },
+          } : null}
+        />
       </View>
     </SafeAreaView>
-  );
-}
-
-function Slot({ label, onPress, disabled, color }: { label: string; onPress: () => void; disabled: boolean; color: string }) {
-  const { colors } = useTheme();
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      disabled={disabled}
-      activeOpacity={0.7}
-      style={[styles.slot, { borderColor: disabled ? colors.border : color, opacity: disabled ? 0.35 : 1 }]}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-    >
-      <AppIcon name="add-circle-outline" size={16} color={disabled ? colors.textDim : color} />
-      <Text style={[styles.slotTxt, { color: disabled ? colors.textDim : color }]} numberOfLines={1}>{label}</Text>
-    </TouchableOpacity>
-  );
-}
-
-function PlacedRow({ ev, anchor, highlight, anchorLabel }: {
-  ev: EventData; anchor: boolean; highlight: 'ok' | 'ko' | null; anchorLabel: string;
-}) {
-  const { colors } = useTheme();
-  const border = highlight === 'ok' ? '#2E8B3E' : highlight === 'ko' ? '#C0392B' : colors.border;
-  return (
-    <View style={[styles.row, { backgroundColor: colors.surface, borderColor: border, borderWidth: highlight ? 2 : 1 }]}>
-      <View style={[styles.yearPill, { backgroundColor: highlight === 'ko' ? '#C0392B' : highlight === 'ok' ? '#2E8B3E' : '#1B2A44' }]}>
-        <Text style={styles.yearPillTxt}>{formatYear(ev.year)}</Text>
-      </View>
-      <View style={{ flex: 1 }}>
-        <Text style={[styles.rowTitle, { color: colors.text }]} numberOfLines={2}>{ev.title}</Text>
-        {!!summary(ev) && summary(ev).toLowerCase() !== ev.title.toLowerCase() && (
-          <Text style={[styles.rowDesc, { color: colors.textDim }]} numberOfLines={2}>{summary(ev)}</Text>
-        )}
-        {anchor && <Text style={[styles.anchorTxt, { color: colors.textDim }]}>{anchorLabel}</Text>}
-      </View>
-    </View>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   centerAll: { justifyContent: 'center', alignItems: 'center' },
-  inner: { flex: 1, width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 12, gap: 10 },
+  inner: { flex: 1, width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 12 },
   headerCenter: { alignItems: 'center', gap: 2 },
   hearts: { flexDirection: 'row', gap: 4 },
   progressTxt: { fontSize: 12, fontWeight: '700' },
-  currentCard: { borderRadius: 16, borderWidth: 2, padding: 14, gap: 6 },
-  cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  catPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, borderWidth: 1 },
-  catTxt: { fontSize: 9, fontWeight: '700', letterSpacing: 0.5 },
-  instruction: { fontSize: 11, fontWeight: '700', flexShrink: 1, textAlign: 'right' },
-  currentTitle: { fontSize: 16, fontWeight: '700', lineHeight: 21 },
-  currentDesc: { fontSize: 13, lineHeight: 18 },
-  feedbackCard: { borderRadius: 16, borderWidth: 2, padding: 14, gap: 8 },
-  feedbackRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  feedbackTitle: { fontSize: 16, fontWeight: '800', flexShrink: 1 },
-  feedbackSub: { fontSize: 13 },
-  frise: { flex: 1 },
-  friseContent: { paddingBottom: 24 },
-  slot: {
-    height: SLOT_H - 8, marginVertical: 4, borderRadius: 10, borderWidth: 1.5, borderStyle: 'dashed',
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 10,
-  },
-  slotTxt: { fontSize: 12, fontWeight: '700' },
-  row: {
-    minHeight: ROW_H, borderRadius: 12, flexDirection: 'row', alignItems: 'center', gap: 10,
-    paddingHorizontal: 10, paddingVertical: 8,
-  },
-  yearPill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, minWidth: 64, alignItems: 'center' },
-  yearPillTxt: { color: '#fff', fontSize: 13, fontWeight: '800' },
-  rowTitle: { fontSize: 14, fontWeight: '700', lineHeight: 19 },
-  rowDesc: { fontSize: 12, lineHeight: 16, marginTop: 2 },
-  anchorTxt: { fontSize: 11, marginTop: 2, fontStyle: 'italic' },
   primaryBtn: { borderRadius: 12, paddingVertical: 13, paddingHorizontal: 36, alignItems: 'center', minWidth: 200 },
   primaryTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
   emptyTitle: { fontSize: 18, fontWeight: '800', marginTop: 14, textAlign: 'center' },

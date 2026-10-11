@@ -1107,6 +1107,24 @@ const tr = {
       },
     },
   },
+  duo: {
+    chooseMode: 'Oyun modunu seç',
+    classic: 'Klasik',
+    classicDesc: '5 tur: ikiniz de aynı kartı çizelgeye yerleştirin, en isabetli kazanır.',
+    classicOnlineDesc: 'Sırayla çizelgeye yerleştirilecek 10 kart.',
+    expertOnlineDesc: 'İpucusuz ve daha eski olaylarla klasik.',
+    avantApresDesc: '8 tur: herkese aynı zorlukta kendi çifti. Hangisi daha eski?',
+    friseDesc: 'İkiniz için tek çizelge: sırayla 12 kart yerleştirin.',
+    handTo: 'Sıra {{player}}\'de',
+    correctPairs: 'Doğru cevaplar: {{n}} / {{total}}',
+    correctCards: 'Doğru yerleştirilen kartlar: {{n}} / {{total}}',
+    oppAnswering: 'Rakibin kendi çifti üzerinde düşünüyor…',
+    oppRight: 'Rakibin bildi (+{{n}})',
+    oppWrong: 'Rakibin yanıldı',
+    oppPlacing: 'Rakibin bu kartı yerleştiriyor…',
+    oppPlacedRight: 'Rakip: doğru yer (+{{n}})',
+    oppPlacedWrong: 'Rakip: kaçtı, {{year}} yılındaydı',
+  },
 };
 
 export default tr;

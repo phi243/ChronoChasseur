@@ -38,6 +38,7 @@ import { calculateScore } from '../utils/scoring';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 
 import AppIcon, { IconBadge } from '../components/AppIcon';
+import OnlineRelativeBoard from '../components/OnlineRelativeBoard';
 /** Durée d'affichage du feedback (vraie année + points) après placement. */
 const FEEDBACK_MS = 1800;
 /** Écart max (ans) pour qu'un placement soit compté comme « correct ». */
@@ -273,6 +274,8 @@ export default function MultiplayerGameScreen() {
   }
 
   // 4) Partie en cours.
+  const isRelative = gameState.kind === 'avantapres' || gameState.kind === 'frise';
+  const totalTurns = gameState.totalTurns ?? gameState.events.length;
   const isMyTurn = gameState.activePlayer === role && !feedback;
   const currentEvent = gameState.events[gameState.currentTurn];
 
@@ -290,7 +293,7 @@ export default function MultiplayerGameScreen() {
         <View style={styles.headerRow}>
           <View style={{ flex: 1 }}>
             <Text style={[styles.turnTxt, { color: colors.text }]}>
-              {t('multiplayer.game.turn', { n: gameState.currentTurn + 1, total: gameState.events.length })}
+              {t('multiplayer.game.turn', { n: Math.min(gameState.currentTurn + 1, totalTurns), total: totalTurns })}
             </Text>
             <Text style={[styles.statusTxt, { color: isMyTurn ? colors.primary : '#D85A30' }]}>
               {feedback
@@ -320,6 +323,14 @@ export default function MultiplayerGameScreen() {
         </View>
       </View>
 
+      {isRelative ? (
+        <OnlineRelativeBoard
+          gameState={gameState}
+          role={role}
+          onSubmit={(eventIndex, guessed, correct, points) => submitPlacement(code, role, eventIndex, guessed, correct, points)}
+        />
+      ) : (
+      <>
       <View style={styles.timelineContainer}>
         <Timeline ref={timelineRef} highlight={overDrop} />
       </View>
@@ -372,6 +383,9 @@ export default function MultiplayerGameScreen() {
           </View>
         )}
       </View>
+
+      </>
+      )}
 
       <DateInputModal
         visible={dateInputVisible}

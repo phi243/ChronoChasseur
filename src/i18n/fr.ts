@@ -1115,6 +1115,24 @@ const fr = {
       },
     },
   },
+  duo: {
+    chooseMode: 'Choisis le mode de jeu',
+    classic: 'Classique',
+    classicDesc: '5 manches : chacun place la même carte sur la frise, le plus précis gagne.',
+    classicOnlineDesc: '10 cartes à placer sur la frise, chacun son tour.',
+    expertOnlineDesc: 'Classique sans indice, avec des événements plus anciens.',
+    avantApresDesc: '8 manches : chacun sa paire, de même difficulté. Lequel est le plus ancien ?',
+    friseDesc: 'Une seule frise pour deux : posez 12 cartes à tour de rôle.',
+    handTo: 'Au tour de {{player}}',
+    correctPairs: 'Bonnes réponses : {{n}} / {{total}}',
+    correctCards: 'Cartes bien placées : {{n}} / {{total}}',
+    oppAnswering: 'Ton adversaire réfléchit à sa paire…',
+    oppRight: 'Ton adversaire a trouvé (+{{n}})',
+    oppWrong: 'Ton adversaire s\'est trompé',
+    oppPlacing: 'Ton adversaire place cette carte…',
+    oppPlacedRight: 'Adversaire : bien placé (+{{n}})',
+    oppPlacedWrong: 'Adversaire : raté, c\'était en {{year}}',
+  },
 };
 
 export default fr;

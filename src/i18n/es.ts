@@ -1107,6 +1107,24 @@ const es = {
       },
     },
   },
+  duo: {
+    chooseMode: 'Elige el modo de juego',
+    classic: 'Clásico',
+    classicDesc: '5 rondas: ambos colocan la misma carta en la línea, gana el más preciso.',
+    classicOnlineDesc: '10 cartas por colocar en la línea, por turnos.',
+    expertOnlineDesc: 'Clásico sin pistas y con eventos más antiguos.',
+    avantApresDesc: '8 rondas: cada uno su pareja, de igual dificultad. ¿Cuál es más antiguo?',
+    friseDesc: 'Una sola línea para dos: colocad 12 cartas por turnos.',
+    handTo: 'Turno de {{player}}',
+    correctPairs: 'Respuestas correctas: {{n}} / {{total}}',
+    correctCards: 'Cartas bien colocadas: {{n}} / {{total}}',
+    oppAnswering: 'Tu rival piensa en su pareja…',
+    oppRight: 'Tu rival acertó (+{{n}})',
+    oppWrong: 'Tu rival se equivocó',
+    oppPlacing: 'Tu rival está colocando esta carta…',
+    oppPlacedRight: 'Rival: bien colocada (+{{n}})',
+    oppPlacedWrong: 'Rival: fallo, fue en {{year}}',
+  },
 };
 
 export default es;

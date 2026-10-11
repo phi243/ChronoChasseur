@@ -23,6 +23,8 @@ const ROOM_MODE_KEYS: Record<string, string> = {
   thematique: 'home.modeTheme',
   siecle:     'modes.centuryTargeted.name',
   pays:       'modes.countryTargeted.name',
+  avantapres: 'modes.avantApres.name',
+  frise:      'modes.frise.name',
 };
 
 /** Description lisible du mode et du filtre choisis par l'hôte. */

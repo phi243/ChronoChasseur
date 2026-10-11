@@ -76,7 +76,7 @@ export default function HomeScreen() {
     next: null, seals: 0, stars: 0, expedition: false,
   });
   const [loadingMore, setLoadingMore] = useState(false);
-  const [sheet, setSheet] = useState<'custom' | 'friends' | null>(null);
+  const [sheet, setSheet] = useState<'custom' | 'friends' | 'duo' | null>(null);
   const [isGuest, setIsGuest] = useState(describeAccount().isGuest);
 
   useEffect(() => {
@@ -176,8 +176,15 @@ export default function HomeScreen() {
     { key: 'expert', icon: MODE_INFO.expert.icon, color: MODE_INFO.expert.color, title: t('modes.expert.name'), desc: t('modes.expert.desc'), onPress: () => openMode('expert') },
   ];
   const friendsOptions: SheetOption[] = [
-    { key: 'duel', icon: 'phone-portrait-outline', color: MODE_INFO.duel.color, title: t('play.friendsLocal'), desc: t('modes.duel.desc'), onPress: () => navigation.navigate('Duel') },
+    { key: 'duel', icon: 'phone-portrait-outline', color: MODE_INFO.duel.color, title: t('play.friendsLocal'), desc: t('modes.duel.desc'), onPress: () => setSheet('duo') },
     { key: 'online', icon: 'globe-outline', color: '#A04D1F', title: t('play.friendsOnline'), desc: t('home.multiplayerSub'), onPress: () => navigation.navigate('MultijoueurAccueil') },
+  ];
+
+  // Duel sur ce téléphone : choix du mode.
+  const duoOptions: SheetOption[] = [
+    { key: 'classic', icon: 'locate-outline', color: MODE_INFO.duel.color, title: t('duo.classic'), desc: t('duo.classicDesc'), onPress: () => navigation.navigate('Duel') },
+    { key: 'avantapres', icon: MODE_INFO.avantapres.icon, color: MODE_INFO.avantapres.color, title: t('modes.avantApres.name'), desc: t('duo.avantApresDesc'), onPress: () => navigation.navigate('DuoLocal', { mode: 'avantapres' }) },
+    { key: 'frise', icon: MODE_INFO.frise.icon, color: MODE_INFO.frise.color, title: t('modes.frise.name'), desc: t('duo.friseDesc'), onPress: () => navigation.navigate('DuoLocal', { mode: 'frise' }) },
   ];
 
   const dayLabel = new Date().toLocaleDateString(language, { day: 'numeric', month: 'long' });
@@ -476,6 +483,13 @@ export default function HomeScreen() {
         title={t('play.custom')}
         subtitle={t('play.customSub')}
         options={customOptions}
+        onClose={() => setSheet(null)}
+      />
+      <OptionSheet
+        visible={sheet === 'duo'}
+        title={t('play.friendsLocal')}
+        subtitle={t('duo.chooseMode')}
+        options={duoOptions}
         onClose={() => setSheet(null)}
       />
       <OptionSheet

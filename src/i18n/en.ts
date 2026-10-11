@@ -1109,6 +1109,24 @@ const en = {
       },
     },
   },
+  duo: {
+    chooseMode: 'Choose the game mode',
+    classic: 'Classic',
+    classicDesc: '5 rounds: both place the same card on the timeline, the closest wins.',
+    classicOnlineDesc: '10 cards to place on the timeline, taking turns.',
+    expertOnlineDesc: 'Classic with no hints and older events.',
+    avantApresDesc: '8 rounds: each player gets their own pair of equal difficulty. Which is older?',
+    friseDesc: 'One timeline for two: place 12 cards, taking turns.',
+    handTo: '{{player}}\'s turn',
+    correctPairs: 'Correct answers: {{n}} / {{total}}',
+    correctCards: 'Cards placed correctly: {{n}} / {{total}}',
+    oppAnswering: 'Your opponent is thinking about their pair…',
+    oppRight: 'Your opponent got it (+{{n}})',
+    oppWrong: 'Your opponent got it wrong',
+    oppPlacing: 'Your opponent is placing this card…',
+    oppPlacedRight: 'Opponent: well placed (+{{n}})',
+    oppPlacedWrong: 'Opponent: missed, it was in {{year}}',
+  },
 };
 
 export default en;
