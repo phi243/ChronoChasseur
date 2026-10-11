@@ -32,7 +32,8 @@ export interface AccountInfo {
 /** Codes d'erreur renvoyés à l'interface (traduits via `account.errors.*`). */
 export type AccountError =
   | 'cancelled' | 'email-in-use' | 'invalid-email' | 'weak-password' | 'wrong-credentials'
-  | 'network' | 'too-many-requests' | 'recent-login' | 'google-unavailable' | 'not-ready' | 'unknown';
+  | 'network' | 'too-many-requests' | 'recent-login' | 'google-unavailable' | 'not-ready'
+  | 'not-enabled' | 'unknown';
 
 export class AccountServiceError extends Error {
   constructor(public code: AccountError) { super(code); }
@@ -55,7 +56,11 @@ function mapError(err: any): AccountServiceError {
     case 'auth/network-request-failed': return new AccountServiceError('network');
     case 'auth/too-many-requests': return new AccountServiceError('too-many-requests');
     case 'auth/requires-recent-login': return new AccountServiceError('recent-login');
-    default: return new AccountServiceError('unknown');
+    case 'auth/operation-not-allowed':
+    case 'auth/admin-restricted-operation': return new AccountServiceError('not-enabled');
+    default:
+      console.warn('[account] erreur non gérée', code || err);
+      return new AccountServiceError('unknown');
   }
 }
 

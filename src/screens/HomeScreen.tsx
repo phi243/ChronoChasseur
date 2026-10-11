@@ -7,7 +7,7 @@ import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { getBestScore } from '../database/sessions';
 import {
-  countAvailableEvents, ensureEnoughEventsForLang, hasPlayedTodayChallenge,
+  countAvailableEvents, countPlayableEvents, ensureEnoughEventsForLang, hasPlayedTodayChallenge,
 } from '../services/wikiEventsService';
 import { useTheme } from '../theme/ThemeContext';
 import { getTotalExperience, getLevel, getTitleKey, getXPForLevel } from '../services/levelService';
@@ -63,6 +63,7 @@ export default function HomeScreen() {
   const { language } = useLanguage();
 
   const [eventCount, setEventCount] = useState(0);
+  const [playableCount, setPlayableCount] = useState(0);
   const [bestScores, setBestScores] = useState<Record<string, number>>({});
   const [dailyDone, setDailyDone] = useState(false);
   const [xp, setXp] = useState(0);
@@ -91,6 +92,7 @@ export default function HomeScreen() {
     const lang = language as WikiLang;
     const count = await countAvailableEvents(lang);
     setEventCount(count);
+    setPlayableCount(await countPlayableEvents(lang));
 
     const scores: Record<string, number> = {};
     for (const m of ['marathon', 'sprint', 'quotidien']) {
@@ -106,7 +108,10 @@ export default function HomeScreen() {
       setLoadingMore(true);
       ensureEnoughEventsForLang(lang, TARGET_EVENTS, (n) => setEventCount(n))
         .catch(() => {})
-        .finally(() => setLoadingMore(false));
+        .finally(() => {
+          setLoadingMore(false);
+          countPlayableEvents(lang).then(setPlayableCount).catch(() => {});
+        });
     }
   }, [language]);
 
@@ -214,7 +219,7 @@ export default function HomeScreen() {
 
           <View style={[styles.countBadge, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={[styles.countText, { color: colors.textDim }]}>
-              {t('home.eventsAvailable', { n: eventCount })}
+              {t('home.eventsAvailable', { n: playableCount.toLocaleString() })}
               {downloading ? ` — ${t('home.loadingForLang', { lang: langLabel })}` : ''}
             </Text>
           </View>

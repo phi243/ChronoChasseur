@@ -136,7 +136,7 @@ export default function DuelScreen({ navigation }: Props) {
     setP1Total((p) => p + s1);
     setP2Total((p) => p + s2);
     setPhase('round_result');
-    timelineRef.current?.scrollToYear(currentEvent.year);
+    timelineRef.current?.showYears(p1Year, p2y, currentEvent.year);
 
     recordEventHistory(String(currentEvent.id), currentEvent._source ?? 'local', currentEvent.year, Math.min(e1, e2))
       .catch(() => {});

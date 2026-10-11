@@ -49,6 +49,7 @@ function centuryOf(year: number): number {
 const YEAR_PREFIX = [
   'en', 'vers', 'dès', 'depuis', 'jusqu\'en', 'an', 'l\'an', 'année', 'courant',
   'in', 'since', 'until', 'till', 'around', 'circa', 'c.', 'ca.', 'year',
+  'ad', 'a.d.', 'anno', 'bc', 'bce', 'ce',
   'año', 'hacia', 'desde', 'hasta',
 ];
 // Unité juste après le nombre (« en 300 ans », « 200 soldats ») → ce n'est pas une date.
@@ -114,6 +115,12 @@ export function maskYearHints(text: string, year: number): string {
     if (/\d[\s.,]$/.test(before) || /[\d\p{L}]$/u.test(before)) return all;
     const after = str.slice(offset + all.length, offset + all.length + 2);
     if (/^[.,]\d/.test(after) || /^\s?%/.test(after)) return all;
+
+    // Décennie notée « 1780s », « 0s », « 1910's » : masquée si proche de la bonne décennie.
+    if (suffix && /^['’]?s$/.test(suffix)) {
+      const decade = Math.floor(absYear / 10) * 10;
+      return Math.abs(n - decade) <= 20 ? MASK : all;
+    }
 
     const near = n === absYear || Math.abs(n - absYear) <= YEAR_WINDOW;
     if (!near) return all;

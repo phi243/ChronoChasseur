@@ -10,7 +10,8 @@ import type { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
 import { setOnboardingCompleted } from '../services/settingsService';
-import { calculateScore } from '../utils/scoring';
+import { calculateScore, formatYearSpan } from '../utils/scoring';
+import { END_YEAR } from '../constants/game';
 
 /**
  * OnboardingScreen interactif (L9 Pack C)
@@ -41,14 +42,15 @@ const TUTORIAL_EVENT = {
 };
 
 const CENTURY_OPTIONS = [
-  { yearStart: -3000, yearEnd: -1,   labelKey: 'tutorial.centuryAntiquity' },
-  { yearStart: 500,  yearEnd: 1300, labelKey: 'tutorial.centuryMedieval'   },
-  { yearStart: 1300, yearEnd: 1500, labelKey: 'tutorial.centuryLateMed'    },
+  // Tranches contiguës : aucune année entre -3000 et aujourd'hui n'est oubliée.
+  { yearStart: -3000, yearEnd: 400,  labelKey: 'tutorial.centuryAntiquity' },
+  { yearStart: 400,   yearEnd: 1100, labelKey: 'tutorial.centuryMedieval'  },
+  { yearStart: 1100,  yearEnd: 1500, labelKey: 'tutorial.centuryLateMed'   },
   { yearStart: 1500, yearEnd: 1700, labelKey: 'tutorial.centuryRenaissance' },
   { yearStart: 1700, yearEnd: 1800, labelKey: 'tutorial.century18' },
   { yearStart: 1800, yearEnd: 1900, labelKey: 'tutorial.century19' },
   { yearStart: 1900, yearEnd: 2000, labelKey: 'tutorial.century20' },
-  { yearStart: 2000, yearEnd: 2099, labelKey: 'tutorial.century21' },
+  { yearStart: 2000, yearEnd: END_YEAR + 1, labelKey: 'tutorial.century21' },
 ];
 
 function decadesIn(century: { yearStart: number; yearEnd: number }) {
@@ -256,7 +258,7 @@ export default function OnboardingScreen() {
             <Text style={[styles.scoreRevealEcart, { color: colors.text }]}>
               {revealEcart === 0
                 ? t('end.titlePerfect')
-                : t('tutorial.gapYears', { n: revealEcart })}
+                : t('game.gap', { value: formatYearSpan(revealEcart) })}
             </Text>
             <Text style={[styles.scoreRevealReal, { color: colors.textDim }]}>
               {t('tutorial.realDate', { year: TUTORIAL_EVENT.year, fact: t(TUTORIAL_EVENT.fact) })}
@@ -264,15 +266,16 @@ export default function OnboardingScreen() {
           </Animated.View>
 
           <View style={[styles.explainBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Text style={[styles.explainLine, { color: colors.text }]}>🎯 {t('tutorial.explainAccuracy')}</Text>
-            <Text style={[styles.explainLine, { color: colors.text }]}>🔥 {t('tutorial.explainStreak')}</Text>
-            <Text style={[styles.explainLine, { color: colors.text }]}>⚡ {t('tutorial.explainSpeed')}</Text>
-            <Text style={[styles.explainLine, { color: colors.text }]}>💡 {t('tutorial.explainHint')}</Text>
+            {/* Les textes traduits commencent déjà par leur icône. */}
+            <Text style={[styles.explainLine, { color: colors.text }]}>{t('tutorial.explainAccuracy')}</Text>
+            <Text style={[styles.explainLine, { color: colors.text }]}>{t('tutorial.explainStreak')}</Text>
+            <Text style={[styles.explainLine, { color: colors.text }]}>{t('tutorial.explainSpeed')}</Text>
+            <Text style={[styles.explainLine, { color: colors.text }]}>{t('tutorial.explainHint')}</Text>
           </View>
 
           <TouchableOpacity
             onPress={() => setStep(4)}
-            style={[styles.primaryBtn, { backgroundColor: colors.primary, marginTop: 8 }]}
+            style={[styles.primaryBtn, styles.fullWidth, { backgroundColor: colors.primary, marginTop: 8 }]}
             activeOpacity={0.85}
           >
             <Text style={styles.primaryBtnTxt}>{t('tutorial.continueCta')}</Text>
@@ -351,6 +354,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   primaryBtnTxt: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  fullWidth: { alignSelf: 'stretch', paddingHorizontal: 24 },
   skipBtn: { alignItems: 'center', marginTop: 12, padding: 12 },
   skipTxt: { fontSize: 14, fontWeight: '500' },
 

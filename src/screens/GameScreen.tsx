@@ -396,6 +396,8 @@ export default function GameScreen({ route, navigation }: Props) {
       setTotalScore(newTotal);
       setEventsPlayed(newPlayed);
       setGameState('result');
+      // Montre à la fois le placement du joueur et la bonne réponse.
+      timelineRef.current?.showYears(estimatedYear, currentEvent.year);
 
       // Écritures en base après l'affichage du résultat (n'ajoutent pas de latence).
       const evSource = currentEvent._source ?? 'local';
@@ -534,6 +536,8 @@ export default function GameScreen({ route, navigation }: Props) {
   }
 
   const isUrgent = config.timerSec !== null && timeLeft <= 15;
+  // Pendant l'affichage du résultat, on reste sur le numéro de la carte jouée.
+  const currentNumber = gameState === 'result' ? eventsPlayed : eventsPlayed + 1;
   const showHintBtns = !config.noHint && !hintUsed && gameState === 'playing';
   const showCategory = !config.noCategory;
   const streakMult = getStreakMultiplier(streak);
@@ -569,8 +573,8 @@ export default function GameScreen({ route, navigation }: Props) {
           </View>
           <Text style={[styles.counter, { color: colors.text }]}>
             {Number.isFinite(config.maxEvents)
-              ? `${Math.min(eventsPlayed + 1, config.maxEvents)} / ${config.maxEvents}`
-              : `#${eventsPlayed + 1}`}
+              ? `${Math.min(currentNumber, config.maxEvents)} / ${config.maxEvents}`
+              : `#${currentNumber}`}
           </Text>
         </View>
         <View style={styles.headerCenter}>

@@ -337,13 +337,31 @@ async function fetchFullArticleExtract(
   }
 }
 
+/**
+ * Titre de page Wikipédia qui n'est qu'une date (« 1789 », « 0s », « AD 9 »,
+ * « 44 av. J.-C. », « 1789 en France », « 1780年 »…). Ces pages ne décrivent pas
+ * l'événement et leur titre / résumé donnent la réponse : on les ignore.
+ */
+export function isDateLikeTitle(title: string | null | undefined): boolean {
+  if (!title) return false;
+  const t = title.replace(/_/g, ' ').trim();
+  return /^(?:(?:AD|BC|BCE|CE)\s*)?\d{1,4}\s*(?:s|'s|’s|年代?|av\.?\s*J\.?-?C\.?|BC|BCE|AD|a\.\s*C\.|d\.\s*C\.)?(?:\s+(?:en|in|na|em|im)\b.*)?$/iu.test(t)
+    || /^(?:années|anni|años|decade of the)\s+\d/i.test(t)
+    || /^\d{1,2}(?:e|er|ème|ᵉ|th|st|nd|rd|\.)?\s*(?:siècle|century|siglo|yüzyıl)/iu.test(t)
+    || /^siglo\s+[IVXLC]+$/i.test(t);
+}
+
+function pickMainPage(evt: any): any | null {
+  const pages = Array.isArray(evt?.pages) ? evt.pages : [];
+  return pages.find((p: any) => !isDateLikeTitle(p?.normalizedtitle ?? p?.title)) ?? null;
+}
+
 function buildBasicEvent(
   evt: any,
   text: string,
   lang: WikiLang,
 ): { title: string; desc: string; pageTitle: string | null } | null {
-  const pages = Array.isArray(evt?.pages) ? evt.pages : [];
-  const mainPage = pages.length > 0 ? pages[0] : null;
+  const mainPage = pickMainPage(evt);
 
   const rawPageTitle: string | null =
     (typeof mainPage?.normalizedtitle === 'string' && mainPage.normalizedtitle) ||
@@ -439,7 +457,7 @@ async function fetchEventsForDateAndLang(
 
       if (isLowQuality(finalTitle, finalDesc, lang)) continue;
 
-      const mainPage = Array.isArray(evt?.pages) && evt.pages.length > 0 ? evt.pages[0] : null;
+      const mainPage = pickMainPage(evt);
       const sourceUrl: string =
         (mainPage?.content_urls?.desktop?.page) ||
         (mainPage?.content_urls?.mobile?.page) ||
@@ -491,7 +509,7 @@ async function storeWikiEvents(events: WikiEvent[]): Promise<void> {
  * Incrémenter quand ces fonctions changent : le nettoyage complet de la base
  * est alors rejoué une seule fois au lancement suivant, puis plus jamais.
  */
-const CLEANUP_VERSION = '2';
+const CLEANUP_VERSION = '3';
 const CLEANUP_SETTING_KEY = 'wiki_cleanup_version';
 
 let _cleanupPromise: Promise<void> | null = null;
@@ -515,6 +533,9 @@ async function runCleanup(): Promise<void> {
   for (const row of rows) {
     const desc = row.desc ?? '';
     const enrichedTitle = enrichTitle(row.title, desc);
+    // Événements rattachés à une page « année / décennie » (titre « 0s — … ») :
+    // leur titre et leur texte révèlent la date → supprimés.
+    if (isDateLikeTitle(row.title.split(' — ')[0])) { toDelete.push(row.id); continue; }
     if (isLowQuality(enrichedTitle, desc, (row.lang as WikiLang) || 'fr')) {
       toDelete.push(row.id);
     } else if (enrichedTitle !== row.title) {
@@ -554,6 +575,13 @@ export async function countAvailableEvents(
     [lang],
   );
   return r?.c ?? 0;
+}
+
+/** Nombre total d'événements jouables : base intégrée + Wikipédia dans cette langue. */
+export async function countPlayableEvents(lang: WikiLang = getLanguagePref()): Promise<number> {
+  const db = await getDatabase();
+  const local = await db.getFirstAsync<{ c: number }>('SELECT COUNT(*) as c FROM events');
+  return (local?.c ?? 0) + (await countAvailableEvents(lang));
 }
 
 export async function countAvailableEventsForLang(lang: WikiLang): Promise<number> {

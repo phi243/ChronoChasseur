@@ -37,7 +37,6 @@ const MIN_TICK_SPACING = 96;
 const TICK_INTERVALS = [1, 2, 5, 10, 25, 50, 100, 200, 250, 500, 1000];
 const ERA_LABEL_WIDTH = 150;
 const CHUNK = 300;                          // pas (px) de rafraîchissement des graduations visibles
-const MIN_SCALE = 1;
 const MAX_SCALE = 30;
 
 /** Position « monde » (échelle 1) d'une année. */
@@ -62,6 +61,12 @@ function yearForWorldX(wx: number): number {
   return Math.round(ERA_MIN[i] + ((x - i * WORLD_ERA) / WORLD_ERA) * span);
 }
 
+/** Zoom minimal : toute la frise tient dans le cadre (vue d'ensemble). */
+function minScaleFor(boxW: number): number {
+  'worklet';
+  return boxW > 0 ? Math.min(1, boxW / WORLD_WIDTH) : 1;
+}
+
 function maxOffsetFor(scale: number, boxW: number): number {
   'worklet';
   return Math.max(0, WORLD_WIDTH * scale + EXTRA_PADDING - boxW);
@@ -82,6 +87,8 @@ export interface TimelineHandle {
   getYearForX: (x: number) => number;
   /** Convertit une année en coordonnée x (relative au contenu défilé). */
   getXForYear: (year: number) => number;
+  /** Cadre la frise pour que toutes ces années soient visibles (dézoome si besoin). */
+  showYears: (...years: number[]) => void;
 }
 
 interface Props {
@@ -120,13 +127,15 @@ function EraBand({
     transform: [{ translateX: index * WORLD_ERA * scale.value - offset.value }],
   }));
   // Libellé centré quand l'ère tient à l'écran, sinon « collé » au bord gauche visible.
+  // En vue d'ensemble (bandes étroites), il se réduit à la largeur de la bande.
   const labelStyle = useAnimatedStyle(() => {
     const bandW = WORLD_ERA * scale.value;
+    const w = Math.max(0, Math.min(ERA_LABEL_WIDTH, bandW - 6));
     const bandLeft = index * WORLD_ERA * scale.value - offset.value;
     const x = bandW <= boxW.value
-      ? (bandW - ERA_LABEL_WIDTH) / 2
-      : clamp(-bandLeft + 6, 6, Math.max(6, bandW - ERA_LABEL_WIDTH - 6));
-    return { transform: [{ translateX: x }] };
+      ? (bandW - w) / 2
+      : clamp(-bandLeft + 6, 6, Math.max(6, bandW - w - 6));
+    return { width: w, transform: [{ translateX: x }] };
   });
   return (
     <Animated.View
@@ -155,7 +164,7 @@ const Timeline = forwardRef<TimelineHandle, Props>(({
   const [view, setView] = useState({ level: 0, chunk: 0, scale: 1 });
   useAnimatedReaction(
     () => ({
-      level: Math.floor(Math.log2(Math.max(1, scale.value))),
+      level: Math.floor(Math.log2(scale.value)),
       chunk: Math.floor(offset.value / CHUNK),
     }),
     (cur, prev) => {
@@ -197,7 +206,7 @@ const Timeline = forwardRef<TimelineHandle, Props>(({
       pinchStartFocal.value = e.focalX;
     })
     .onUpdate((e) => {
-      const next = clamp(pinchStartScale.value * e.scale, MIN_SCALE, MAX_SCALE);
+      const next = clamp(pinchStartScale.value * e.scale, minScaleFor(boxW.value), MAX_SCALE);
       const ratio = next / pinchStartScale.value;
       scale.value = next;
       offset.value = clamp(
@@ -257,7 +266,9 @@ const Timeline = forwardRef<TimelineHandle, Props>(({
       if (eraStart + WORLD_ERA < fromWX || eraStart > toWX) continue;
       const span = ERA_MAX[i] - ERA_MIN[i] || 1;
       const pxPerYear = (WORLD_ERA * levelScale) / span;
-      const interval = TICK_INTERVALS.find((v) => v * pxPerYear >= MIN_TICK_SPACING) ?? 1000;
+      const interval = TICK_INTERVALS.find((v) => v * pxPerYear >= MIN_TICK_SPACING);
+      // Ère trop étroite (vue d'ensemble) : pas de graduation, le bandeau suffit.
+      if (interval === undefined || interval > span) continue;
       const first = Math.ceil(ERA_MIN[i] / interval) * interval;
       const last = ERA_MAX[i] - interval * 0.25;            // évite le chevauchement avec l'ère suivante
       for (let y = first; y <= last; y += interval) {
@@ -285,12 +296,27 @@ const Timeline = forwardRef<TimelineHandle, Props>(({
     },
     getYearForX: (x: number) => yearForWorldX(x / scale.value),
     getXForYear: (year: number) => worldXForYear(year) * scale.value,
+    showYears: (...years: number[]) => {
+      if (years.length === 0 || boxW.value <= 0) return;
+      const xs = years.map((y) => worldXForYear(y));
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      const usable = boxW.value * 0.7;
+      // On ne fait que dézoomer : si tout tient déjà, on garde le zoom du joueur.
+      const fit = maxX > minX ? usable / (maxX - minX) : scale.value;
+      const nextScale = clamp(Math.min(scale.value, fit), minScaleFor(boxW.value), MAX_SCALE);
+      const center = (minX + maxX) / 2;
+      const target = clamp(center * nextScale - boxW.value / 2, 0, maxOffsetFor(nextScale, boxW.value));
+      cancelAnimation(offset);
+      scale.value = withTiming(nextScale, { duration: 320 });
+      offset.value = withTiming(target, { duration: 320 });
+    },
   }), [scale, offset, boxW]);
 
   /** Boutons − / + : zoom centré sur le milieu de la frise visible. */
   const zoomBy = (factor: number) => {
     const from = scale.value;
-    const next = clamp(from * factor, MIN_SCALE, MAX_SCALE);
+    const next = clamp(from * factor, minScaleFor(boxW.value), MAX_SCALE);
     const anchor = boxW.value / 2;
     cancelAnimation(offset);
     const target = clamp((offset.value + anchor) * (next / from) - anchor, 0, maxOffsetFor(next, boxW.value));
