@@ -222,6 +222,8 @@ const en = {
     reviewEmptyTitle: 'Nothing to review',
     reviewEmptyBody: 'Play a few games: misplaced events will come back here when it is time to review them.',
     dailyUnavailableBody: 'Today\'s challenge could not be prepared. Please try again in a moment.',
+    yourAnswer: 'Your answer',
+    compareHint: 'Orange marker: your answer · green: the right one. Pinch the timeline to compare.',
   },
 
   country: {

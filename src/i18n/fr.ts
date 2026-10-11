@@ -228,6 +228,8 @@ const fr = {
     reviewEmptyTitle: 'Rien à réviser',
     reviewEmptyBody: 'Joue quelques parties : les événements mal placés reviendront ici au bon moment pour être révisés.',
     dailyUnavailableBody: 'Le défi du jour n\'a pas pu être préparé. Réessaie dans un instant.',
+    yourAnswer: 'Ta réponse',
+    compareHint: 'Repère orange : ta réponse · vert : la bonne. Pince la frise pour comparer.',
   },
 
   country: {

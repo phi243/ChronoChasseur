@@ -624,6 +624,26 @@ export default function GameScreen({ route, navigation }: Props) {
       <View style={styles.bottomArea}>
         {!currentEvent || loadingEvent ? (
           <ActivityIndicator size="large" color={config.color} />
+        ) : gameState === 'result' ? (
+          // Résultat affiché SOUS la frise : placement et bonne réponse restent visibles.
+          <ScorePopup
+            score={roundScore}
+            ecart={roundEcart}
+            label={roundLabel}
+            streak={streak}
+            hintUsed={hintUsed}
+            isLast={isLastEvent}
+            elapsedSec={roundElapsedSec}
+            speedBonus={roundSpeedBonus}
+            perfectStreak={perfectStreak}
+            trueYear={currentEvent.year}
+            guessYear={estimatedYear}
+            lifeLost={roundLifeLost}
+            livesLeft={livesLeft}
+            expertBonus={!!config.scoreMultiplier}
+            onNext={handleNextEvent}
+            onShowDetails={() => setDetailVisible(true)}
+          />
         ) : (
           <>
             <View style={styles.instructionZone}>
@@ -731,26 +751,6 @@ export default function GameScreen({ route, navigation }: Props) {
           </>
         )}
       </View>
-
-      {gameState === 'result' && currentEvent && (
-        <ScorePopup
-          score={roundScore}
-          ecart={roundEcart}
-          label={roundLabel}
-          streak={streak}
-          hintUsed={hintUsed}
-          isLast={isLastEvent}
-          elapsedSec={roundElapsedSec}
-          speedBonus={roundSpeedBonus}
-          perfectStreak={perfectStreak}
-          trueYear={currentEvent.year}
-          lifeLost={roundLifeLost}
-          livesLeft={livesLeft}
-          expertBonus={!!config.scoreMultiplier}
-          onNext={handleNextEvent}
-          onShowDetails={() => setDetailVisible(true)}
-        />
-      )}
 
       <ConfettiOverlay trigger={confettiTrigger} intensity={confettiIntensity} />
 

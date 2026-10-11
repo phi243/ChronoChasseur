@@ -7,8 +7,11 @@ import { useT } from '../i18n/LanguageContext';
 import { areAnimationsReduced } from '../services/settingsService';
 
 /**
- * Résultat d'un placement : points gagnés, écart, vraie date, bonus / malus,
- * et (Marathon / Expert) vies restantes.
+ * Résultat d'un placement : points gagnés, écart, réponse du joueur et vraie
+ * date, bonus / malus, et (Marathon / Expert) vies restantes.
+ *
+ * Affiché SOUS la frise (à la place de la carte), sans la recouvrir : le joueur
+ * peut zoomer sur la frise pour comparer son placement et la bonne réponse.
  */
 interface Props {
   score: number;
@@ -21,6 +24,8 @@ interface Props {
   speedBonus: boolean;
   perfectStreak?: number;
   trueYear: number;
+  /** Année placée par le joueur. */
+  guessYear?: number | null;
   lifeLost?: boolean;
   livesLeft?: number | null;
   expertBonus?: boolean;
@@ -30,7 +35,7 @@ interface Props {
 
 export default function ScorePopup({
   score, ecart, label, streak, hintUsed, isLast,
-  elapsedSec, speedBonus, perfectStreak = 0, trueYear,
+  elapsedSec, speedBonus, perfectStreak = 0, trueYear, guessYear = null,
   lifeLost = false, livesLeft = null, expertBonus = false,
   onNext, onShowDetails,
 }: Props) {
@@ -89,7 +94,7 @@ export default function ScorePopup({
   const ctaLabel = isLast ? t('game.seeResults') : t('game.nextCard');
 
   return (
-    <Animated.View style={[styles.overlay, { opacity }]}>
+    <Animated.View style={[styles.wrap, { opacity }]}>
       <Animated.View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, transform: [{ translateY: slide }] }]}>
         <ScrollView
           style={styles.cardScroll}
@@ -112,10 +117,19 @@ export default function ScorePopup({
             {isPerfect ? t('game.exactYear') : t('game.gap', { value: formatYearSpan(ecart) })}
           </Text>
 
-          <View style={[styles.dateExactBox, { backgroundColor: colors.background, borderColor: colors.border }]}>
-            <Text style={[styles.dateExactLabel, { color: colors.textDim }]}>{t('game.exactAnswer').toUpperCase()}</Text>
-            <Text style={[styles.dateExactValue, { color: colors.primary }]}>{formatYear(trueYear)}</Text>
+          <View style={styles.yearsRow}>
+            {guessYear !== null && (
+              <View style={[styles.dateExactBox, { backgroundColor: colors.background, borderColor: '#F2994A' }]}>
+                <Text style={[styles.dateExactLabel, { color: colors.textDim }]}>{t('game.yourAnswer').toUpperCase()}</Text>
+                <Text style={[styles.dateExactValue, { color: '#D9782A' }]}>{formatYear(guessYear)}</Text>
+              </View>
+            )}
+            <View style={[styles.dateExactBox, { backgroundColor: colors.background, borderColor: '#4CAF50' }]}>
+              <Text style={[styles.dateExactLabel, { color: colors.textDim }]}>{t('game.exactAnswer').toUpperCase()}</Text>
+              <Text style={[styles.dateExactValue, { color: '#2E8B3E' }]}>{formatYear(trueYear)}</Text>
+            </View>
           </View>
+          <Text style={[styles.compareHint, { color: colors.textDim }]}>{t('game.compareHint')}</Text>
 
           <View style={styles.details}>
             {lifeLost && (
@@ -175,31 +189,28 @@ export default function ScorePopup({
 }
 
 const styles = StyleSheet.create({
-  overlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    zIndex: 30,
-  },
+  wrap: { flex: 1, width: '100%', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8 },
   card: {
-    borderRadius: 20, borderWidth: 1, padding: 20, width: '85%', maxHeight: '82%', alignItems: 'center',
-    shadowColor: '#000', shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.2, shadowRadius: 16, elevation: 12,
+    flex: 1, borderRadius: 20, borderWidth: 1, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 16,
+    alignItems: 'center',
+    shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12, shadowRadius: 10, elevation: 6,
   },
-  cardScroll: { width: '100%', maxHeight: '72%' },
-  scrollContent: { alignItems: 'center', paddingBottom: 12 },
-  label: { fontSize: 14, fontWeight: '500', marginBottom: 8, textAlign: 'center' },
+  cardScroll: { width: '100%', flexGrow: 0, flexShrink: 1 },
+  scrollContent: { alignItems: 'center', paddingBottom: 8 },
+  yearsRow: { flexDirection: 'row', gap: 10, justifyContent: 'center', marginBottom: 4 },
+  compareHint: { fontSize: 11, textAlign: 'center', marginBottom: 10 },
+  label: { fontSize: 14, fontWeight: '500', marginBottom: 4, textAlign: 'center' },
   perfectBadge: {
     backgroundColor: '#E5F4EC',
     paddingHorizontal: 12, paddingVertical: 5,
     borderRadius: 999, marginBottom: 10,
   },
   perfectBadgeTxt: { color: '#0E9F6E', fontWeight: '800', fontSize: 13, letterSpacing: 0.5 },
-  score: { fontSize: 40, fontWeight: '800', marginBottom: 4, textAlign: 'center' },
-  ecart: { fontSize: 15, fontWeight: '600', marginBottom: 12, textAlign: 'center' },
+  score: { fontSize: 34, fontWeight: '800', marginBottom: 2, textAlign: 'center' },
+  ecart: { fontSize: 15, fontWeight: '600', marginBottom: 10, textAlign: 'center' },
 
-  dateExactBox: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, alignItems: 'center', marginBottom: 14, minWidth: 160 },
+  dateExactBox: { flex: 1, maxWidth: 170, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1.5, alignItems: 'center', marginBottom: 6 },
   dateExactLabel: { fontSize: 9, fontWeight: '700', letterSpacing: 0.5 },
   dateExactValue: { fontSize: 18, fontWeight: '800', marginTop: 2 },
 
@@ -210,12 +221,12 @@ const styles = StyleSheet.create({
   detailBadgeMalus:   { backgroundColor: '#FAECE7' },
   detailBadgeTxt: { fontSize: 12, color: '#633806', fontWeight: '500', textAlign: 'center' },
 
-  actionBlock: { width: '100%', marginTop: 10 },
+  actionBlock: { width: '100%', marginTop: 8, flexDirection: 'row', gap: 10 },
   detailsBtn: {
-    width: '100%', borderRadius: 10, borderWidth: 1, paddingVertical: 11,
-    alignItems: 'center', marginBottom: 8,
+    flex: 1, borderRadius: 12, borderWidth: 1, paddingVertical: 13, paddingHorizontal: 8,
+    alignItems: 'center', justifyContent: 'center',
   },
-  detailsBtnTxt: { fontSize: 13, fontWeight: '600' },
-  nextBtn: { borderRadius: 12, paddingVertical: 13, paddingHorizontal: 32, width: '100%', alignItems: 'center' },
+  detailsBtnTxt: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
+  nextBtn: { flex: 1.4, borderRadius: 12, paddingVertical: 13, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   nextBtnTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
 });

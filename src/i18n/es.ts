@@ -220,6 +220,8 @@ const es = {
     reviewEmptyTitle: 'Nada que repasar',
     reviewEmptyBody: 'Juega algunas partidas: los eventos mal colocados volverán aquí cuando toque repasarlos.',
     dailyUnavailableBody: 'No se pudo preparar el desafío de hoy. Inténtalo de nuevo en un momento.',
+    yourAnswer: 'Tu respuesta',
+    compareHint: 'Marcador naranja: tu respuesta · verde: la correcta. Pellizca la línea de tiempo para comparar.',
   },
 
   country: {

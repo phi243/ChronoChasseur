@@ -220,6 +220,8 @@ const tr = {
     reviewEmptyTitle: 'Tekrar edilecek bir şey yok',
     reviewEmptyBody: 'Birkaç oyun oyna: yanlış yerleştirdiğin olaylar tekrar zamanı geldiğinde burada karşına çıkacak.',
     dailyUnavailableBody: 'Günün görevi hazırlanamadı. Birazdan tekrar dene.',
+    yourAnswer: 'Senin cevabın',
+    compareHint: 'Turuncu işaret: senin cevabın · yeşil: doğru cevap. Karşılaştırmak için çizelgeyi sıkıştır.',
   },
 
   country: {

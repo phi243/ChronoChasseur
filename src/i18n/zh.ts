@@ -220,6 +220,8 @@ const zh = {
     reviewEmptyTitle: '暂无需要复习的内容',
     reviewEmptyBody: '先玩几局吧：放错位置的事件会在适当的时候回到这里供你复习。',
     dailyUnavailableBody: '今日挑战准备失败，请稍后重试。',
+    yourAnswer: '你的答案',
+    compareHint: '橙色标记：你的答案 · 绿色：正确答案。双指缩放时间轴进行比较。',
   },
 
   country: {

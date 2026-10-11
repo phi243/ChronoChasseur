@@ -175,7 +175,14 @@ const Timeline = forwardRef<TimelineHandle, Props>(({
   );
 
   // ===== Gestes : glisser (avec élan) + pincer (zoom ancré sous les doigts) =====
+  //
+  // Les deux gestes sont simultanés. Quand on relâche un pincement, le doigt
+  // restant est repris par le glisser : il doit repartir de la position
+  // atteinte APRÈS le zoom (sinon la frise « saute » vers sa position d'avant).
   const panStart = useSharedValue(0);
+  const pinching = useSharedValue(0);       // 1 pendant un pincement
+  const panRebase = useSharedValue(0);      // 1 → recaler le glisser au prochain mouvement
+  const pinchedDuringPan = useSharedValue(0);
   // Gestes mémorisés : les recréer à chaque rendu pourrait interrompre un pincement en cours.
   const pan = useMemo(() => Gesture.Pan()
     .activeOffsetX([-6, 6])
@@ -183,37 +190,62 @@ const Timeline = forwardRef<TimelineHandle, Props>(({
     .onStart(() => {
       cancelAnimation(offset);
       panStart.value = offset.value;
+      panRebase.value = 0;
+      pinchedDuringPan.value = pinching.value;
     })
     .onUpdate((e) => {
-      if (e.numberOfPointers > 1) return; // le pincement gère le déplacement à 2 doigts
+      if (pinching.value === 1 || e.numberOfPointers > 1) {
+        // Le pincement gère le déplacement à deux doigts.
+        panRebase.value = 1;
+        pinchedDuringPan.value = 1;
+        return;
+      }
+      if (panRebase.value === 1) {
+        panStart.value = offset.value + e.translationX;
+        panRebase.value = 0;
+      }
       offset.value = clamp(panStart.value - e.translationX, 0, maxOffsetFor(scale.value, boxW.value));
     })
     .onEnd((e) => {
+      // Pas d'élan après un pincement : la vitesse mesurée n'a pas de sens.
+      if (pinchedDuringPan.value === 1) return;
       offset.value = withDecay({
         velocity: -e.velocityX,
         clamp: [0, maxOffsetFor(scale.value, boxW.value)],
       });
-    }), [offset, scale, boxW, panStart]);
+    }), [offset, scale, boxW, panStart, pinching, panRebase, pinchedDuringPan]);
 
   const pinchStartScale = useSharedValue(1);
+  const pinchStartRaw = useSharedValue(1);
   const pinchStartOffset = useSharedValue(0);
   const pinchStartFocal = useSharedValue(0);
   const pinch = useMemo(() => Gesture.Pinch()
     .onStart((e) => {
       cancelAnimation(offset);
+      pinching.value = 1;
       pinchStartScale.value = scale.value;
+      // e.scale n'est pas exactement 1 à l'activation : on part de sa valeur actuelle.
+      pinchStartRaw.value = e.scale || 1;
       pinchStartOffset.value = offset.value;
       pinchStartFocal.value = e.focalX;
     })
     .onUpdate((e) => {
-      const next = clamp(pinchStartScale.value * e.scale, minScaleFor(boxW.value), MAX_SCALE);
+      const next = clamp(
+        pinchStartScale.value * (e.scale / pinchStartRaw.value),
+        minScaleFor(boxW.value), MAX_SCALE,
+      );
       const ratio = next / pinchStartScale.value;
       scale.value = next;
+      // Le point du monde qui était sous les doigts au départ reste sous les doigts.
       offset.value = clamp(
         (pinchStartOffset.value + pinchStartFocal.value) * ratio - e.focalX,
         0, maxOffsetFor(next, boxW.value),
       );
-    }), [offset, scale, boxW, pinchStartScale, pinchStartOffset, pinchStartFocal]);
+    })
+    .onFinalize(() => {
+      pinching.value = 0;
+      panRebase.value = 1;
+    }), [offset, scale, boxW, pinching, panRebase, pinchStartScale, pinchStartRaw, pinchStartOffset, pinchStartFocal]);
 
   // ===== Marqueur du joueur (déplaçable en phase d'ajustement) =====
   const playerWX = useSharedValue(playerYear !== null ? worldXForYear(playerYear) : 0);
