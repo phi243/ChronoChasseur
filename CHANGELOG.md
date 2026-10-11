@@ -1,5 +1,16 @@
 # Journal des versions — Chrono-Chasseur
 
+## 1.8.1 (build 29) — testée sur émulateur avant livraison
+
+- **Plantage au lancement de la 1.8.0 corrigé** : une mauvaise version d'`expo-asset` (57 au lieu de 12) était installée automatiquement.
+- **Comptes en ligne** (Google + e-mail) : un invité peut relier sa progression à un compte sans rien perdre, se connecter sur un autre téléphone (fusion des progressions), se déconnecter ou supprimer son compte. Sauvegarde automatique après chaque partie. Voir `docs/COMPTES-EN-LIGNE.md`.
+- **Frise réécrite** : zoom et défilement fluides (fil d'affichage), plus de chiffres superposés ni de titres qui sautent, dézoom jusqu'à la vue d'ensemble, cadrage automatique sur la bonne réponse.
+- **Sons** : passage d'`expo-av` (obsolète) à `expo-audio`, sans permission micro.
+- **Tutoriel** : l'indice ne donne plus la réponse, tranches de siècles cohérentes, textes corrigés.
+- **Masquage des dates** : gère « AD 9 », les décennies « 1780s / 0s », et ignore les pages Wikipédia « année / décennie ».
+- **Accueil** : nombre d'événements jouables exact ; « Classement » renommé « Mes records ».
+- Identifiant Android : `com.philippetankoy.chronochasseur`.
+
 ## 1.7.0 (build 27)
 
 ### Jeu
