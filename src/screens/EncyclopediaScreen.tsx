@@ -212,7 +212,7 @@ export default function EncyclopediaScreen() {
 
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <Text style={[styles.headerCount, { color: colors.text }]}>
-          {t('encyclopedia.counter', { seen: seenCount, total: totalCount })}
+          {t('encyclopedia.counter', { seen: seenCount.toLocaleString(), total: totalCount.toLocaleString() })}
         </Text>
         <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
           <View style={[styles.progressFill, { backgroundColor: colors.primary, width: `${progressPct}%` }]} />

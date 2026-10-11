@@ -325,7 +325,7 @@ export default function HomeScreen() {
             </View>
             <Text style={[styles.wideSub, { color: colors.textDim }]}>
               {encyclopedia.total > 0
-                ? t('home.encyclopediaProgress', { seen: encyclopedia.seen, total: encyclopedia.total })
+                ? t('home.encyclopediaProgress', { seen: encyclopedia.seen.toLocaleString(), total: encyclopedia.total.toLocaleString() })
                 : t('encyclopedia.subtitle')}
             </Text>
             {encyclopedia.total > 0 && (

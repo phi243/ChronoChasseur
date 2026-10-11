@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, StatusBar, ActivityIndicator } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, StatusBar, ActivityIndicator, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import Slider from '@react-native-community/slider';
@@ -121,6 +121,9 @@ export default function GameScreen({ route, navigation }: Props) {
   const [emptyReason, setEmptyReason] = useState<EmptyReason | null>(null);
   const [gameState, setGameState] = useState<'playing' | 'confirming' | 'result'>('playing');
   const [overDropZone, setOverDropZone] = useState(false);
+  // Écran court (petit téléphone) : mise en page resserrée pour que la carte tienne.
+  const { height: windowHeight } = useWindowDimensions();
+  const compact = windowHeight < 700;
   const [estimatedYear, setEstimatedYear] = useState<number | null>(null);
   const [linkColor, setLinkColor] = useState('#1D9E75');
   const [roundScore, setRoundScore] = useState(0);
@@ -632,7 +635,7 @@ export default function GameScreen({ route, navigation }: Props) {
         onPlayerYearChange={(year) => setEstimatedYear(year)}
       />
 
-      <View style={styles.bottomArea}>
+      <View style={[styles.bottomArea, compact && styles.bottomAreaCompact]}>
         {!currentEvent || loadingEvent ? (
           <ActivityIndicator size="large" color={config.color} />
         ) : gameState === 'result' ? (
@@ -660,13 +663,15 @@ export default function GameScreen({ route, navigation }: Props) {
             <View style={styles.instructionZone}>
               {gameState === 'playing' && (
                 <>
-                  <View style={[styles.dropZone, { borderColor: colors.border }, overDropZone && styles.dropZoneActive]}>
-                    <Text style={[styles.dropText, { color: colors.textDim }, overDropZone && { color: '#F2994A' }]}>
-                      {overDropZone ? t('game.dropHere') : t('game.dragHint')}
-                    </Text>
-                  </View>
+                  {!compact && (
+                    <View style={[styles.dropZone, { borderColor: colors.border }, overDropZone && styles.dropZoneActive]}>
+                      <Text style={[styles.dropText, { color: colors.textDim }, overDropZone && { color: '#F2994A' }]}>
+                        {overDropZone ? t('game.dropHere') : t('game.dragHint')}
+                      </Text>
+                    </View>
+                  )}
                   <TouchableOpacity
-                    style={[styles.keyboardBtn, { backgroundColor: colors.surface, borderColor: config.color }]}
+                    style={[styles.keyboardBtn, compact && { marginTop: 0 }, { backgroundColor: colors.surface, borderColor: config.color }]}
                     onPress={() => setDateInputVisible(true)}
                     activeOpacity={0.8}
                   >
@@ -821,7 +826,9 @@ const styles = StyleSheet.create({
   scoreLbl: { fontSize: 10, fontWeight: '600', letterSpacing: 0.6, textAlign: 'right' },
   scoreVal: { fontSize: 18, fontWeight: '700', marginTop: 2 },
   bottomArea: { flex: 1, justifyContent: 'space-evenly', alignItems: 'center', paddingVertical: 10 },
-  instructionZone: { width: '100%', paddingHorizontal: 16, alignItems: 'center' },
+  bottomAreaCompact: { paddingVertical: 4, gap: 6 },
+  // Largeur plafonnée : lignes lisibles sur tablette, rien ne change sur téléphone.
+  instructionZone: { width: '100%', maxWidth: 620, paddingHorizontal: 16, alignItems: 'center' },
   dropZone: {
     width: '100%', height: 56, borderWidth: 2, borderStyle: 'dashed',
     borderRadius: 12, justifyContent: 'center', alignItems: 'center',
@@ -841,7 +848,7 @@ const styles = StyleSheet.create({
   changeTxt: { fontWeight: '600' },
   confirmBtn: { flex: 1, paddingVertical: 12, borderRadius: 8, alignItems: 'center' },
   confirmTxt: { color: '#fff', fontWeight: '700' },
-  cardArea: { width: '100%', alignItems: 'center', gap: 10, paddingHorizontal: 16 },
+  cardArea: { width: '100%', maxWidth: 620, alignItems: 'center', gap: 10, paddingHorizontal: 16 },
   hintRow: { flexDirection: 'row', gap: 8, justifyContent: 'center', flexWrap: 'wrap' },
   hintBtn: {
     borderRadius: 20, borderWidth: 0.5,

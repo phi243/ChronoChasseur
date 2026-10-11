@@ -1,7 +1,7 @@
 import React, {
   forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState,
 } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   SharedValue, cancelAnimation, runOnJS, useAnimatedReaction, useAnimatedStyle,
@@ -128,16 +128,17 @@ function EraBand({
     width: WORLD_ERA * scale.value,
     transform: [{ translateX: index * WORLD_ERA * scale.value - offset.value }],
   }));
-  // Libellé centré quand l'ère tient à l'écran, sinon « collé » au bord gauche visible.
-  // En vue d'ensemble (bandes étroites), il se réduit à la largeur de la bande.
+  // Libellé centré sur la partie VISIBLE de la bande (jamais coupé par le bord
+  // de la frise) ; masqué quand cette partie est trop étroite pour être lisible.
   const labelStyle = useAnimatedStyle(() => {
     const bandW = WORLD_ERA * scale.value;
-    const w = Math.max(0, Math.min(ERA_LABEL_WIDTH, bandW - 6));
     const bandLeft = index * WORLD_ERA * scale.value - offset.value;
-    const x = bandW <= boxW.value
-      ? (bandW - w) / 2
-      : clamp(-bandLeft + 6, 6, Math.max(6, bandW - w - 6));
-    return { width: w, transform: [{ translateX: x }] };
+    const visLeft = Math.max(bandLeft, 0);
+    const visRight = Math.min(bandLeft + bandW, boxW.value);
+    const visW = visRight - visLeft;
+    const w = Math.max(0, Math.min(ERA_LABEL_WIDTH, visW - 8));
+    const x = visLeft - bandLeft + (visW - w) / 2;
+    return { width: w, opacity: w < 34 ? 0 : 1, transform: [{ translateX: x }] };
   });
   return (
     <Animated.View
@@ -155,6 +156,8 @@ const Timeline = forwardRef<TimelineHandle, Props>(({
   showResult = false, allowDragMarker = false, onPlayerYearChange,
 }, ref) => {
   const t = useT();
+  // Écran étroit : les boutons − / + suffisent, l'astuce « pince » prendrait la place du titre.
+  const showPinchHint = useWindowDimensions().width >= 380;
   const boxRef = useRef<View>(null);
 
   const scale = useSharedValue(1);
@@ -373,7 +376,7 @@ const Timeline = forwardRef<TimelineHandle, Props>(({
     <View style={styles.container}>
       <View style={styles.titleRow}>
         <Text style={styles.titleSection}>{t('game.timelineTitle').toUpperCase()}</Text>
-        <Text style={styles.zoomHint} numberOfLines={1}>{t('game.pinchHint')}</Text>
+        {showPinchHint && <Text style={styles.zoomHint} numberOfLines={1}>{t('game.pinchHint')}</Text>}
         <TouchableOpacity
           style={styles.zoomBtn}
           onPress={() => zoomBy(0.5)}

@@ -1,5 +1,18 @@
 # Journal des versions — Chrono-Chasseur
 
+## 1.8.3 (build 31)
+
+- **Identité visuelle** : les émojis sont remplacés partout par des icônes dessinées (vies, série, badges, modes, fenêtres, statistiques…).
+- **Carte d'événement** : toute la carte se glisse sur la frise (fini le conflit entre lire et déplacer). Le texte est résumé, « Lire la suite » ouvre le texte complet. Les indices de date restent masqués.
+- **Frise** : les années restent affichées à tous les niveaux de zoom ; les noms d'ères sont centrés sur leur partie visible au lieu d'être coupés au bord.
+- **Statistiques** :
+  - le calendrier d'activité tient dans l'écran et montre bien le jour joué ;
+  - toutes les données suivent le mode choisi : chiffres, activité, écarts et catégories ;
+  - les écarts sont colorés du vert au rouge, et les catégories sont classées en barres ;
+  - la précision est expliquée (écart de 20 ans au plus) et la courbe de score indique quand elle apparaît.
+- **Vies** : « vies restantes : 2 », puis « plus aucune vie » au lieu de « 0 vie(s) ».
+- Textes en français au tutoiement, partout.
+
 ## 1.8.2 (build 30)
 
 - **Zoom au pincement** : le point sous les doigts reste sous les doigts, et la frise ne saute plus quand on relâche un doigt.

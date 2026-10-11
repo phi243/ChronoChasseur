@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Text, Animated, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, Animated, TouchableOpacity, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { getStreakMultiplier, formatYearSpan, ERROR_ECART, STREAK_BONUS_1, type HintType } from '../utils/scoring';
 import { formatYear } from '../constants/game';
@@ -43,6 +43,8 @@ export default function ScorePopup({
   const { colors } = useTheme();
   const t = useT();
   const animsReduced = areAnimationsReduced();
+  // Écran court : textes un peu plus petits pour que tout tienne sans défiler.
+  const compact = useWindowDimensions().height < 700;
 
   const opacity = useRef(new Animated.Value(0)).current;
   const slide = useRef(new Animated.Value(40)).current;
@@ -113,7 +115,7 @@ export default function ScorePopup({
             </View>
           )}
 
-          <Animated.Text style={[styles.score, { color: colors.primary, transform: [{ scale: scoreScale }] }]}>
+          <Animated.Text style={[styles.score, compact && styles.scoreCompact, { color: colors.primary, transform: [{ scale: scoreScale }] }]}>
             +{score} {t('common.points')}
           </Animated.Text>
 
@@ -133,7 +135,7 @@ export default function ScorePopup({
               <Text style={[styles.dateExactValue, { color: '#2E8B3E' }]}>{formatYear(trueYear)}</Text>
             </View>
           </View>
-          <Text style={[styles.compareHint, { color: colors.textDim }]}>{t('game.compareHint')}</Text>
+          {!compact && <Text style={[styles.compareHint, { color: colors.textDim }]}>{t('game.compareHint')}</Text>}
 
           <View style={styles.details}>
             {lifeLost && (
@@ -141,7 +143,7 @@ export default function ScorePopup({
                 <AppIcon name="heart-dislike" size={14} color="#712B13" />
                 <Text style={[styles.detailBadgeTxt, { color: '#712B13', flexShrink: 1 }]}>
                   {t('game.lifeLost', { n: ERROR_ECART })}
-                  {livesLeft !== null ? ` · ${t('game.livesLeft', { n: livesLeft })}` : ''}
+                  {livesLeft !== null ? ` · ${livesLeft > 0 ? t('game.livesLeft', { n: livesLeft }) : t('game.noLivesLeft')}` : ''}
                 </Text>
               </View>
             )}
@@ -203,7 +205,7 @@ export default function ScorePopup({
 
 const styles = StyleSheet.create({
   // Hauteur ajustée au contenu ; sur petit écran, la zone de détails défile.
-  wrap: { width: '100%', flexShrink: 1, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8 },
+  wrap: { width: '100%', maxWidth: 620, alignSelf: 'center', flexShrink: 1, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8 },
   card: {
     flexShrink: 1, borderRadius: 20, borderWidth: 1, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 16,
     alignItems: 'center',
@@ -222,6 +224,7 @@ const styles = StyleSheet.create({
   },
   perfectBadgeTxt: { color: '#0E9F6E', fontWeight: '800', fontSize: 13, letterSpacing: 0.5 },
   score: { fontSize: 34, fontWeight: '800', marginBottom: 2, textAlign: 'center' },
+  scoreCompact: { fontSize: 26 },
   ecart: { fontSize: 15, fontWeight: '600', marginBottom: 10, textAlign: 'center' },
 
   dateExactBox: { flex: 1, maxWidth: 170, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1.5, alignItems: 'center', marginBottom: 6 },

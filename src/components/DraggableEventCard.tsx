@@ -1,28 +1,28 @@
 import React, { useRef, useEffect, useState, useMemo } from 'react';
 import {
-  View, Text, StyleSheet, Animated, PanResponder, ScrollView,
+  View, Text, StyleSheet, Animated, PanResponder, ScrollView, Modal, TouchableOpacity,
   PanResponderGestureState, useWindowDimensions,
 } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { getCategoryLabel, getCategoryColor } from '../constants/game';
 import { maskYearHints } from '../utils/spoiler';
 import { useT } from '../i18n/LanguageContext';
-
 import AppIcon from './AppIcon';
+
 /**
  * Carte d'événement à glisser sur la frise.
  *
- *   - Zone HAUTE (poignée + catégorie + titre) : on l'attrape pour glisser.
- *   - Zone BASSE (description) : défile verticalement, n'est PAS glissable,
- *     pour pouvoir lire un long texte sans déplacer la carte.
+ * TOUTE la carte s'attrape (plus de conflit entre « faire défiler le texte »
+ * et « glisser la carte ») : la description est résumée en quelques lignes et
+ * « Lire la suite » ouvre le texte complet dans une fenêtre aux couleurs de l'app.
  *
  * Les indices de date (année, siècle, décennie…) sont masqués par « ???? »
  * pendant la partie (`maskYearHints`), quelle que soit l'origine de l'événement
  * (base intégrée, Wikipédia, défi du jour, multijoueur).
  *
- * Gestes : le glisser ne peut pas être interrompu par un défilement parent
- * (`onPanResponderTerminationRequest → false`), et la position de lâcher est
- * lue dans l'état du geste (`moveX/moveY`), plus fiable que l'évènement natif.
+ * Gestes : un simple appui n'attrape pas la carte (le lien « Lire la suite »
+ * reste cliquable) ; dès que le doigt bouge, la carte suit et le geste ne peut
+ * plus être interrompu par un défilement parent.
  */
 
 interface EventLike {
@@ -42,6 +42,9 @@ interface Props {
   maskDates?: boolean;
 }
 
+/** Au-delà de ce seuil (px), un mouvement devient un glisser. */
+const DRAG_SLOP = 6;
+
 export default function DraggableEventCard({
   event, onDrop, onDragMove, disabled, showCategory = true, maskDates = true,
 }: Props) {
@@ -50,11 +53,11 @@ export default function DraggableEventCard({
   const { height: windowHeight } = useWindowDimensions();
   const pan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   const [isDragging, setIsDragging] = useState(false);
+  const [readerOpen, setReaderOpen] = useState(false);
+  const [truncated, setTruncated] = useState(false);
 
-  // Taille adaptée à l'écran : plus de place pour lire sur les grands écrans,
-  // carte compacte sur les petits pour que tout tienne sans chevauchement.
-  const cardMaxHeight = Math.round(Math.max(200, Math.min(380, windowHeight * 0.38)));
-  const descMaxHeight = Math.max(70, cardMaxHeight - 130);
+  // Nombre de lignes de description selon la hauteur d'écran (petit téléphone → moins).
+  const descLines = windowHeight < 700 ? 2 : windowHeight < 800 ? 3 : 5;
 
   // Refs synchronisées sur les props (le PanResponder est créé une seule fois).
   const disabledRef = useRef<boolean>(!!disabled);
@@ -69,17 +72,24 @@ export default function DraggableEventCard({
     pan.stopAnimation();
     pan.setValue({ x: 0, y: 0 });
     setIsDragging(false);
+    setReaderOpen(false);
+    setTruncated(false);
   }, [event.title, event.year, pan]);
 
   const springBack = () => {
     Animated.spring(pan, { toValue: { x: 0, y: 0 }, useNativeDriver: false, friction: 7 }).start();
   };
 
+  const wantsDrag = (g: PanResponderGestureState) =>
+    !disabledRef.current && (Math.abs(g.dx) > DRAG_SLOP || Math.abs(g.dy) > DRAG_SLOP);
+
   const panResponder = useRef(
     PanResponder.create({
-      onStartShouldSetPanResponder: () => !disabledRef.current,
-      onMoveShouldSetPanResponder: (_, g) =>
-        !disabledRef.current && (Math.abs(g.dx) > 4 || Math.abs(g.dy) > 4),
+      // Pas au simple appui : les boutons de la carte restent cliquables.
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, g) => wantsDrag(g),
+      // « Capture » : reprend la main même si le doigt a commencé sur un bouton.
+      onMoveShouldSetPanResponderCapture: (_, g) => wantsDrag(g),
       onPanResponderTerminationRequest: () => false,
       onShouldBlockNativeResponder: () => true,
       onPanResponderGrant: () => setIsDragging(true),
@@ -88,8 +98,7 @@ export default function DraggableEventCard({
         onDragMoveRef.current(g.moveX, g.moveY);
       },
       onPanResponderRelease: (_e, g: PanResponderGestureState) => {
-        // Un simple appui (sans déplacement) ne doit pas compter comme un lâcher.
-        if (Math.abs(g.dx) > 4 || Math.abs(g.dy) > 4) onDropRef.current(g.moveX, g.moveY);
+        onDropRef.current(g.moveX, g.moveY);
         springBack();
         setIsDragging(false);
       },
@@ -113,25 +122,21 @@ export default function DraggableEventCard({
   );
 
   return (
-    <Animated.View
-      style={[
-        styles.card,
-        {
-          maxHeight: cardMaxHeight,
-          backgroundColor: colors.surface,
-          borderColor: isDragging ? colors.primary : colors.border,
-          borderWidth: isDragging ? 2 : 1,
-          transform: pan.getTranslateTransform(),
-          elevation: isDragging ? 14 : 4,
-          shadowOpacity: isDragging ? 0.25 : 0.1,
-          zIndex: isDragging ? 50 : 1,
-        },
-      ]}
-    >
-      {/* ===== Zone à attraper ===== */}
-      <View
+    <>
+      <Animated.View
         {...panResponder.panHandlers}
-        style={styles.dragZone}
+        style={[
+          styles.card,
+          {
+            backgroundColor: colors.surface,
+            borderColor: isDragging ? colors.primary : colors.border,
+            borderWidth: isDragging ? 2 : 1,
+            transform: pan.getTranslateTransform(),
+            elevation: isDragging ? 14 : 4,
+            shadowOpacity: isDragging ? 0.25 : 0.1,
+            zIndex: isDragging ? 50 : 1,
+          },
+        ]}
         accessibilityRole="adjustable"
         accessibilityHint={t('game.cardDrag')}
       >
@@ -156,25 +161,61 @@ export default function DraggableEventCard({
         <Text style={[styles.title, { color: colors.text }]} numberOfLines={3}>
           {title}
         </Text>
-      </View>
 
-      {/* ===== Description (défilable, non glissable) ===== */}
-      {desc ? (
-        <>
-          <View style={[styles.descSep, { backgroundColor: colors.border }]} />
-          <ScrollView
-            style={[styles.descContainer, { maxHeight: descMaxHeight }]}
-            contentContainerStyle={styles.descContent}
-            nestedScrollEnabled
-            persistentScrollbar
-            showsVerticalScrollIndicator
-            scrollEnabled={!isDragging}
-          >
-            <Text style={[styles.desc, { color: colors.textDim }]}>{desc}</Text>
-          </ScrollView>
-        </>
-      ) : null}
-    </Animated.View>
+        {desc ? (
+          <>
+            <View style={[styles.descSep, { backgroundColor: colors.border }]} />
+            <Text
+              style={[styles.desc, { color: colors.textDim }]}
+              numberOfLines={descLines}
+              onTextLayout={(e) => setTruncated(e.nativeEvent.lines.length > descLines)}
+            >
+              {desc}
+            </Text>
+            {/* Toujours rendu (texte mesuré ci-dessus) : visible si le texte est coupé. */}
+            {(truncated || desc.length > descLines * 45) && (
+              <TouchableOpacity
+                onPress={() => setReaderOpen(true)}
+                style={styles.readMore}
+                hitSlop={8}
+                accessibilityRole="button"
+              >
+                <Text style={[styles.readMoreTxt, { color: colors.primary }]}>{t('game.readMore')}</Text>
+                <AppIcon name="chevron-forward" size={14} color={colors.primary} />
+              </TouchableOpacity>
+            )}
+          </>
+        ) : null}
+      </Animated.View>
+
+      {/* Texte complet (toujours masqué pendant la partie). */}
+      <Modal visible={readerOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setReaderOpen(false)}>
+        <View style={styles.backdrop}>
+          <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setReaderOpen(false)} />
+          <View style={[styles.reader, { backgroundColor: colors.surface, borderColor: colors.border, maxHeight: windowHeight * 0.8 }]}>
+            <View style={[styles.readerStrip, { backgroundColor: catColor }]} />
+            <View style={styles.readerBody}>
+              {showCategory && (
+                <View style={[styles.catPill, { backgroundColor: catColor + '22', borderColor: catColor }]}>
+                  <Text style={[styles.catTxt, { color: catColor }]}>{catLabel.toUpperCase()}</Text>
+                </View>
+              )}
+              <Text style={[styles.readerTitle, { color: colors.text }]}>{title}</Text>
+              <ScrollView style={styles.readerScroll} showsVerticalScrollIndicator persistentScrollbar>
+                <Text style={[styles.readerText, { color: colors.text }]}>{desc}</Text>
+              </ScrollView>
+              <TouchableOpacity
+                style={[styles.readerBtn, { backgroundColor: colors.primary }]}
+                onPress={() => setReaderOpen(false)}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.readerBtnTxt}>{t('game.backToCard')}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </>
   );
 }
 
@@ -182,19 +223,15 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     borderRadius: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowRadius: 8,
-    overflow: 'hidden',
-  },
-  dragZone: {
     paddingTop: 8,
     paddingHorizontal: 16,
     paddingBottom: 12,
-    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 8,
   },
-  handleBar: { width: 44, height: 5, borderRadius: 3, marginBottom: 6 },
-  hintRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
+  handleBar: { width: 44, height: 5, borderRadius: 3, marginBottom: 6, alignSelf: 'center' },
+  hintRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginBottom: 8 },
   dragHint: {
     fontSize: 10, fontWeight: '700', letterSpacing: 0.4,
     textTransform: 'uppercase',
@@ -206,9 +243,19 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   catTxt: { fontSize: 9, fontWeight: '700', letterSpacing: 0.5 },
-  title: { alignSelf: 'flex-start', fontSize: 16, fontWeight: '700', lineHeight: 21 },
-  descSep: { height: 1, marginHorizontal: 16 },
-  descContainer: { paddingHorizontal: 16 },
-  descContent: { paddingVertical: 10 },
+  title: { fontSize: 16, fontWeight: '700', lineHeight: 21 },
+  descSep: { height: 1, marginTop: 10, marginBottom: 8 },
   desc: { fontSize: 13, lineHeight: 19 },
+  readMore: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 2, marginTop: 6, paddingVertical: 2 },
+  readMoreTxt: { fontSize: 13, fontWeight: '700' },
+
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', alignItems: 'center', padding: 20 },
+  reader: { width: '100%', maxWidth: 520, borderRadius: 20, borderWidth: 1, overflow: 'hidden' },
+  readerStrip: { height: 6, width: '100%' },
+  readerBody: { padding: 18, flexShrink: 1 },
+  readerTitle: { fontSize: 18, fontWeight: '800', marginBottom: 10 },
+  readerScroll: { flexGrow: 0, flexShrink: 1 },
+  readerText: { fontSize: 15, lineHeight: 22 },
+  readerBtn: { marginTop: 14, borderRadius: 12, paddingVertical: 13, alignItems: 'center' },
+  readerBtnTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
 });
