@@ -1,5 +1,10 @@
 # Journal des versions — Chrono-Chasseur
 
+## 1.8.2 (build 30)
+
+- **Zoom au pincement** : le point sous les doigts reste sous les doigts, et la frise ne saute plus quand on relâche un doigt.
+- **Résultat** : la fiche s'affiche sous la frise au lieu de la recouvrir. « Ta réponse » et « Bonne réponse » sont côte à côte, et la frise reste zoomable pour comparer avant de passer à la carte suivante.
+
 ## 1.8.1 (build 29) — testée sur émulateur avant livraison
 
 - **Plantage au lancement de la 1.8.0 corrigé** : une mauvaise version d'`expo-asset` (57 au lieu de 12) était installée automatiquement.

@@ -189,9 +189,10 @@ export default function ScorePopup({
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, width: '100%', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8 },
+  // Hauteur ajustée au contenu ; sur petit écran, la zone de détails défile.
+  wrap: { width: '100%', flexShrink: 1, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8 },
   card: {
-    flex: 1, borderRadius: 20, borderWidth: 1, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 16,
+    flexShrink: 1, borderRadius: 20, borderWidth: 1, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 16,
     alignItems: 'center',
     shadowColor: '#000', shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.12, shadowRadius: 10, elevation: 6,
