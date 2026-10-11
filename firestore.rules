@@ -29,14 +29,19 @@ service cloud.firestore {
         && request.resource.data.hostUid == request.auth.uid
         && validPseudo(request.resource.data.hostPseudo)
         && request.resource.data.guestUid == null
-        && request.resource.data.status == 'waiting';
+        && request.resource.data.status == 'waiting'
+        // Expiration obligatoire et proche : aucun salon ne reste indéfiniment
+        // (suppression automatique par la règle TTL sur `expiresAt`).
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt <= request.time + duration.value(2, 'd');
 
       // Salle d'attente, côté hôte : tout sauf son identité et le code
       // (dont le lancement de la partie).
       allow update: if isHost()
         && resource.data.status in ['waiting', 'ready']
         && request.resource.data.hostUid == resource.data.hostUid
-        && request.resource.data.code == resource.data.code;
+        && request.resource.data.code == resource.data.code
+        && request.resource.data.expiresAt == resource.data.expiresAt;
 
       // Un invité rejoint un salon libre.
       allow update: if signedIn()

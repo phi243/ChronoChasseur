@@ -52,6 +52,9 @@ export default function EventDetailModal({ visible, event, ecart, onClose }: Pro
 
   const handleOpenSource = async () => {
     if (!event.source) return;
+    // Uniquement des pages web : jamais d'autre type de lien (intent:, file:…)
+    // venu d'une source externe comme Wikipédia.
+    if (!/^https?:\/\//i.test(event.source)) return;
     try {
       const supported = await Linking.canOpenURL(event.source);
       if (supported) await Linking.openURL(event.source);

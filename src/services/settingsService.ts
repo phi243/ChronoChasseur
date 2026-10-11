@@ -360,3 +360,18 @@ export async function resetAllProgress(): Promise<void> {
   await resetStats();
   await resetBadges();
 }
+
+/**
+ * Déconnexion sur un appareil qui n'est pas le sien : efface la progression
+ * et les données personnelles de CE téléphone (pseudo, dernier pays, dates
+ * de sauvegarde). La sauvegarde en ligne du compte n'est pas touchée.
+ */
+export async function eraseLocalPersonalData(): Promise<void> {
+  await resetAllProgress();
+  const db = await getDatabase();
+  for (const key of [KEY_MP_PSEUDO, KEY_LAST_COUNTRY, KEY_PREFS_UPDATED, 'cloud_last_backup']) {
+    await db.runAsync('DELETE FROM settings WHERE key = ?', [key]);
+  }
+  await initSettings();
+  listeners.forEach((fn) => { try { fn(); } catch {} });
+}

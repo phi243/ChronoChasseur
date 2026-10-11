@@ -17,6 +17,9 @@ interface Props {
 /**
  * Choix « Solo » / « Salon en ligne » avant de lancer un mode.
  * Partagé par l'accueil et l'écran de choix (catégorie, siècle, pays).
+ *
+ * Les deux options ont EXACTEMENT le même style : aucune ne doit sembler
+ * présélectionnée. La couleur du mode n'apparaît que dans les icônes.
  */
 export default function PlayChoiceModal({ visible, title, color, onClose, onSolo, onOnline }: Props) {
   const { colors } = useTheme();
@@ -40,7 +43,7 @@ export default function PlayChoiceModal({ visible, title, color, onClose, onSolo
 
           <View style={styles.buttons}>
             <TouchableOpacity
-              style={[styles.btn, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}
+              style={[styles.btn, { backgroundColor: colors.background, borderColor: colors.border }]}
               onPress={onSolo}
               activeOpacity={0.8}
               accessibilityRole="button"
@@ -50,10 +53,11 @@ export default function PlayChoiceModal({ visible, title, color, onClose, onSolo
                 <Text style={[styles.btnTitle, { color: colors.text }]}>{t('playChoice.solo')}</Text>
                 <Text style={[styles.btnDesc, { color: colors.textDim }]}>{t('playChoice.soloDesc')}</Text>
               </View>
+              <AppIcon name="chevron-forward" size={18} color={colors.textDim} />
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.btn, { backgroundColor: colors.background, borderColor: color, borderWidth: 1.5 }]}
+              style={[styles.btn, { backgroundColor: colors.background, borderColor: colors.border }]}
               onPress={handleOnline}
               disabled={busy}
               activeOpacity={0.8}
@@ -61,11 +65,12 @@ export default function PlayChoiceModal({ visible, title, color, onClose, onSolo
             >
               {busy
                 ? <ActivityIndicator color={color} style={styles.spinner} />
-                : <IconBadge name="people" color={color} size={42} filled style={styles.icon} />}
+                : <IconBadge name="people" color={color} size={42} style={styles.icon} />}
               <View style={styles.btnText}>
-                <Text style={[styles.btnTitle, { color }]}>{t('playChoice.online')}</Text>
+                <Text style={[styles.btnTitle, { color: colors.text }]}>{t('playChoice.online')}</Text>
                 <Text style={[styles.btnDesc, { color: colors.textDim }]}>{t('playChoice.onlineDesc')}</Text>
               </View>
+              <AppIcon name="chevron-forward" size={18} color={colors.textDim} />
             </TouchableOpacity>
           </View>
 
@@ -89,7 +94,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 22, fontWeight: '800', marginTop: 20, textAlign: 'center', paddingHorizontal: 16 },
   subtitle: { fontSize: 13, marginTop: 4, marginBottom: 20, textAlign: 'center', paddingHorizontal: 20 },
   buttons: { width: '100%', paddingHorizontal: 16, gap: 12, marginBottom: 20 },
-  btn: { width: '100%', flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 14 },
+  btn: { width: '100%', flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 14, borderWidth: 1 },
   icon: { marginRight: 12 },
   spinner: { width: 42, marginRight: 12 },
   btnText: { flex: 1 },

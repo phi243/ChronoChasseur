@@ -14,13 +14,13 @@ import {
   EmailAuthProvider, GoogleAuthProvider, User,
   linkWithCredential, signInWithCredential, signInWithEmailAndPassword,
   sendPasswordResetEmail, signOut as fbSignOut, deleteUser, reauthenticateWithCredential,
-  AuthCredential,
+  AuthCredential, sendEmailVerification, reload,
 } from 'firebase/auth';
 import { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } from '@react-native-google-signin/google-signin';
 import { initFirebase, ensureAnonymousAuth, getCurrentUser, notifyAccountChanged } from './firebaseClient';
 import { GOOGLE_WEB_CLIENT_ID, isGoogleSignInConfigured } from './firebaseConfig';
 import { syncNow, deleteCloudData } from './cloudSyncService';
-import { getLanguagePref } from './settingsService';
+import { getLanguagePref, eraseLocalPersonalData } from './settingsService';
 
 export interface AccountInfo {
   uid: string | null;
@@ -28,6 +28,8 @@ export interface AccountInfo {
   email: string | null;
   hasGoogle: boolean;
   hasPassword: boolean;
+  /** Adresse confirmée (toujours vrai avec Google). */
+  emailVerified: boolean;
 }
 
 /** Codes d'erreur renvoyés à l'interface (traduits via `account.errors.*`). */
@@ -60,7 +62,8 @@ function mapError(err: any): AccountServiceError {
     case 'auth/operation-not-allowed':
     case 'auth/admin-restricted-operation': return new AccountServiceError('not-enabled');
     default:
-      console.warn('[account] erreur non gérée', code || err);
+      // Seulement le code : jamais le message (il peut contenir l'adresse e-mail).
+      console.warn('[account] erreur non gérée', code || err?.name || 'inconnue');
       return new AccountServiceError('unknown');
   }
 }
@@ -73,7 +76,30 @@ export function describeAccount(user: User | null = getCurrentUser()): AccountIn
     email: user?.email ?? user?.providerData.find((p) => p.email)?.email ?? null,
     hasGoogle: providers.includes('google.com'),
     hasPassword: providers.includes('password'),
+    emailVerified: !!user?.emailVerified || providers.includes('google.com'),
   };
+}
+
+/** Relit l'état du compte sur le serveur (ex. : adresse vérifiée entre-temps). */
+export async function reloadAccount(): Promise<AccountInfo> {
+  const user = getCurrentUser();
+  if (user && !user.isAnonymous) {
+    try { await reload(user); } catch {}
+  }
+  return describeAccount();
+}
+
+/** Envoie (ou renvoie) l'e-mail de vérification, dans la langue du joueur. */
+export async function sendVerificationEmail(): Promise<void> {
+  try {
+    const fb = await initFirebase();
+    const user = getCurrentUser();
+    if (!fb || !user || user.isAnonymous || !user.email) throw new AccountServiceError('not-ready');
+    fb.auth.languageCode = getLanguagePref();
+    await sendEmailVerification(user);
+  } catch (err) {
+    throw mapError(err);
+  }
 }
 
 async function requireUser(): Promise<User> {
@@ -102,6 +128,8 @@ export async function createEmailAccount(email: string, password: string): Promi
   try {
     const user = await requireUser();
     await linkWithCredential(user, EmailAuthProvider.credential(email.trim(), password));
+    // Vérifie que l'adresse appartient bien au joueur (sans bloquer le jeu).
+    sendVerificationEmail().catch(() => {});
     return await afterSignIn();
   } catch (err) {
     throw mapError(err);
@@ -235,11 +263,14 @@ export async function addPasswordToAccount(password: string): Promise<AddPasswor
  * Déconnexion : la progression reste sur ce téléphone, et une nouvelle
  * session invité est ouverte (pour le multijoueur).
  */
-export async function signOutAccount(): Promise<void> {
+export async function signOutAccount(eraseThisPhone = false): Promise<void> {
   const fb = await initFirebase();
   if (!fb) return;
   try { if (googleConfigured) await GoogleSignin.signOut(); } catch {}
   await fbSignOut(fb.auth);
+  // Effacement APRÈS la déconnexion : aucune sauvegarde ne peut envoyer
+  // une progression vide vers le compte.
+  if (eraseThisPhone) await eraseLocalPersonalData();
   await ensureAnonymousAuth();
   notifyAccountChanged();
 }

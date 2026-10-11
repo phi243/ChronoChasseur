@@ -22,6 +22,8 @@ Si tu crées un compte pour sauvegarder ta progression, nous enregistrons :
 
 Ces données servent **uniquement** à retrouver ta progression sur un autre téléphone. Elles sont hébergées par Google Firebase (Cloud Firestore). Les règles de sécurité font que **toi seul** peux les lire et les modifier.
 
+Si tu crées un compte avec une adresse e-mail, un e-mail de vérification t'est envoyé pour confirmer qu'elle t'appartient. Les nouveaux mots de passe doivent faire au moins 8 caractères. Ils ne sont jamais stockés par l'application : Firebase Authentication les gère.
+
 ## 3. Multijoueur en ligne
 
 Quand tu crées ou rejoins un salon, ton **pseudo** et les données de la partie (événements, réponses, scores) sont partagés avec l'autre joueur du salon. Les salons sont temporaires et **supprimés automatiquement** après expiration.
@@ -42,12 +44,14 @@ Le rappel quotidien est programmé **sur ton téléphone**. Aucun serveur ne t'e
 - Pas d'outil de statistiques ni de suivi publicitaire.
 - Pas de vente ni de partage de données à des tiers, en dehors de l'hébergement Firebase décrit ci-dessus.
 - Pas d'accès au micro, aux contacts, aux photos ni à la position.
+- Pas de copie des données de l'application dans la sauvegarde automatique Android (Google Drive) : seule la sauvegarde de ton compte, décrite plus haut, existe.
 
 ## 7. Supprimer tes données
 
 - **Dans l'application** : Réglages → Compte & sauvegarde → **Supprimer mon compte**. Le compte et toute la sauvegarde en ligne sont effacés immédiatement.
 - **Sans l'application** : écris à l'adresse de contact ci-dessus depuis l'adresse e-mail de ton compte en demandant la suppression. Elle est faite sous 30 jours.
-- **Données locales** : désinstaller l'application, ou Réglages → Données → tout réinitialiser.
+- **Données locales** : désinstaller l'application, ou Réglages → Données → Tout réinitialiser.
+- **Appareil prêté ou partagé** : Compte & sauvegarde → Se déconnecter → **Effacer ce téléphone**. La progression est effacée de l'appareil, et reste dans ton compte.
 
 ## 8. Enfants
 

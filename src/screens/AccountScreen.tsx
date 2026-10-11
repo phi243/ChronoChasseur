@@ -10,13 +10,16 @@ import { useDialog } from '../components/AppDialog';
 import {
   AccountInfo, AccountServiceError, describeAccount, createEmailAccount, signInWithEmail,
   sendPasswordReset, continueWithGoogle, isGoogleAvailable, signOutAccount, deleteAccount,
-  addPasswordToAccount,
+  addPasswordToAccount, reloadAccount, sendVerificationEmail,
 } from '../services/accountService';
 import { syncNow, getLastBackup } from '../services/cloudSyncService';
 import { initFirebase, ensureAnonymousAuth, subscribeAuth } from '../services/firebaseClient';
 
 import AppIcon, { IconBadge, type IconName } from '../components/AppIcon';
 type FormMode = 'create' | 'signin' | 'password' | null;
+
+/** Longueur minimale d'un NOUVEAU mot de passe (la connexion accepte les anciens). */
+const MIN_PASSWORD = 8;
 
 /**
  * Compte & sauvegarde en ligne.
@@ -43,6 +46,8 @@ export default function AccountScreen() {
   const refresh = useCallback(async () => {
     setInfo(describeAccount());
     setLastBackup(await getLastBackup());
+    // Relit le compte sur le serveur (adresse vérifiée depuis l'e-mail, etc.).
+    setInfo(await reloadAccount());
   }, []);
 
   useEffect(() => {
@@ -85,7 +90,7 @@ export default function AccountScreen() {
     if (form === 'password') {
       // Compte Google : mot de passe pour la MÊME adresse.
       if (!password) return;
-      if (password.length < 6) { showError(new AccountServiceError('weak-password')); return; }
+      if (password.length < MIN_PASSWORD) { showError(new AccountServiceError('weak-password')); return; }
       if (password !== confirm) {
         dialog.show({ icon: 'alert-circle', title: t('account.errorTitle'), message: t('account.passwordMismatch') });
         return;
@@ -107,7 +112,7 @@ export default function AccountScreen() {
     }
     if (!email.trim() || !password) return;
     if (form === 'create') {
-      if (password.length < 6) { showError(new AccountServiceError('weak-password')); return; }
+      if (password.length < MIN_PASSWORD) { showError(new AccountServiceError('weak-password')); return; }
       if (password !== confirm) {
         dialog.show({ icon: 'alert-circle', title: t('account.errorTitle'), message: t('account.passwordMismatch') });
         return;
@@ -126,11 +131,19 @@ export default function AccountScreen() {
     run(() => sendPasswordReset(email), 'account.forgotSent');
   };
 
-  const onSignOut = async () => {
-    const ok = await dialog.confirm({
-      icon: 'log-out', title: t('account.signOut'), message: t('account.signOutBody'), confirmText: t('account.signOut'),
+  // Déconnexion : garder la progression sur ce téléphone, ou l'effacer
+  // (appareil prêté ou partagé). Le compte en ligne n'est jamais touché.
+  const onSignOut = () => {
+    dialog.show({
+      icon: 'log-out',
+      title: t('account.signOut'),
+      message: t('account.signOutBody'),
+      buttons: [
+        { text: t('account.signOutKeep'), onPress: () => run(() => signOutAccount(false), 'account.signedOutToast') },
+        { text: t('account.signOutErase'), style: 'destructive', onPress: () => run(() => signOutAccount(true), 'account.signedOutErasedToast') },
+        { text: t('common.cancel'), style: 'cancel' },
+      ],
     });
-    if (ok) run(signOutAccount, 'account.signedOutToast');
   };
 
   const onDelete = async () => {
@@ -205,6 +218,18 @@ export default function AccountScreen() {
             <View style={styles.chips}>
               {info.hasGoogle && <Text style={[styles.chip, { borderColor: colors.border, color: colors.text }]}>Google</Text>}
               {info.hasPassword && <Text style={[styles.chip, { borderColor: colors.border, color: colors.text }]}>{t('account.emailMethod')}</Text>}
+            </View>
+          )}
+          {!info.isGuest && info.hasPassword && !info.emailVerified && (
+            <View style={styles.verifyBox}>
+              <Text style={[styles.verifyTxt, { color: '#9A5A10' }]}>{t('account.unverified')}</Text>
+              <TouchableOpacity
+                onPress={() => run(sendVerificationEmail, 'account.verificationSent')}
+                accessibilityRole="button"
+                hitSlop={8}
+              >
+                <Text style={[styles.verifyLink, { color: colors.primary }]}>{t('account.resendVerification')}</Text>
+              </TouchableOpacity>
             </View>
           )}
           {!info.isGuest && (
@@ -336,6 +361,9 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', gap: 8, marginTop: 10 },
   chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, fontSize: 12, fontWeight: '600' },
   lastBackup: { fontSize: 12, marginTop: 10 },
+  verifyBox: { alignItems: 'center', marginTop: 10, gap: 4 },
+  verifyTxt: { fontSize: 12, fontWeight: '600', textAlign: 'center' },
+  verifyLink: { fontSize: 13, fontWeight: '700', textAlign: 'center' },
   actions: { marginTop: 20, gap: 10 },
   sectionLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.8 },
   note: { fontSize: 12, lineHeight: 17 },

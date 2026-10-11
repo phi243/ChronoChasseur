@@ -142,9 +142,8 @@ async function loadStats(mode: string): Promise<AggregatedStats> {
   if (schema.hasTable && schema.scoreCol) {
     const isAll = mode === 'all';
     const useModeFilter = !isAll && schema.modeCol !== null;
-    const where = useModeFilter
-      ? `WHERE ${schema.modeCol} = '${mode.replace(/'/g, "''")}'`
-      : '';
+    // Nom de colonne issu de PRAGMA (liste fixe) ; la valeur passe en paramètre.
+    const where = useModeFilter ? `WHERE ${schema.modeCol} = ?` : '';
 
     const cols = [
       `${schema.scoreCol} AS score`,
@@ -155,6 +154,7 @@ async function loadStats(mode: string): Promise<AggregatedStats> {
     try {
       const sessionsRows = await db.getAllAsync<{ score: number; events_count: number; streak_max: number }>(
         `SELECT ${cols} FROM sessions ${where} ORDER BY ${schema.idCol} ASC`,
+        useModeFilter ? [mode] : [],
       );
       totalGames = sessionsRows.length;
       for (const r of sessionsRows) {

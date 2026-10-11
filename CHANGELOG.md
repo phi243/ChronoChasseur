@@ -1,5 +1,19 @@
 # Journal des versions — Chrono-Chasseur
 
+## 1.8.6 (build 34) — audit sécurité et données personnelles
+
+- **Sauvegarde Android automatique désactivée** : les fichiers de l'app, dont le jeton de connexion, ne sont plus copiés sur Google Drive. Seule la sauvegarde du compte existe.
+- **Permissions** : 23 permissions inutiles ajoutées par des bibliothèques sont bloquées (pastilles d'icônes des lanceurs, service audio en arrière-plan, origine d'installation).
+- **Déconnexion** : choix entre « Garder ma progression ici » et « Effacer ce téléphone », pour un appareil prêté ou partagé.
+- **Comptes e-mail** :
+  - un e-mail de vérification est envoyé à la création, avec un rappel et un bouton de renvoi tant que l'adresse n'est pas confirmée ;
+  - les nouveaux mots de passe font 8 caractères minimum.
+- **Salons multijoueur** : la date d'expiration est obligatoire (2 jours maximum) et non modifiable, donc aucun salon ne reste indéfiniment.
+- **Liens** : seules les pages web (http/https) s'ouvrent depuis une fiche d'événement.
+- **Journaux** : seuls les codes d'erreur sont écrits, jamais d'adresse e-mail ni d'identifiant.
+- **Statistiques** : la dernière requête construite par concaténation passe en paramètre.
+- **Choix Solo / À plusieurs** : les deux options ont le même style ; « À plusieurs » ne semble plus présélectionné.
+
 ## 1.8.5 (build 33)
 
 - **Accueil** : la carte « Sauvegarde ta progression » disparaît dès qu'un compte est relié, sans redémarrer l'app. Avant, une liaison ne changeait pas l'identifiant, donc Firebase ne prévenait pas l'accueil.

@@ -138,7 +138,7 @@ export async function backupNow(): Promise<boolean> {
       await batch.commit();
     }
   } catch (e) {
-    console.warn('[cloudSync] prefs backup skipped', e);
+    console.warn('[cloudSync] prefs backup skipped', (e as any)?.code ?? 'erreur');
   }
   return true;
 }
@@ -272,7 +272,8 @@ export function syncNow(): Promise<boolean> {
       }
       return await backupNow();
     } catch (e) {
-      console.warn('[cloudSync] sync failed', e);
+      // Code seul : le message peut contenir le chemin users/<identifiant>.
+      console.warn('[cloudSync] sync failed', (e as any)?.code ?? 'erreur');
       return false;
     } finally {
       syncing = null;
