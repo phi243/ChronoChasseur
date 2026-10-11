@@ -1,6 +1,6 @@
 # Comptes en ligne : ce que tu dois faire dans la console Firebase
 
-L'application est prête côté code (version 1.8.0). Les joueurs commencent en **invité** : leur progression reste sur le téléphone. Depuis **Réglages → Compte & sauvegarde** (ou l'icône 👤 de l'accueil), ils peuvent :
+L'application est prête côté code (version 1.8.3). Les joueurs commencent en **invité** : leur progression reste sur le téléphone. Depuis **Réglages → Compte & sauvegarde** (ou l'icône de profil, en haut à droite de l'accueil), ils peuvent :
 
 - **Créer un compte** (Google et/ou e-mail). La progression d'invité est conservée et reliée au compte, avec le même identifiant, donc rien n'est perdu.
 - **Se connecter à un compte existant** (nouveau téléphone, réinstallation). La progression du compte et celle du téléphone sont réunies, sans doublon.
@@ -34,7 +34,7 @@ Même page, ligne **Anonyme** : elle doit être **Activé**. C'est elle qui cré
 
 ## Étape 4 — Déclarer l'application Android et son empreinte (obligatoire pour Google)
 
-1. Clique sur l'**engrenage ⚙** en haut à gauche → **Paramètres du projet** → onglet **Général**.
+1. Clique sur l'**icône engrenage** en haut à gauche → **Paramètres du projet** → onglet **Général**.
 2. Dans « Vos applications », clique sur **Ajouter une application** → icône **Android**.
 3. **Nom du package Android** : `com.philippetankoy.chronochasseur`
 4. **Surnom** : `Chrono-Chasseur Android`
