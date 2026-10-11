@@ -267,7 +267,7 @@ const fr = {
       apprentice: 'Apprenti Chroniqueur',
       curious: 'Historien Curieux',
       archivist: 'Archiviste Accompli',
-      guardian: 'Gardien des Ages',
+      guardian: 'Gardien des Âges',
       oracle: 'Oracle Temporel',
     },
   },
@@ -283,6 +283,11 @@ const fr = {
   },
 
   end: {
+    guildRank: 'Ton rang de chroniqueur',
+    mention0: 'Continue de t\'entraîner',
+    mention1: 'Partie honnête',
+    mention2: 'Belle partie',
+    mention3: 'Partie remarquable',
     imagesPlayed: 'Images jouées',
     avgScorePerImage: 'Score moyen par image',
     cardsAttempted: 'Cartes jouées',
@@ -313,7 +318,7 @@ const fr = {
     rankApprentice: 'Apprenti Chroniqueur',
     rankCurious: 'Historien Curieux',
     rankArchivist: 'Archiviste Accompli',
-    rankGuardian: 'Gardien des Ages',
+    rankGuardian: 'Gardien des Âges',
     rankOracle: 'Oracle Temporel',
   },
 
@@ -1163,6 +1168,7 @@ const fr = {
     oppPlacedWrong: 'Adversaire : raté, c\'était en {{year}}',
   },
   gallery: {
+    tapTimelineHint: 'Touche la frise pour placer ton repère, ou choisis une époque ci-dessus.',
     intro: 'Des images d\'archives à dater ou à reconnaître : photos, tableaux, gravures, monuments.',
     readyCount: 'Images prêtes hors connexion : {{n}}',
     preparing: 'Préparation…',

@@ -25,7 +25,7 @@ export function getLevel(experience: number): number {
  */
 export function getTitle(level: number): string {
   if (level >= 50) return 'Oracle Temporel';
-  if (level >= 31) return 'Gardien des Ages';
+  if (level >= 31) return 'Gardien des Âges';
   if (level >= 16) return 'Archiviste Accompli';
   if (level >= 6)  return 'Historien Curieux';
   return 'Apprenti Chroniqueur';

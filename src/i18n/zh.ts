@@ -275,6 +275,11 @@ const zh = {
   },
 
   end: {
+    guildRank: '你的编年史家等级',
+    mention0: '继续练习',
+    mention1: '还算可以',
+    mention2: '不错的一局',
+    mention3: '精彩的一局',
     imagesPlayed: '已玩图片',
     avgScorePerImage: '每张图片平均得分',
     cardsAttempted: '已出卡牌',
@@ -1155,6 +1160,7 @@ const zh = {
     oppPlacedWrong: '对手：放错了，发生在 {{year}}',
   },
   gallery: {
+    tapTimelineHint: '点击时间轴放置标记，或在上方选择一个时代。',
     intro: '为档案图片定年或认出它们：照片、油画、版画、古迹。',
     readyCount: '可离线使用的图片：{{n}}',
     preparing: '准备中……',

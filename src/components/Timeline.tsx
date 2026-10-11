@@ -270,11 +270,23 @@ const Timeline = forwardRef<TimelineHandle, Props>(({
     .onUpdate((e) => {
       const wx = clamp(markerStart.value + e.translationX / scale.value, 0, WORLD_WIDTH);
       playerWX.value = wx;
-      runOnJS(notifyYear)(yearForWorldX(wx));
+      runOnJS(notifyYear)(Math.round(yearForWorldX(wx)));
     })
     .blocksExternalGesture(pan), [allowDragMarker, notifyYear, pan, markerStart, playerWX, scale]);
 
-  const timelineGesture = useMemo(() => Gesture.Simultaneous(pan, pinch), [pan, pinch]);
+  // Toucher la frise (sans glisser) place directement le repère à cet endroit :
+  // bien plus rapide que de faire glisser le repère depuis l'autre bout.
+  const tap = useMemo(() => Gesture.Tap()
+    .enabled(allowDragMarker)
+    .maxDistance(12)
+    .onEnd((e, success) => {
+      if (!success) return;
+      const wx = clamp((e.x + offset.value) / scale.value, 0, WORLD_WIDTH);
+      playerWX.value = wx;
+      runOnJS(notifyYear)(Math.round(yearForWorldX(wx)));
+    }), [allowDragMarker, notifyYear, offset, scale, playerWX]);
+
+  const timelineGesture = useMemo(() => Gesture.Simultaneous(pan, pinch, tap), [pan, pinch, tap]);
 
   const playerStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: playerWX.value * scale.value - offset.value - 20 }],

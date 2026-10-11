@@ -275,6 +275,11 @@ const tr = {
   },
 
   end: {
+    guildRank: 'Kronikçi rütben',
+    mention0: 'Pratik yapmaya devam',
+    mention1: 'Fena değil',
+    mention2: 'Güzel oyun',
+    mention3: 'Muhteşem oyun',
     imagesPlayed: 'Oynanan görseller',
     avgScorePerImage: 'Görsel başına ortalama puan',
     cardsAttempted: 'Oynanan kartlar',
@@ -1155,6 +1160,7 @@ const tr = {
     oppPlacedWrong: 'Rakip: kaçtı, {{year}} yılındaydı',
   },
   gallery: {
+    tapTimelineHint: 'İşaretini koymak için çizelgeye dokun ya da yukarıdan bir dönem seç.',
     intro: 'Tarihlendirilecek ya da tanınacak arşiv görselleri: fotoğraflar, tablolar, gravürler, anıtlar.',
     readyCount: 'Çevrimdışı hazır görseller: {{n}}',
     preparing: 'Hazırlanıyor…',

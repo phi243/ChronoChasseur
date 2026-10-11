@@ -275,6 +275,11 @@ const es = {
   },
 
   end: {
+    guildRank: 'Tu rango de cronista',
+    mention0: 'Sigue practicando',
+    mention1: 'Partida correcta',
+    mention2: 'Buena partida',
+    mention3: 'Partida excelente',
     imagesPlayed: 'Imágenes jugadas',
     avgScorePerImage: 'Puntuación media por imagen',
     cardsAttempted: 'Cartas jugadas',
@@ -1155,6 +1160,7 @@ const es = {
     oppPlacedWrong: 'Rival: fallo, fue en {{year}}',
   },
   gallery: {
+    tapTimelineHint: 'Toca la línea para colocar tu marca, o elige una época arriba.',
     intro: 'Imágenes de archivo para fechar o reconocer: fotos, cuadros, grabados, monumentos.',
     readyCount: 'Imágenes listas sin conexión: {{n}}',
     preparing: 'Preparando…',

@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, useWindowDimensions } from 'r
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
 import AppIcon from './AppIcon';
+import ExpandableText from './ExpandableText';
 import { maskYearHints } from '../utils/spoiler';
 import { formatYear, getCategoryColor, getCategoryLabel } from '../constants/game';
 import type { PairEvent } from '../utils/pairs';
@@ -66,10 +67,14 @@ export default function PairBoard({
             <Text style={[styles.title, { color: colors.text }]} numberOfLines={3}>
               {revealed ? ev.title : maskYearHints(ev.title, ev.year)}
             </Text>
+            {/* Texte résumé + « Lire la suite » (masqué tant qu'on n'a pas répondu). */}
             {!!ev.desc && (
-              <Text style={[styles.desc, { color: colors.textDim }]} numberOfLines={descLines}>
-                {revealed ? ev.desc : maskYearHints(ev.desc, ev.year)}
-              </Text>
+              <ExpandableText
+                text={revealed ? ev.desc : maskYearHints(ev.desc, ev.year)}
+                title={revealed ? ev.title : maskYearHints(ev.title, ev.year)}
+                lines={descLines}
+                style={[styles.desc, { color: colors.textDim }]}
+              />
             )}
             {revealed && isFirst && (
               <View style={styles.firstTag}>

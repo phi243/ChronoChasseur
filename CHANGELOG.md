@@ -1,5 +1,21 @@
 # Journal des versions — Chrono-Chasseur
 
+## 1.10.1 (build 38)
+
+- **Quelle époque ?** : il suffit de **toucher la frise** pour placer le repère, sans le faire glisser depuis l'autre bout.
+  - Des boutons d'époque cadrent la frise en un toucher.
+  - On affine avec −10, −1, +1 et +10, et on peut toujours taper la date.
+  - Aucun repère n'est posé au départ, donc aucune réponse n'est suggérée.
+  - Le toucher pour placer fonctionne aussi à l'étape « Confirmer » des modes classiques.
+- **« Lire la suite » partout** : réponses de la Galerie, cartes d'Avant ou après et de Construis ta frise, cartes déjà posées. Le texte complet s'ouvre dans une fenêtre, avec les dates masquées tant qu'on joue.
+- **Avant ou après ?** : après une réponse, le chrono s'arrête et rien ne passe tout seul. On lit les deux cartes, puis on touche « Suivant ». C'est pareil en ligne, avec « Continuer ».
+- **Que montre l'image ? plus difficile** : les fausses réponses sont de même nature que la bonne (une personne contre des personnes, de même métier si possible ; un monument contre des monuments), de même époque et de description proche. L'app garde une réserve de 300 fiches légères pour les choisir.
+- **Plus d'images hors connexion** : 60 prêtes (environ 5 Mo) et 160 au plus par langue.
+- **Fin de partie cohérente** : le « rang » calculé sur une seule partie reprenait les noms des titres de niveau, si bien qu'on pouvait être « Oracle Temporel » au niveau 2. Désormais :
+  - la partie reçoit une appréciation en étoiles (0 à 3, comme la campagne) ;
+  - l'écran affiche ton **rang de chroniqueur**, c'est-à-dire ton niveau gagné partie après partie, avec ce qu'il manque pour le rang suivant.
+- « Gardien des Ages » devient « Gardien des Âges ».
+
 ## 1.10.0 (build 37) — la Galerie
 
 - **Nouvel onglet « Galerie »** consacré aux jeux d'images, à part des jeux de frise :

@@ -277,6 +277,11 @@ const en = {
   },
 
   end: {
+    guildRank: 'Your chronicler rank',
+    mention0: 'Keep practising',
+    mention1: 'Decent game',
+    mention2: 'Great game',
+    mention3: 'Outstanding game',
     imagesPlayed: 'Images played',
     avgScorePerImage: 'Average score per image',
     cardsAttempted: 'Cards played',
@@ -1157,6 +1162,7 @@ const en = {
     oppPlacedWrong: 'Opponent: missed, it was in {{year}}',
   },
   gallery: {
+    tapTimelineHint: 'Tap the timeline to place your marker, or pick an era above.',
     intro: 'Archive images to date or recognize: photos, paintings, engravings, monuments.',
     readyCount: 'Images ready offline: {{n}}',
     preparing: 'Preparing…',

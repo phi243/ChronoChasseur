@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, ScrollView, useWindowDimensio
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
 import AppIcon from './AppIcon';
+import ExpandableText from './ExpandableText';
 import { maskYearHints } from '../utils/spoiler';
 import { formatYear, getCategoryColor, getCategoryLabel } from '../constants/game';
 
@@ -64,13 +65,11 @@ export default function FriseBoard({
   const { colors } = useTheme();
   const t = useT();
   const { height, fontScale } = useWindowDimensions();
-  const [expanded, setExpanded] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const descLines = height / Math.max(1, fontScale) < 700 ? 2 : 3;
   const locked = !!reveal || !!disabled;
 
-  // Nouvelle carte : texte replié ; carte posée : on fait défiler jusqu'à elle.
-  useEffect(() => { setExpanded(false); }, [current?.id]);
+  // Carte posée : on fait défiler jusqu'à elle.
   useEffect(() => {
     if (!reveal) return;
     const tm = setTimeout(() => {
@@ -94,10 +93,14 @@ export default function FriseBoard({
               <Text style={[styles.feedbackSub, { color: colors.text, fontWeight: '700' }]} numberOfLines={2}>
                 {placed[reveal.index].ev.title}
               </Text>
-              {!!friseSummary(placed[reveal.index].ev) && (
-                <Text style={[styles.feedbackSub, { color: colors.textDim }]} numberOfLines={3}>
-                  {friseSummary(placed[reveal.index].ev)}
-                </Text>
+              {!!placed[reveal.index].ev.desc && (
+                <ExpandableText
+                  text={placed[reveal.index].ev.desc}
+                  title={placed[reveal.index].ev.title}
+                  lines={3}
+                  style={[styles.feedbackSub, { color: colors.textDim }]}
+                  accent={color}
+                />
               )}
             </>
           )}
@@ -108,12 +111,7 @@ export default function FriseBoard({
           )}
         </View>
       ) : current ? (
-        <TouchableOpacity
-          activeOpacity={0.9}
-          onPress={() => setExpanded((v) => !v)}
-          style={[styles.currentCard, { backgroundColor: colors.surface, borderColor: color, opacity: disabled ? 0.7 : 1 }]}
-          accessibilityHint={t('frise.tapToRead')}
-        >
+        <View style={[styles.currentCard, { backgroundColor: colors.surface, borderColor: color, opacity: disabled ? 0.7 : 1 }]}>
           <View style={styles.cardTop}>
             <View style={[styles.catPill, { backgroundColor: getCategoryColor(current.category) + '22', borderColor: getCategoryColor(current.category) }]}>
               <Text style={[styles.catTxt, { color: getCategoryColor(current.category) }]}>{getCategoryLabel(current.category).toUpperCase()}</Text>
@@ -122,15 +120,20 @@ export default function FriseBoard({
               {disabled && waitingLabel ? waitingLabel : t('frise.instruction')}
             </Text>
           </View>
-          <Text style={[styles.currentTitle, { color: colors.text }]} numberOfLines={expanded ? undefined : 2}>
+          <Text style={[styles.currentTitle, { color: colors.text }]} numberOfLines={3}>
             {maskYearHints(current.title, current.year)}
           </Text>
+          {/* Résumé + « Lire la suite » : texte complet, dates masquées. */}
           {!!current.desc && (
-            <Text style={[styles.currentDesc, { color: colors.textDim }]} numberOfLines={expanded ? 12 : descLines}>
-              {maskYearHints(current.desc, current.year)}
-            </Text>
+            <ExpandableText
+              text={maskYearHints(current.desc, current.year)}
+              title={maskYearHints(current.title, current.year)}
+              lines={descLines}
+              style={[styles.currentDesc, { color: colors.textDim }]}
+              accent={color}
+            />
           )}
-        </TouchableOpacity>
+        </View>
       ) : null}
 
       <ScrollView ref={scrollRef} style={styles.frise} contentContainerStyle={styles.friseContent}>
@@ -193,7 +196,7 @@ function PlacedRow({ card, highlight, anchorLabel }: {
       <View style={{ flex: 1 }}>
         <Text style={[styles.rowTitle, { color: colors.text }]} numberOfLines={2}>{ev.title}</Text>
         {!!sum && sum.toLowerCase() !== ev.title.toLowerCase() && (
-          <Text style={[styles.rowDesc, { color: colors.textDim }]} numberOfLines={2}>{sum}</Text>
+          <ExpandableText text={ev.desc} title={ev.title} lines={2} style={[styles.rowDesc, { color: colors.textDim }]} />
         )}
         {card.anchor && <Text style={[styles.anchorTxt, { color: colors.textDim }]}>{anchorLabel}</Text>}
       </View>

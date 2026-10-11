@@ -66,6 +66,8 @@ export default function AvantApresScreen({ route, navigation }: Props) {
   const endingRef = useRef(false);
   const pausedRef = useRef(false);
   const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Réponse affichée : le chrono s'arrête jusqu'à « Suivant ». */
+  const revealedRef = useRef(false);
   const stats = useRef({ score: 0, answered: 0, correct: 0 });
 
   const level = Math.min(LEVELS.length - 1, Math.floor(streak / LEVEL_EVERY));
@@ -143,7 +145,7 @@ export default function AvantApresScreen({ route, navigation }: Props) {
   useEffect(() => {
     if (isStage || !started) return;
     const id = setInterval(() => {
-      if (!pausedRef.current && !endingRef.current) setTimeLeft((v) => Math.max(0, v - 1));
+      if (!pausedRef.current && !endingRef.current && !revealedRef.current) setTimeLeft((v) => Math.max(0, v - 1));
     }, 1000);
     return () => clearInterval(id);
   }, [isStage, started]);
@@ -185,14 +187,14 @@ export default function AvantApresScreen({ route, navigation }: Props) {
     }
     addExperience(ok ? 4 : 1).catch(() => {});
 
-    // Partie libre : on enchaîne tout seul ; étape : le joueur lit puis continue.
-    if (!isStage) {
-      advanceTimer.current = setTimeout(() => goNext(newStreak), ok ? 900 : 1600);
-    }
+    // Le chrono est en pause tant que la réponse est affichée : le joueur lit
+    // les deux cartes (« Lire la suite ») et continue quand il le souhaite.
+    revealedRef.current = true;
   };
 
   const goNext = (streakNow: number = streak) => {
     if (advanceTimer.current) { clearTimeout(advanceTimer.current); advanceTimer.current = null; }
+    revealedRef.current = false;
     if (endingRef.current || !pool) return;
     if (stage && stats.current.answered >= stage.count) { finish(); return; }
     nextPair(pool, streakNow, stats.current.answered);

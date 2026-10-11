@@ -13,27 +13,27 @@ import { useReminderPermission } from '../hooks/useReminderPermission';
 
 import AppIcon, { IconBadge } from '../components/AppIcon';
 import { modeInfo } from '../constants/modes';
+import { getTotalExperience, getLevel, getTitleKey, getXPForLevel } from '../services/levelService';
 type Props = NativeStackScreenProps<RootStackParamList, 'Resultat'>;
 
 // Libellés : référentiel commun des modes (constants/modes).
 
-/** Rang de fin de partie : paliers propres à chaque famille de modes. */
-function getRankKey(mode: string, score: number, events: number): string {
-  if (events === 0) return 'end.rankBeginner';
-  const ladder = (v: number, steps: [number, number, number, number]) => {
-    if (v >= steps[0]) return 'end.rankOracle';
-    if (v >= steps[1]) return 'end.rankGuardian';
-    if (v >= steps[2]) return 'end.rankArchivist';
-    if (v >= steps[3]) return 'end.rankCurious';
-    return 'end.rankApprentice';
-  };
+/**
+ * Appréciation de la partie (0 à 3 étoiles, comme les étapes de la campagne),
+ * avec des paliers propres à chaque famille de modes. Ce n'est PAS un rang :
+ * le rang de chroniqueur (Apprenti Chroniqueur → Oracle Temporel) dépend du
+ * niveau, gagné partie après partie (expérience).
+ */
+function getPartyStars(mode: string, score: number, events: number): number {
+  if (events === 0) return 0;
+  const ladder = (v: number, steps: [number, number, number]) => (v >= steps[0] ? 3 : v >= steps[1] ? 2 : v >= steps[2] ? 1 : 0);
   // Frise : cartes bien posées (la partie s'arrête à la 3e erreur).
-  if (mode === 'frise') return ladder(Math.max(0, events - 3), [25, 18, 12, 7]);
+  if (mode === 'frise') return ladder(Math.max(0, events - 3), [18, 10, 5]);
   // Avant ou après : score de la minute.
-  if (mode === 'avantapres') return ladder(score, [900, 600, 350, 150]);
+  if (mode === 'avantapres') return ladder(score, [600, 350, 150]);
   // Que montre l'image ? : 150 points au plus par image.
-  if (mode === 'img_quiz') return ladder(score / events, [140, 110, 80, 50]);
-  return ladder(score / events, [900, 700, 500, 350]);
+  if (mode === 'img_quiz') return ladder(score / events, [120, 90, 50]);
+  return ladder(score / events, [750, 500, 300]);
 }
 
 export default function EndScreen({ route, navigation }: Props) {
@@ -43,7 +43,13 @@ export default function EndScreen({ route, navigation }: Props) {
   const { offerReminderOnce } = useReminderPermission();
   const { mode, filters, totalScore, eventsPlayed, maxStreak, newBadges, isNewBest } = route.params;
   const avg = eventsPlayed > 0 ? Math.round(totalScore / eventsPlayed) : 0;
-  const rank = t(getRankKey(mode, totalScore, eventsPlayed));
+  const stars = getPartyStars(mode, totalScore, eventsPlayed);
+  const mention = t(`end.mention${stars}`);
+  // Rang de chroniqueur : progression durable (niveau gagné grâce à l'expérience).
+  const [xp, setXp] = useState<number | null>(null);
+  useEffect(() => { getTotalExperience().then(setXp).catch(() => {}); }, []);
+  const level = xp !== null ? getLevel(xp) : null;
+  const rankTitle = level !== null ? t(getTitleKey(level)) : '';
   const modeLabel = t(modeInfo(mode).labelKey);
   const canReplay = mode !== 'quotidien';
 
@@ -100,7 +106,7 @@ export default function EndScreen({ route, navigation }: Props) {
       const lines = [
         `${t('app.name')} — ${modeLabel}`,
         t('end.shareSummary', { score: totalScore, n: eventsPlayed }),
-        `${t('end.bestStreak')} : ${maxStreak} · ${t('end.rank')} : ${rank}`,
+        `${t('end.bestStreak')} : ${maxStreak} · ${mention}`,
       ];
       if (unlockedDetails.length > 0) {
         lines.push(`${t('end.newBadgesShare')} : ${unlockedDetails.map((b) => getBadgeName(b)).join(', ')}`);
@@ -149,9 +155,30 @@ export default function EndScreen({ route, navigation }: Props) {
           </View>
         )}
 
+        {/* Appréciation de la partie */}
         <View style={[styles.rankBox, { backgroundColor: colors.surface, borderColor: colors.border, marginTop: unlockedDetails.length > 0 ? 10 : 20 }]}>
-          <Text style={[styles.rankLbl, { color: colors.textDim }]}>{t('end.rank').toUpperCase()}</Text>
-          <Text style={[styles.rankVal, { color: colors.text }]}>{rank}</Text>
+          <View style={styles.starsRow} accessible accessibilityLabel={t('campaign.starsA11y', { n: stars })}>
+            {[0, 1, 2].map((i) => (
+              <AppIcon key={i} name={i < stars ? 'star' : 'star-outline'} size={30} color={i < stars ? '#E0A800' : colors.border} />
+            ))}
+          </View>
+          <Text style={[styles.rankVal, { color: colors.text }]}>{mention}</Text>
+          {/* Rang de chroniqueur (niveau) */}
+          {level !== null && xp !== null && (
+            <View style={[styles.guild, { borderTopColor: colors.border }]}>
+              <Text style={[styles.rankLbl, { color: colors.textDim }]}>{t('end.guildRank').toUpperCase()}</Text>
+              <Text style={[styles.guildTitle, { color: colors.primary }]}>{t('home.levelTitle', { level, title: rankTitle })}</Text>
+              <View style={[styles.track, { backgroundColor: colors.border }]}>
+                <View style={[styles.fill, {
+                  backgroundColor: colors.primary,
+                  width: `${Math.round(Math.min(1, (xp - getXPForLevel(level)) / Math.max(1, getXPForLevel(level + 1) - getXPForLevel(level))) * 100)}%`,
+                }]} />
+              </View>
+              <Text style={[styles.guildSub, { color: colors.textDim }]}>
+                {t('home.xpToNext', { n: Math.max(0, getXPForLevel(level + 1) - xp), level: level + 1 })}
+              </Text>
+            </View>
+          )}
         </View>
 
         <View style={[styles.statsCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -217,7 +244,13 @@ const styles = StyleSheet.create({
 
   rankBox: { marginHorizontal: 20, borderRadius: 14, padding: 18, alignItems: 'center', borderWidth: 1 },
   rankLbl: { fontSize: 11, fontWeight: '600', letterSpacing: 0.6, marginBottom: 6 },
-  rankVal: { fontSize: 22, fontWeight: '700' },
+  rankVal: { fontSize: 20, fontWeight: '800', textAlign: 'center' },
+  starsRow: { flexDirection: 'row', gap: 6, marginBottom: 6 },
+  guild: { alignSelf: 'stretch', alignItems: 'center', borderTopWidth: 1, marginTop: 14, paddingTop: 12, gap: 6 },
+  guildTitle: { fontSize: 15, fontWeight: '800', textAlign: 'center' },
+  guildSub: { fontSize: 12 },
+  track: { alignSelf: 'stretch', height: 6, borderRadius: 3, overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: 3 },
   statsCard: { marginHorizontal: 20, marginTop: 16, borderRadius: 14, borderWidth: 1, overflow: 'hidden' },
   statRow: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',

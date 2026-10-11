@@ -166,6 +166,11 @@ export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
   await migrateAddLangColumn(db, 'wiki_events');
   await migrateAddLangColumn(db, 'daily_events');
   await migrateAddColumn(db, 'event_history', 'mode', 'TEXT');
+  // Galerie : nature du sujet (Wikidata) et courte description, pour des leurres proches.
+  await migrateAddColumn(db, 'image_cards', 'description', 'TEXT');
+  await migrateAddColumn(db, 'image_cards', 'qid', 'TEXT');
+  await migrateAddColumn(db, 'image_cards', 'klass', 'TEXT');
+  await migrateAddColumn(db, 'image_cards', 'occupation', 'TEXT');
 
   // Index par-langue (créé après ALTER pour que la colonne existe).
   await db.execAsync(`

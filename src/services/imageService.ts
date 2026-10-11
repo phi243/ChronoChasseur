@@ -17,8 +17,14 @@
  *     masquées tant que le joueur ne les active pas dans les Réglages.
  *
  * Hors connexion sans alourdir l'app : on prépare une réserve d'environ
- * 40 images jamais jouées (≈ 3 Mo), et on n'en conserve jamais plus de 120 par
- * langue (≈ 8 Mo) : les plus jouées sont supprimées en premier.
+ * 60 images jamais jouées (≈ 5 Mo), et on n'en conserve jamais plus de 160 par
+ * langue (≈ 13 Mo) : les plus jouées sont supprimées en premier.
+ *
+ * Leurres de « Que montre l'image ? » : chaque fiche connaît la nature de son
+ * sujet (Wikidata : « humain » + métier, « sonde spatiale », « cathédrale »…)
+ * et sa courte description Wikipédia. Les leurres sont choisis parmi des
+ * sujets de même nature, de même époque et à la description proche, dans une
+ * réserve de plusieurs centaines de fiches (texte seul, très léger).
  */
 import * as FileSystem from 'expo-file-system/legacy';
 import { getDatabase } from '../database/init';
@@ -29,12 +35,14 @@ import {
 import { showsSensitiveImages } from './settingsService';
 
 /** Images jamais jouées gardées prêtes hors connexion. */
-export const READY_TARGET = 40;
+export const READY_TARGET = 60;
 /** Fichiers conservés au maximum par langue. */
-const MAX_FILES = 120;
+const MAX_FILES = 160;
 /** Fiches (sans fichier) conservées au maximum par langue. */
-const MAX_ROWS = 400;
-const DATES_PER_RUN = 3;
+const MAX_ROWS = 1000;
+/** Fiches visées par langue (réserve de leurres plausibles). */
+const META_TARGET = 300;
+const DATES_PER_RUN = 4;
 const DOWNLOADS_PER_RUN = 30;
 const THUMB_WIDTH = 500;
 const IMG_DIR = `${FileSystem.documentDirectory ?? ''}gallery/`;
@@ -112,6 +120,8 @@ interface Candidate {
   year: number;
   category: string;
   sensitive: boolean;
+  description: string;
+  qid: string;
 }
 
 async function fetchCandidatesForDate(lang: WikiLang, month: number, day: number): Promise<Candidate[]> {
@@ -143,7 +153,9 @@ async function fetchCandidatesForDate(lang: WikiLang, month: number, day: number
     const text = extract && extract !== evText ? `${evText}\n\n${extract}` : evText;
     const category = mapCategory(`${subject} ${text}`);
     const sensitive = category === 'guerres' || category === 'desastre' || SENSITIVE_RE.test(`${subject} ${evText}`);
-    out.push({ file, subject, text, year, category, sensitive });
+    const description = cleanText(String(page?.description ?? '')).slice(0, 120);
+    const qid = /^Q\d+$/.test(String(page?.wikibase_item ?? '')) ? String(page.wikibase_item) : '';
+    out.push({ file, subject, text, year, category, sensitive, description, qid });
   }
   return out;
 }
@@ -203,6 +215,78 @@ async function fetchCommonsInfo(files: string[]): Promise<Map<string, CommonsInf
   return out;
 }
 
+/** Nature de chaque sujet (Wikidata) : classe (P31) et, pour une personne, son métier (P106). */
+async function fetchWikidataKinds(qids: string[]): Promise<Map<string, { klass: string; occ: string }>> {
+  const out = new Map<string, { klass: string; occ: string }>();
+  for (let i = 0; i < qids.length; i += 50) {
+    const batch = qids.slice(i, i + 50);
+    if (batch.length === 0) continue;
+    const query = `SELECT ?item ?class ?occ WHERE { VALUES ?item { ${batch.map((q) => `wd:${q}`).join(' ')} }
+      OPTIONAL { ?item wdt:P31 ?class } OPTIONAL { ?item wdt:P106 ?occ } }`;
+    try {
+      const res = await fetch(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(query)}`, {
+        headers: { 'User-Agent': USER_AGENT, Accept: 'application/sparql-results+json' },
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      for (const b of data?.results?.bindings ?? []) {
+        const q = String(b.item?.value ?? '').split('/').pop() ?? '';
+        const klass = String(b.class?.value ?? '').split('/').pop() ?? '';
+        const occ = String(b.occ?.value ?? '').split('/').pop() ?? '';
+        const cur = out.get(q) ?? { klass: '', occ: '' };
+        // « humain » (Q5) prime sur toute autre classe ; premier métier trouvé.
+        if (klass && (!cur.klass || klass === 'Q5')) cur.klass = klass;
+        if (occ && !cur.occ) cur.occ = occ;
+        out.set(q, cur);
+      }
+    } catch {
+      // Wikidata indisponible : la description seule servira à choisir les leurres
+    }
+  }
+  return out;
+}
+
+/**
+ * Rattrapage des fiches sans nature connue (versions précédentes) : identifiant
+ * Wikidata et description via l'API Wikipédia, puis nature via Wikidata.
+ */
+async function backfillKinds(lang: WikiLang): Promise<void> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{ id: string; subject: string }>(
+    "SELECT id, subject FROM image_cards WHERE lang = ? AND (qid IS NULL OR qid = '') LIMIT 50", [lang],
+  );
+  if (rows.length === 0) return;
+  try {
+    const url = `https://${lang}.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&redirects=1`
+      + `&prop=pageprops|description&ppprop=wikibase_item&titles=${encodeURIComponent(rows.map((r) => r.subject).join('|'))}`;
+    const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT, 'Api-User-Agent': USER_AGENT } });
+    if (!res.ok) return;
+    const data = await res.json();
+    // Titres normalisés / redirigés → titre demandé.
+    const back = new Map<string, string>();
+    for (const n of [...(data?.query?.normalized ?? []), ...(data?.query?.redirects ?? [])]) back.set(n.to, back.get(n.from) ?? n.from);
+    const byTitle = new Map<string, { qid: string; description: string }>();
+    for (const p of data?.query?.pages ?? []) {
+      const qid = String(p?.pageprops?.wikibase_item ?? '');
+      if (!/^Q\d+$/.test(qid)) continue;
+      byTitle.set(back.get(p.title) ?? p.title, { qid, description: cleanText(String(p.description ?? '')).slice(0, 120) });
+    }
+    const kinds = await fetchWikidataKinds([...new Set([...byTitle.values()].map((v) => v.qid))]);
+    for (const r of rows) {
+      const hit = byTitle.get(r.subject);
+      // « - » : introuvable, on ne réessaiera pas.
+      if (!hit) { await db.runAsync("UPDATE image_cards SET qid = '-' WHERE id = ?", [r.id]); continue; }
+      const k = kinds.get(hit.qid);
+      await db.runAsync(
+        'UPDATE image_cards SET qid = ?, description = ?, klass = ?, occupation = ? WHERE id = ?',
+        [hit.qid, hit.description, k?.klass ?? '', k?.occ ?? '', r.id],
+      );
+    }
+  } catch {
+    // hors connexion : on réessaiera plus tard
+  }
+}
+
 /** Ajoute à la réserve les images de quelques dates encore jamais explorées. */
 async function collectCards(lang: WikiLang): Promise<number> {
   const db = await getDatabase();
@@ -224,16 +308,19 @@ async function collectCards(lang: WikiLang): Promise<number> {
     try { cands = await fetchCandidatesForDate(lang, m, d); } catch { continue; }
     if (cands.length > 0) {
       const infos = await fetchCommonsInfo(cands.map((c) => c.file));
+      const kinds = await fetchWikidataKinds([...new Set(cands.map((c) => c.qid).filter(Boolean))]);
       const now = new Date().toISOString();
       for (const c of cands) {
         const info = infos.get(keyOfFile(c.file));
         if (!info || info.spoiler || !info.thumbUrl) continue;
         const r = await db.runAsync(
           `INSERT OR IGNORE INTO image_cards
-             (id, lang, subject, text, year, category, file, remote_url, artist, license, license_url, page_url, sensitive, added_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             (id, lang, subject, text, year, category, file, remote_url, artist, license, license_url, page_url,
+              sensitive, added_at, description, qid, klass, occupation)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [`${lang}:${keyOfFile(c.file)}`, lang, c.subject, c.text, c.year, c.category, c.file, info.thumbUrl,
-            info.artist, info.license, info.licenseUrl, info.pageUrl, c.sensitive || info.sensitive ? 1 : 0, now],
+            info.artist, info.license, info.licenseUrl, info.pageUrl, c.sensitive || info.sensitive ? 1 : 0, now,
+            c.description, c.qid, kinds.get(c.qid)?.klass ?? '', kinds.get(c.qid)?.occ ?? ''],
         );
         added += r.changes;
       }
@@ -355,6 +442,14 @@ export function ensureImages(lang: WikiLang, onProgress?: (ready: number) => voi
         if (got === 0 && (pending?.n ?? 0) === 0) continue;
         if (got === 0) break; // probablement hors connexion
       }
+      await backfillKinds(lang);
+      // Réserve de fiches (texte seul) pour des leurres proches : quelques dates de plus.
+      for (let extra = 0; extra < 3; extra++) {
+        const db = await getDatabase();
+        const rows = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM image_cards WHERE lang = ?', [lang]);
+        if ((rows?.n ?? 0) >= META_TARGET) break;
+        if ((await collectCards(lang)) === 0) break;
+      }
       await evict(lang);
     } catch {
       // réseau ou stockage indisponible : la réserve existante reste utilisable
@@ -423,36 +518,89 @@ export interface SubjectChoice { subject: string; year: number }
  * Trois sujets « leurres » plausibles pour « Que montre l'image ? » :
  * d'abord d'autres images de la même catégorie, puis des titres d'événements.
  */
+/** Mots porteurs de sens d'une description (sans accents ni mots outils). */
+const STOP = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'un', 'une', 'et', 'en', 'au', 'aux', 'of', 'the', 'and', 'in', 'an',
+  'el', 'los', 'las', 'del', 'y', 've', 'bir', 'ile', 'que', 'qui', 'par', 'pour', 'sur', 'by', 'for', 'on', 'con', 'por']);
+function tokens(text: string, lang: WikiLang): Set<string> {
+  const t = text.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  if (lang === 'zh') {
+    // Chinois : paires de caractères.
+    const out = new Set<string>();
+    for (let i = 0; i < t.length - 1; i++) out.add(t.slice(i, i + 2));
+    return out;
+  }
+  return new Set(t.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !STOP.has(w)));
+}
+function similarity(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let inter = 0;
+  a.forEach((w) => { if (b.has(w)) inter++; });
+  return inter / (a.size + b.size - inter);
+}
+
+/**
+ * Trois sujets « leurres » proches de la bonne réponse, pour que le choix
+ * demande vraiment d'observer l'image :
+ *   - même nature (Wikidata) : une personne contre des personnes, de même
+ *     métier si possible ; une église contre des églises… ;
+ *   - description Wikipédia proche (« écrivaine française », « sonde spatiale ») ;
+ *   - même époque, même catégorie.
+ */
 export async function pickDistractors(card: GalleryCard, lang: WikiLang, n = 3): Promise<SubjectChoice[]> {
   const db = await getDatabase();
+  const me = await db.getFirstAsync<{ description: string | null; klass: string | null; occupation: string | null }>(
+    'SELECT description, klass, occupation FROM image_cards WHERE id = ?', [card.id],
+  );
+  const myTokens = tokens(`${me?.description ?? ''}`, lang);
+  const myKlass = me?.klass ?? '';
+  const myOcc = me?.occupation ?? '';
   const truthEra = eraOfYear(card.year);
-  // Candidats : sujets d'autres images et titres d'événements (page principale).
-  const fromImages = await db.getAllAsync<{ subject: string; year: number; category: string }>(
-    `SELECT subject, year, category FROM image_cards WHERE lang = ? AND id <> ?
-      ORDER BY RANDOM() LIMIT 40`,
+
+  const pool = await db.getAllAsync<{ subject: string; year: number; category: string; description: string | null; klass: string | null; occupation: string | null }>(
+    `SELECT subject, year, category, description, klass, occupation FROM image_cards
+      WHERE lang = ? AND id <> ? ORDER BY RANDOM() LIMIT 400`,
     [lang, card.id],
   );
-  const fromEvents = await db.getAllAsync<{ title: string; year: number; category: string }>(
-    `SELECT title, year, category FROM wiki_events WHERE lang = ? AND length(title) < 60
-      ORDER BY (ABS(year - ?) <= 150) DESC, RANDOM() LIMIT 40`,
-    [lang, card.year],
-  );
-  // Leurres plausibles : même époque d'abord, puis même catégorie (plus difficiles à départager).
   const seen = new Set([card.subject.trim().toLowerCase()]);
   const scored: { subject: string; year: number; score: number }[] = [];
-  const add = (subject: string, year: number, category: string, bonus: number) => {
-    const k = subject.trim().toLowerCase();
-    if (!k || seen.has(k) || subject.length > 90 || isDateLikeTitle(subject)) return;
+  for (const r of pool) {
+    const k = r.subject.trim().toLowerCase();
+    if (!k || seen.has(k) || r.subject.length > 90 || isDateLikeTitle(r.subject)) continue;
     seen.add(k);
-    const score = (eraOfYear(year) === truthEra ? 3 : 0)
-      + (Math.abs(year - card.year) <= 150 ? 1 : 0)
-      + (category === card.category ? 1 : 0)
-      + bonus + Math.random() * 0.9;
-    scored.push({ subject: subject.trim(), year, score });
-  };
-  fromImages.forEach((r) => add(r.subject, r.year, r.category, 0.5));
-  fromEvents.forEach((r) => add(r.title, r.year, r.category, 0));
-  return scored.sort((a, b) => b.score - a.score).slice(0, n).map(({ subject, year }) => ({ subject, year }));
+    const sameKlass = !!myKlass && r.klass === myKlass;
+    // Jamais une personne face à un lieu ou un objet (et inversement) : trop facile.
+    const humanMismatch = !!myKlass && !!r.klass && ((myKlass === 'Q5') !== (r.klass === 'Q5'));
+    const sameOcc = !!myOcc && r.occupation === myOcc;
+    // Nature inconnue (fiche pas encore enrichie) : moins sûre, passe après les autres.
+    const unknownKind = !!myKlass && !r.klass;
+    const score = (humanMismatch ? -6 : 0) + (unknownKind ? -1.5 : 0)
+      + (sameOcc ? 4 : 0)
+      + (sameKlass ? 3 : 0)
+      + 4 * similarity(myTokens, tokens(r.description ?? '', lang))
+      + (eraOfYear(r.year) === truthEra ? 2 : 0)
+      + (Math.abs(r.year - card.year) <= 150 ? 1 : 0)
+      + (r.category === card.category ? 0.5 : 0)
+      + Math.random() * 0.6;
+    scored.push({ subject: r.subject.trim(), year: r.year, score });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  const out = scored.slice(0, n).map(({ subject, year }) => ({ subject, year }));
+  // Réserve encore trop petite : titres d'événements de la même époque.
+  if (out.length < n) {
+    const more = await db.getAllAsync<{ title: string; year: number }>(
+      `SELECT title, year FROM wiki_events WHERE lang = ? AND length(title) < 60
+        ORDER BY (ABS(year - ?) <= 150) DESC, RANDOM() LIMIT 20`,
+      [lang, card.year],
+    );
+    for (const r of more) {
+      const k = r.title.trim().toLowerCase();
+      if (out.length >= n) break;
+      if (!k || seen.has(k) || isDateLikeTitle(r.title)) continue;
+      seen.add(k);
+      out.push({ subject: r.title.trim(), year: r.year });
+    }
+  }
+  return out;
 }
 
 /** Quatre époques proposées pour le bonus (la bonne + trois autres, mélangées). */

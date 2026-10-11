@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
 import PairBoard from './PairBoard';
@@ -54,11 +54,14 @@ export default function OnlineRelativeBoard({
     return all.sort((a, b) => b.eventIndex - a.eventIndex)[0] ?? null;
   }, [gameState.placements]);
 
-  // Frise : révélation du dernier coup (le mien ou celui de l'adversaire) pendant REVEAL_MS.
+  // Frise : révélation du dernier coup. Le mien reste affiché jusqu'à « Continuer » ;
+  // celui de l'adversaire s'affiche quelques instants avant mon tour.
   const [shownMove, setShownMove] = useState<number | null>(null);
   useEffect(() => {
     if (!lastMove) return;
     setShownMove(lastMove.eventIndex);
+    if (lastMove.by === role) return;
+    if (kind === 'frise') setSending(false); // l'adversaire a joué : mon coup précédent est clos
     const tm = setTimeout(() => setShownMove(null), REVEAL_MS);
     return () => clearTimeout(tm);
   }, [lastMove?.eventIndex]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -74,9 +77,12 @@ export default function OnlineRelativeBoard({
       await onSubmit(eventIndex, choice, ok, points);
     } catch {
       setLocal(null);
+      setSending(false);
     }
-    timer.current = setTimeout(() => { setLocal(null); setSending(false); }, REVEAL_MS);
+    // La réponse reste affichée : le joueur lit les cartes et continue quand il veut.
   };
+
+  const dismiss = () => { setLocal(null); setSending(false); };
 
   // ===== Avant ou après =====
   if (kind === 'avantapres') {
@@ -109,9 +115,14 @@ export default function OnlineRelativeBoard({
           }}
         />
         {local && (
-          <Text style={[styles.feedback, { color: local.ok ? '#2E8B3E' : '#C0392B' }]}>
-            {local.ok ? t('avantApres.right', { n: local.points }) : t('avantApres.wrong', { gap: Math.abs(pair[0].year - pair[1].year) })}
-          </Text>
+          <>
+            <Text style={[styles.feedback, { color: local.ok ? '#2E8B3E' : '#C0392B' }]}>
+              {local.ok ? t('avantApres.right', { n: local.points }) : t('avantApres.wrong', { gap: Math.abs(pair[0].year - pair[1].year) })}
+            </Text>
+            <TouchableOpacity style={[styles.continueBtn, { backgroundColor: ME_COLOR }]} onPress={dismiss} activeOpacity={0.85}>
+              <Text style={styles.continueTxt}>{t('gallery.continue')}</Text>
+            </TouchableOpacity>
+          </>
         )}
       </View>
     );
@@ -139,6 +150,7 @@ export default function OnlineRelativeBoard({
     headline: revealMove.by === role
       ? (revealMove.correct ? t('frise.right', { n: revealMove.points }) : t('frise.wrong', { year: formatYear(revealCard!.year) }))
       : (revealMove.correct ? t('duo.oppPlacedRight', { n: revealMove.points }) : t('duo.oppPlacedWrong', { year: formatYear(revealCard!.year) })),
+    action: revealMove.by === role ? { label: t('gallery.continue'), onPress: () => { setShownMove(null); setSending(false); } } : undefined,
   } : null;
 
   return (
@@ -168,4 +180,6 @@ const styles = StyleSheet.create({
   banner: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
   bannerTxt: { fontSize: 12, fontWeight: '600' },
   feedback: { fontSize: 15, fontWeight: '700', textAlign: 'center' },
+  continueBtn: { borderRadius: 12, paddingVertical: 13, alignItems: 'center' },
+  continueTxt: { color: '#fff', fontSize: 15, fontWeight: '800' },
 });

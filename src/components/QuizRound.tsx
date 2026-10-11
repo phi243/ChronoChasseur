@@ -4,6 +4,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
 import GalleryImage from './GalleryImage';
 import AppIcon from './AppIcon';
+import ExpandableText from './ExpandableText';
 import { ERAS, formatYear, getEraLabel } from '../constants/game';
 import { maskYearHints } from '../utils/spoiler';
 import { play as playSound } from '../services/soundService';
@@ -136,7 +137,9 @@ export default function QuizRound({
           <Text style={[styles.points, { color }]}>
             +{(choice === answer ? SUBJECT_POINTS : 0) + (eraChoices[era!] === truthEra ? ERA_POINTS : 0)}
           </Text>
-          {!!card.text && <Text style={[styles.text, { color: colors.textDim }]} numberOfLines={6}>{card.text}</Text>}
+          {!!card.text && (
+            <ExpandableText text={card.text} title={card.subject} lines={5} style={[styles.text, { color: colors.textDim }]} accent={color} />
+          )}
         </View>
       )}
       {done && (
