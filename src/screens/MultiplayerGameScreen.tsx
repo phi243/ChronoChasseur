@@ -37,6 +37,7 @@ import { START_YEAR, END_YEAR, formatYear } from '../constants/game';
 import { calculateScore } from '../utils/scoring';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 
+import AppIcon, { IconBadge } from '../components/AppIcon';
 /** Durée d'affichage du feedback (vraie année + points) après placement. */
 const FEEDBACK_MS = 1800;
 /** Écart max (ans) pour qu'un placement soit compté comme « correct ». */
@@ -203,7 +204,7 @@ export default function MultiplayerGameScreen() {
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
         {statusBar}
         <View style={styles.center}>
-          <Text style={styles.endIcon}>🚪</Text>
+          <IconBadge name="exit-outline" color="#D85A30" size={72} style={styles.endIcon} />
           <Text style={[styles.endTitle, { color: '#D85A30' }]}>{t('multiplayer.game.opponentLeftTitle')}</Text>
           <Text style={[styles.endBody, { color: colors.text }]}>{t('multiplayer.game.opponentLeftBody')}</Text>
           <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: colors.primary }]} onPress={goHome} activeOpacity={0.85}>
@@ -241,7 +242,13 @@ export default function MultiplayerGameScreen() {
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
         {statusBar}
         <View style={styles.center}>
-          <Text style={styles.endIcon}>{isTie ? '🤝' : isWinner ? '🏆' : '🎯'}</Text>
+          <IconBadge
+            name={isTie ? 'people' : isWinner ? 'trophy' : 'flag'}
+            color={headlineColor === colors.text ? colors.primary : headlineColor}
+            size={72}
+            filled={isWinner}
+            style={styles.endIcon}
+          />
           <Text style={[styles.endTitle, { color: colors.text }]}>{t('multiplayer.game.finished')}</Text>
           <Text style={[styles.endHeadline, { color: headlineColor }]}>{headline}</Text>
 
@@ -420,7 +427,7 @@ const styles = StyleSheet.create({
   feedbackTrue:   { fontSize: 16, fontWeight: '700' },
   feedbackPoints: { fontSize: 24, fontWeight: '800', marginTop: 6 },
 
-  endIcon:     { fontSize: 44, marginBottom: 8 },
+  endIcon:     { marginBottom: 14 },
   endTitle:    { fontSize: 26, fontWeight: '800', marginBottom: 8, textAlign: 'center' },
   endHeadline: { fontSize: 22, fontWeight: '800', marginBottom: 20, textAlign: 'center' },
   endBody:     { fontSize: 15, lineHeight: 21, textAlign: 'center', marginBottom: 24 },

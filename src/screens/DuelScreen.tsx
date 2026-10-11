@@ -17,6 +17,7 @@ import { useDialog } from '../components/AppDialog';
 import { START_YEAR, END_YEAR, formatYear } from '../constants/game';
 import { scheduleCloudBackup } from '../services/cloudSyncService';
 
+import AppIcon, { IconBadge } from '../components/AppIcon';
 type Props = NativeStackScreenProps<RootStackParamList, 'Duel'>;
 
 type DuelPhase = 'playing_p1' | 'transition' | 'playing_p2' | 'round_result' | 'final';
@@ -138,7 +139,7 @@ export default function DuelScreen({ navigation }: Props) {
     setPhase('round_result');
     timelineRef.current?.showYears(p1Year, p2y, currentEvent.year);
 
-    recordEventHistory(String(currentEvent.id), currentEvent._source ?? 'local', currentEvent.year, Math.min(e1, e2))
+    recordEventHistory(String(currentEvent.id), currentEvent._source ?? 'local', currentEvent.year, Math.min(e1, e2), 'duel')
       .catch(() => {});
   };
 
@@ -189,7 +190,10 @@ export default function DuelScreen({ navigation }: Props) {
             })}
           </View>
           <TouchableOpacity style={[styles.bigBtn, { backgroundColor: colors.primary, width: '100%' }]} onPress={() => navigation.replace('Duel')}>
-            <Text style={styles.bigBtnTxt}>↻ {t('duel.replay')}</Text>
+            <View style={styles.rowCenter}>
+              <AppIcon name="refresh" size={18} color="#fff" />
+              <Text style={styles.bigBtnTxt}>{t('duel.replay')}</Text>
+            </View>
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.bigBtn, styles.ghostBtn, { borderColor: colors.border, backgroundColor: colors.surface, width: '100%' }]}
@@ -245,7 +249,7 @@ export default function DuelScreen({ navigation }: Props) {
       <View style={styles.body}>
         {phase === 'transition' && (
           <View style={[styles.transCard, { backgroundColor: colors.surface, borderColor: P2_COLOR }]}>
-            <Text style={styles.transIcon}>📱</Text>
+            <IconBadge name="phone-portrait-outline" color={P2_COLOR} size={56} style={styles.transIcon} />
             <Text style={[styles.transTitle, { color: P2_COLOR }]}>{t('duel.turnOf', { player: playerName(2) })}</Text>
             <Text style={[styles.transSub, { color: colors.textDim }]}>{t('duel.passPhone', { player: playerName(2) })}</Text>
             <TouchableOpacity style={[styles.bigBtn, { backgroundColor: P2_COLOR, marginTop: 16, width: '100%' }]} onPress={handleStartP2}>
@@ -379,7 +383,8 @@ const styles = StyleSheet.create({
   playerLabel: { fontSize: 10, fontWeight: '600', letterSpacing: 0.6, marginTop: 2 },
   body: { flex: 1, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16, gap: 10, alignItems: 'center' },
   transCard: { width: '100%', borderRadius: 14, borderWidth: 2, padding: 20, alignItems: 'center' },
-  transIcon: { fontSize: 36, marginBottom: 6 },
+  transIcon: { marginBottom: 10 },
+  rowCenter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   transTitle: { fontSize: 20, fontWeight: '800', marginBottom: 6, textAlign: 'center' },
   transSub: { fontSize: 13, textAlign: 'center' },
   playerIndicator: { borderRadius: 8, paddingHorizontal: 14, paddingVertical: 6, alignSelf: 'center' },

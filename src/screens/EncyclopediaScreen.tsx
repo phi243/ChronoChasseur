@@ -131,7 +131,7 @@ export default function EncyclopediaScreen() {
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
         <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
         <EmptyState
-          emoji="📚"
+          icon="library-outline"
           title={t('encyclopedia.emptyTitle')}
           description={t('encyclopedia.emptyDesc')}
           ctaLabel={loadingMore ? t('common.loading') : t('encyclopedia.loadMore')}

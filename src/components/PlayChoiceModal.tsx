@@ -3,6 +3,7 @@ import { Modal, View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } fr
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
 
+import AppIcon, { IconBadge } from './AppIcon';
 interface Props {
   visible: boolean;
   title: string;
@@ -44,7 +45,7 @@ export default function PlayChoiceModal({ visible, title, color, onClose, onSolo
               activeOpacity={0.8}
               accessibilityRole="button"
             >
-              <Text style={styles.icon}>👤</Text>
+              <IconBadge name="person" color={color} size={42} style={styles.icon} />
               <View style={styles.btnText}>
                 <Text style={[styles.btnTitle, { color: colors.text }]}>{t('playChoice.solo')}</Text>
                 <Text style={[styles.btnDesc, { color: colors.textDim }]}>{t('playChoice.soloDesc')}</Text>
@@ -60,7 +61,7 @@ export default function PlayChoiceModal({ visible, title, color, onClose, onSolo
             >
               {busy
                 ? <ActivityIndicator color={color} style={styles.spinner} />
-                : <Text style={styles.icon}>⚔️</Text>}
+                : <IconBadge name="people" color={color} size={42} filled style={styles.icon} />}
               <View style={styles.btnText}>
                 <Text style={[styles.btnTitle, { color }]}>{t('playChoice.online')}</Text>
                 <Text style={[styles.btnDesc, { color: colors.textDim }]}>{t('playChoice.onlineDesc')}</Text>
@@ -89,8 +90,8 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 13, marginTop: 4, marginBottom: 20, textAlign: 'center', paddingHorizontal: 20 },
   buttons: { width: '100%', paddingHorizontal: 16, gap: 12, marginBottom: 20 },
   btn: { width: '100%', flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 14 },
-  icon: { fontSize: 24, marginHorizontal: 10 },
-  spinner: { marginHorizontal: 12 },
+  icon: { marginRight: 12 },
+  spinner: { width: 42, marginRight: 12 },
   btnText: { flex: 1 },
   btnTitle: { fontSize: 16, fontWeight: '700', marginBottom: 2 },
   btnDesc: { fontSize: 12, lineHeight: 16 },

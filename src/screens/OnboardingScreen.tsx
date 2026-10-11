@@ -13,6 +13,7 @@ import { setOnboardingCompleted } from '../services/settingsService';
 import { calculateScore, formatYearSpan } from '../utils/scoring';
 import { END_YEAR } from '../constants/game';
 
+import AppIcon, { IconBadge, type IconName } from '../components/AppIcon';
 /**
  * OnboardingScreen interactif (L9 Pack C)
  *
@@ -63,9 +64,9 @@ function decadesIn(century: { yearStart: number; yearEnd: number }) {
 }
 
 const FIRST_MODES = [
-  { mode: 'marathon', color: '#1D9E75', emoji: '🏛️', titleKey: 'modes.marathon.name', descKey: 'home.modeMarathonSub' },
-  { mode: 'sprint',   color: '#D85A30', emoji: '⏱️', titleKey: 'modes.sprint.name',   descKey: 'home.modeSprintSub'   },
-  { mode: 'quotidien',color: '#534AB7', emoji: '🗓️', titleKey: 'modes.daily.name',    descKey: 'home.modeDailySub'    },
+  { mode: 'marathon', color: '#1D9E75', icon: 'infinite' as IconName, titleKey: 'modes.marathon.name', descKey: 'home.modeMarathonSub' },
+  { mode: 'sprint',   color: '#D85A30', icon: 'timer-outline' as IconName, titleKey: 'modes.sprint.name',   descKey: 'home.modeSprintSub'   },
+  { mode: 'quotidien',color: '#534AB7', icon: 'calendar-outline' as IconName, titleKey: 'modes.daily.name',    descKey: 'home.modeDailySub'    },
 ];
 
 export default function OnboardingScreen() {
@@ -123,7 +124,7 @@ export default function OnboardingScreen() {
         <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
         <View style={styles.welcomeWrap}>
           <View style={[styles.welcomeBubble, { backgroundColor: colors.primary + '14', borderColor: colors.primary }]}>
-            <Text style={styles.welcomeEmoji}>⏳</Text>
+            <AppIcon name="hourglass-outline" size={56} color={colors.primary} />
           </View>
           <Text style={[styles.welcomeTitle, { color: colors.text }]}>{t('tutorial.welcomeTitle')}</Text>
           <Text style={[styles.welcomeBody, { color: colors.textDim }]}>{t('tutorial.welcomeBody')}</Text>
@@ -266,11 +267,17 @@ export default function OnboardingScreen() {
           </Animated.View>
 
           <View style={[styles.explainBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            {/* Les textes traduits commencent déjà par leur icône. */}
-            <Text style={[styles.explainLine, { color: colors.text }]}>{t('tutorial.explainAccuracy')}</Text>
-            <Text style={[styles.explainLine, { color: colors.text }]}>{t('tutorial.explainStreak')}</Text>
-            <Text style={[styles.explainLine, { color: colors.text }]}>{t('tutorial.explainSpeed')}</Text>
-            <Text style={[styles.explainLine, { color: colors.text }]}>{t('tutorial.explainHint')}</Text>
+            {([
+              ['locate', 'tutorial.explainAccuracy'],
+              ['flame', 'tutorial.explainStreak'],
+              ['flash', 'tutorial.explainSpeed'],
+              ['bulb', 'tutorial.explainHint'],
+            ] as [IconName, string][]).map(([icon, key]) => (
+              <View key={key} style={styles.explainRow}>
+                <AppIcon name={icon} size={18} color={colors.primary} />
+                <Text style={[styles.explainLine, { color: colors.text }]}>{t(key)}</Text>
+              </View>
+            ))}
           </View>
 
           <TouchableOpacity
@@ -307,7 +314,7 @@ export default function OnboardingScreen() {
             ]}
             activeOpacity={0.85}
           >
-            <Text style={[styles.modeEmoji]}>{m.emoji}</Text>
+            <IconBadge name={m.icon} color={m.color} size={46} style={styles.modeIcon} />
             <View style={{ flex: 1 }}>
               <Text style={[styles.modeTitle, { color: m.color }]}>{t(m.titleKey)}</Text>
               <Text style={[styles.modeDesc, { color: colors.textDim }]}>{t(m.descKey)}</Text>
@@ -339,7 +346,7 @@ const styles = StyleSheet.create({
     width: 130, height: 130, borderRadius: 70, borderWidth: 1,
     justifyContent: 'center', alignItems: 'center', marginBottom: 28,
   },
-  welcomeEmoji: { fontSize: 64 },
+
   welcomeTitle: {
     fontSize: 24, fontWeight: '800',
     textAlign: 'center', marginBottom: 16,
@@ -404,14 +411,15 @@ const styles = StyleSheet.create({
     width: '100%', borderRadius: 12, borderWidth: 1,
     padding: 16, marginBottom: 18, gap: 8,
   },
-  explainLine: { fontSize: 13, lineHeight: 19 },
+  explainLine: { fontSize: 13, lineHeight: 19, flex: 1 },
+  explainRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
 
   modeCard: {
     flexDirection: 'row', alignItems: 'center',
     borderRadius: 12, borderWidth: 1, borderLeftWidth: 4,
     padding: 16, marginBottom: 10, gap: 12,
   },
-  modeEmoji: { fontSize: 28 },
+  modeIcon: { marginRight: 4 },
   modeTitle: { fontSize: 16, fontWeight: '700', marginBottom: 2 },
   modeDesc: { fontSize: 12 },
   arrow: { fontSize: 26 },

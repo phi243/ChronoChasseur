@@ -6,6 +6,7 @@ import {
 } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
+import { IconBadge, type IconName } from './AppIcon';
 
 /**
  * Fenêtres de dialogue et notifications « toast » aux couleurs de l'app.
@@ -32,8 +33,8 @@ export interface DialogButton {
 export interface DialogOptions {
   title: string;
   message?: string;
-  /** Emoji affiché au-dessus du titre (facultatif). */
-  icon?: string;
+  /** Icône affichée au-dessus du titre, dans une pastille (facultatif). */
+  icon?: IconName;
   /** Couleur du bandeau supérieur (par défaut : couleur principale du thème). */
   accent?: string;
   buttons?: DialogButton[];
@@ -44,7 +45,7 @@ export interface DialogOptions {
 interface ConfirmOptions {
   title: string;
   message?: string;
-  icon?: string;
+  icon?: IconName;
   confirmText?: string;
   cancelText?: string;
   destructive?: boolean;
@@ -142,7 +143,14 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
             >
               <View style={[styles.strip, { backgroundColor: current.accent ?? colors.primary }]} />
               <ScrollView contentContainerStyle={styles.body} bounces={false}>
-                {current.icon ? <Text style={styles.icon}>{current.icon}</Text> : null}
+                {current.icon ? (
+                  <IconBadge
+                    name={current.icon}
+                    color={current.accent ?? colors.primary}
+                    size={52}
+                    style={styles.icon}
+                  />
+                ) : null}
                 <Text style={[styles.title, { color: colors.text }]} accessibilityRole="header">
                   {current.title}
                 </Text>
@@ -208,7 +216,7 @@ const styles = StyleSheet.create({
   },
   strip: { height: 6, width: '100%' },
   body: { paddingHorizontal: 22, paddingTop: 20, paddingBottom: 8, alignItems: 'center' },
-  icon: { fontSize: 36, marginBottom: 8 },
+  icon: { marginBottom: 10 },
   title: { fontSize: 19, fontWeight: '800', textAlign: 'center' },
   message: { fontSize: 14, lineHeight: 20, textAlign: 'center', marginTop: 10 },
   actions: { flexDirection: 'row', gap: 10, padding: 18, paddingTop: 14 },

@@ -37,6 +37,7 @@ import { play as playSound } from '../services/soundService';
 import { getCountryLabelTranslated } from '../utils/country';
 import { useT, useLanguage } from '../i18n/LanguageContext';
 
+import AppIcon, { IconBadge } from '../components/AppIcon';
 type Props = NativeStackScreenProps<RootStackParamList, 'Jeu'>;
 
 interface ModeCfg {
@@ -403,7 +404,7 @@ export default function GameScreen({ route, navigation }: Props) {
       const evSource = currentEvent._source ?? 'local';
       const evId = String(currentEvent.id);
       addExperience(Math.round(score / 10)).catch(() => {});
-      recordEventHistory(evId, evSource, currentEvent.year, ecartCalc).catch(() => {});
+      recordEventHistory(evId, evSource, currentEvent.year, ecartCalc, modeKey).catch(() => {});
       updateSrsAfterPlay(evSource, evId, ecartCalc).catch(() => {});
     } finally {
       confirmingRef.current = false;
@@ -565,7 +566,7 @@ export default function GameScreen({ route, navigation }: Props) {
               accessibilityRole="button"
               accessibilityLabel={t('pause.title')}
             >
-              <Text style={[styles.pauseTxt, { color: config.color }]}>⏸</Text>
+              <AppIcon name="pause" size={20} color={config.color} />
             </TouchableOpacity>
             <Text style={[styles.modeLabel, { color: config.color }]} numberOfLines={1}>
               {headerLabel.toUpperCase()}
@@ -584,23 +585,33 @@ export default function GameScreen({ route, navigation }: Props) {
             </View>
           )}
           {livesLeft !== null && (
-            <Text
-              style={styles.livesText}
+            <View
+              style={styles.livesRow}
+              accessible
               accessibilityLabel={t('game.livesA11y', { n: livesLeft })}
             >
-              {'❤️'.repeat(livesLeft)}{'🖤'.repeat(Math.max(0, (config.lives ?? 0) - livesLeft))}
-            </Text>
+              {Array.from({ length: config.lives ?? 0 }, (_, i) => (
+                <AppIcon
+                  key={i}
+                  name={i < livesLeft ? 'heart' : 'heart-outline'}
+                  size={18}
+                  color={i < livesLeft ? '#C5391E' : colors.textDim}
+                />
+              ))}
+            </View>
           )}
           {streak >= 3 && (
             <View style={styles.streakBadge}>
+              <AppIcon name="flame" size={13} color="#F6AD55" />
               <Text style={styles.streakText}>
-                🔥 {streak}{streakMult > 1 ? ` · ×${streakMult.toFixed(1)}` : ''}
+                {streak}{streakMult > 1 ? ` · ×${streakMult.toFixed(1)}` : ''}
               </Text>
             </View>
           )}
           {perfectStreak >= 3 && (
             <View style={[styles.streakBadge, styles.perfectBadge]}>
-              <Text style={[styles.streakText, { color: '#0E9F6E' }]}>🎯 {perfectStreak}</Text>
+              <AppIcon name="locate" size={13} color="#0E9F6E" />
+              <Text style={[styles.streakText, { color: '#0E9F6E' }]}>{perfectStreak}</Text>
             </View>
           )}
         </View>
@@ -659,9 +670,12 @@ export default function GameScreen({ route, navigation }: Props) {
                     onPress={() => setDateInputVisible(true)}
                     activeOpacity={0.8}
                   >
-                    <Text style={[styles.keyboardBtnTxt, { color: config.color }]}>
-                      {t('game.enterDate.button')}
-                    </Text>
+                    <View style={styles.keyboardRow}>
+                      <AppIcon name="keypad-outline" size={16} color={config.color} />
+                      <Text style={[styles.keyboardBtnTxt, { color: config.color }]}>
+                        {t('game.enterDate.button')}
+                      </Text>
+                    </View>
                   </TouchableOpacity>
                   {hintLabel && (
                     <View style={[styles.hintBox, { backgroundColor: hintLabelBg }]}>
@@ -800,8 +814,8 @@ const styles = StyleSheet.create({
   timerUrgent: { backgroundColor: '#5A1A1A' },
   timerText: { fontSize: 17, fontWeight: '700', color: '#63B3ED' },
   timerTextUrgent: { color: '#FC8181' },
-  livesText: { fontSize: 14, letterSpacing: 1 },
-  streakBadge: { backgroundColor: '#2D1A0A', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 3 },
+  livesRow: { flexDirection: 'row', gap: 2 },
+  streakBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#2D1A0A', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 3 },
   streakText: { fontSize: 12, fontWeight: '600', color: '#F6AD55' },
   perfectBadge: { backgroundColor: '#D8F0E2', borderWidth: 1, borderColor: '#0E9F6E' },
   scoreLbl: { fontSize: 10, fontWeight: '600', letterSpacing: 0.6, textAlign: 'right' },
@@ -840,6 +854,7 @@ const styles = StyleSheet.create({
     borderRadius: 8, borderWidth: 1,
   },
   keyboardBtnTxt: { fontSize: 13, fontWeight: '700' },
+  keyboardRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   emptyWrap: { justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32 },
   emptyTitle: { fontSize: 20, fontWeight: '700', marginBottom: 12, textAlign: 'center' },
   emptyBody: { fontSize: 14, marginBottom: 24, textAlign: 'center', lineHeight: 20 },

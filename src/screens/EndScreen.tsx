@@ -11,6 +11,7 @@ import { useT } from '../i18n/LanguageContext';
 import { useDialog } from '../components/AppDialog';
 import { useReminderPermission } from '../hooks/useReminderPermission';
 
+import AppIcon, { IconBadge } from '../components/AppIcon';
 type Props = NativeStackScreenProps<RootStackParamList, 'Resultat'>;
 
 const MODE_TO_KEY: Record<string, string> = {
@@ -73,12 +74,12 @@ export default function EndScreen({ route, navigation }: Props) {
   const handleShare = async () => {
     try {
       const lines = [
-        `🏆 ${t('app.name')} — ${modeLabel}`,
+        `${t('app.name')} — ${modeLabel}`,
         t('end.shareSummary', { score: totalScore, n: eventsPlayed }),
         `${t('end.bestStreak')} : ${maxStreak} · ${t('end.rank')} : ${rank}`,
       ];
       if (unlockedDetails.length > 0) {
-        lines.push(`${t('end.newBadgesShare')} : ${unlockedDetails.map((b) => `${BADGE_ICONS[b.id] ?? '🏅'} ${getBadgeName(b)}`).join(', ')}`);
+        lines.push(`${t('end.newBadgesShare')} : ${unlockedDetails.map((b) => getBadgeName(b)).join(', ')}`);
       }
       lines.push('', '#ChronoChasseur');
       await Share.share({ message: lines.join('\n') });
@@ -98,17 +99,23 @@ export default function EndScreen({ route, navigation }: Props) {
           <Text style={styles.topScoreLbl}>{t('end.totalPoints')}</Text>
           {isNewBest && (
             <View style={styles.newBestPill}>
-              <Text style={styles.newBestTxt}>⭐ {t('end.bestScoreNew')}</Text>
+              <View style={styles.rowCenter}>
+                <AppIcon name="star" size={14} color="#fff" />
+                <Text style={styles.newBestTxt}>{t('end.bestScoreNew')}</Text>
+              </View>
             </View>
           )}
         </View>
 
         {unlockedDetails.length > 0 && (
           <View style={[styles.badgeUnlockContainer, { backgroundColor: '#FFD70020', borderColor: '#FFD700' }]}>
-            <Text style={styles.badgeUnlockTitle}>🏆 {t('end.newBadgesUnlocked')}</Text>
+            <View style={[styles.rowCenter, { marginBottom: 12 }]}>
+              <AppIcon name="trophy" size={16} color="#B8860B" />
+              <Text style={[styles.badgeUnlockTitle, { marginBottom: 0 }]}>{t('end.newBadgesUnlocked')}</Text>
+            </View>
             {unlockedDetails.map((b) => (
               <View key={b.id} style={styles.badgeUnlockRow}>
-                <Text style={styles.badgeUnlockIcon}>{BADGE_ICONS[b.id] || '⭐'}</Text>
+                <IconBadge name={BADGE_ICONS[b.id] ?? 'ribbon'} color="#B8860B" size={44} style={styles.badgeUnlockIcon} />
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.badgeUnlockLabel, { color: colors.text }]}>{getBadgeName(b)}</Text>
                   <Text style={[styles.badgeUnlockDesc, { color: colors.textDim }]}>{getBadgeDescription(b)}</Text>
@@ -137,14 +144,20 @@ export default function EndScreen({ route, navigation }: Props) {
 
         <View style={styles.btns}>
           <TouchableOpacity style={[styles.shareBtn, { borderColor: colors.primary }]} onPress={handleShare}>
-            <Text style={[styles.shareBtnTxt, { color: colors.primary }]}>📤  {t('end.share')}</Text>
+            <View style={styles.rowCenter}>
+              <AppIcon name="share-social-outline" size={18} color={colors.primary} />
+              <Text style={[styles.shareBtnTxt, { color: colors.primary }]}>{t('end.share')}</Text>
+            </View>
           </TouchableOpacity>
           {canReplay && (
             <TouchableOpacity
               style={[styles.replayBtn, { backgroundColor: colors.primary }]}
               onPress={() => navigation.replace('Jeu', { mode, ...(filters ?? {}) })}
             >
-              <Text style={styles.replayBtnTxt}>↻  {t('end.replay')}</Text>
+              <View style={styles.rowCenter}>
+                <AppIcon name="refresh" size={18} color="#fff" />
+                <Text style={styles.replayBtnTxt}>{t('end.replay')}</Text>
+              </View>
             </TouchableOpacity>
           )}
           <TouchableOpacity
@@ -173,7 +186,8 @@ const styles = StyleSheet.create({
   badgeUnlockContainer: { marginHorizontal: 20, marginTop: 20, borderRadius: 14, padding: 16, borderWidth: 1 },
   badgeUnlockTitle: { fontSize: 14, fontWeight: '800', color: '#B8860B', marginBottom: 12, textAlign: 'center' },
   badgeUnlockRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-  badgeUnlockIcon: { fontSize: 24, marginRight: 12 },
+  badgeUnlockIcon: { marginRight: 12 },
+  rowCenter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   badgeUnlockLabel: { fontSize: 15, fontWeight: '700' },
   badgeUnlockDesc: { fontSize: 11 },
 

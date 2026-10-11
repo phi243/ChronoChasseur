@@ -5,6 +5,7 @@ import { getUnlockedBadges, Badge, BADGE_ICONS, getBadgeName, getBadgeDescriptio
 import { useT, useLanguage } from '../i18n/LanguageContext';
 import EmptyState from '../components/EmptyState';
 
+import AppIcon, { IconBadge } from '../components/AppIcon';
 const LOCALE_FOR_LANG: Record<string, string> = {
   fr: 'fr-FR',
   en: 'en-US',
@@ -35,7 +36,7 @@ export default function BadgesScreen() {
     return (
       <View style={[styles.safe, { backgroundColor: colors.background }]}>
         <EmptyState
-          emoji="🏅"
+          icon="ribbon-outline"
           title={t('badges.emptyTitle')}
           description={t('badges.emptyDesc')}
         />
@@ -66,7 +67,13 @@ export default function BadgesScreen() {
                   },
                 ]}
               >
-                <Text style={styles.badgeIcon}>{BADGE_ICONS[badge.id] || '🏅'}</Text>
+                <IconBadge
+                  name={BADGE_ICONS[badge.id] ?? 'ribbon'}
+                  color={badge.unlocked ? colors.primary : colors.textDim}
+                  size={56}
+                  filled={badge.unlocked}
+                  style={styles.badgeIcon}
+                />
                 <Text
                   style={[
                     styles.badgeLabel,
@@ -82,7 +89,10 @@ export default function BadgesScreen() {
                   </Text>
                 )}
                 {!badge.unlocked && (
-                  <Text style={[styles.lockedText, { color: colors.textDim }]}>{t('badges.locked')}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <AppIcon name="lock-closed" size={12} color={colors.textDim} />
+                    <Text style={[styles.lockedText, { color: colors.textDim }]}>{t('badges.locked')}</Text>
+                  </View>
                 )}
               </View>
             );
@@ -106,7 +116,7 @@ const styles = StyleSheet.create({
     padding: 16,
     alignItems: 'center',
   },
-  badgeIcon: { fontSize: 32, marginBottom: 8 },
+  badgeIcon: { marginBottom: 10 },
   badgeLabel: { fontSize: 15, fontWeight: '700', marginBottom: 4, textAlign: 'center' },
   badgeDesc: { fontSize: 12, marginBottom: 8, textAlign: 'center' },
   badgeDate: { fontSize: 11 },

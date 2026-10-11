@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView,
-  TouchableOpacity, ActivityIndicator, Dimensions,
+  TouchableOpacity, ActivityIndicator, useWindowDimensions,
 } from 'react-native';
 import { LineChart, BarChart, PieChart } from 'react-native-chart-kit';
 import { useTheme } from '../theme/ThemeContext';
@@ -31,7 +31,6 @@ import EmptyState from '../components/EmptyState';
  *    `event_history` possede une colonne `mode` ou `game_mode`.
  */
 
-const SCREEN_W = Dimensions.get('window').width;
 
 const LOCALE_FOR_LANG: Record<string, string> = {
   fr: 'fr-FR',
@@ -41,12 +40,17 @@ const LOCALE_FOR_LANG: Record<string, string> = {
   tr: 'tr-TR',
 };
 
+/** Tous les modes de jeu (mêmes couleurs que sur l'accueil). */
 const MODES = [
-  { key: 'all',       tabKey: 'stats.modeAll',      color: '#535D6C' },
-  { key: 'marathon',  tabKey: 'stats.modeMarathon', color: '#1D9E75' },
-  { key: 'sprint',    tabKey: 'stats.modeSprint',   color: '#D85A30' },
-  { key: 'quotidien', tabKey: 'stats.modeDaily',    color: '#534AB7' },
-  { key: 'expert',    tabKey: 'stats.modeExpert',   color: '#712B13' },
+  { key: 'all',        tabKey: 'stats.modeAll',              color: '#535D6C' },
+  { key: 'marathon',   tabKey: 'modes.marathon.name',        color: '#1D9E75' },
+  { key: 'sprint',     tabKey: 'modes.sprint.name',          color: '#D85A30' },
+  { key: 'quotidien',  tabKey: 'stats.modeDaily',            color: '#534AB7' },
+  { key: 'expert',     tabKey: 'modes.expert.name',          color: '#712B13' },
+  { key: 'thematique', tabKey: 'home.modeTheme',             color: '#085041' },
+  { key: 'siecle',     tabKey: 'modes.centuryTargeted.name', color: '#1B5E50' },
+  { key: 'pays',       tabKey: 'modes.countryTargeted.name', color: '#A04D1F' },
+  { key: 'revision',   tabKey: 'home.modeReview',            color: '#0C447C' },
 ];
 
 /**
@@ -189,7 +193,11 @@ async function loadStats(mode: string): Promise<AggregatedStats> {
     }
   }
 
-  const avgScore = totalGames > 0 ? Math.round(scoreSum / totalGames) : 0;
+  // Moyenne par ÉVÉNEMENT (et non par partie) : comparable entre un Sprint et un Marathon.
+  const avgScore = totalPlacements > 0 ? Math.round(scoreSum / totalPlacements) : 0;
+  // Les placements sont filtrés par mode quand un mode est choisi (colonne event_history.mode).
+  const histWhere = mode === 'all' ? '' : 'WHERE h.mode = ?';
+  const histParams = mode === 'all' ? [] : [mode];
 
   // Distribution des ecarts (toute l'historique, independante du mode pour rester pertinente)
   const distribution = [0, 0, 0, 0, 0, 0];
@@ -197,7 +205,7 @@ async function loadStats(mode: string): Promise<AggregatedStats> {
   let totalEcart = 0;
   try {
     const histRows = await db.getAllAsync<{ ecart: number }>(
-      'SELECT ecart FROM event_history',
+      `SELECT h.ecart AS ecart FROM event_history h ${histWhere}`, histParams,
     );
     for (const r of histRows) {
       const e = r.ecart ?? 0;
@@ -221,19 +229,19 @@ async function loadStats(mode: string): Promise<AggregatedStats> {
     // Événements Wikipédia ET événements intégrés.
     const catRows = await db.getAllAsync<{ category: string; n: number }>(`
       SELECT category, COUNT(*) AS n FROM (
-        SELECT w.category AS category
+        SELECT w.category AS category, h.mode AS mode
           FROM event_history h JOIN wiki_events w ON w.id = h.event_id
          WHERE h.event_source = 'wiki'
         UNION ALL
-        SELECT e.category AS category
+        SELECT e.category AS category, h.mode AS mode
           FROM event_history h JOIN events e ON CAST(e.id AS TEXT) = h.event_id
          WHERE h.event_source = 'local'
-      )
-      WHERE category IS NOT NULL AND category <> ''
+      ) h
+      WHERE category IS NOT NULL AND category <> '' ${mode === 'all' ? '' : 'AND h.mode = ?'}
       GROUP BY category
       ORDER BY n DESC
       LIMIT 5
-    `);
+    `, histParams);
     topCategories = catRows.map((c) => ({ name: getCategoryLabel(c.category), count: c.n }));
   } catch {
     topCategories = [];
@@ -258,6 +266,9 @@ export default function StatsScreen() {
   const { language } = useLanguage();
   const locale = LOCALE_FOR_LANG[language] ?? 'fr-FR';
   const isDark = theme === 'dark';
+  const { width: windowWidth } = useWindowDimensions();
+  // Largeur des graphiques : écran moins les marges, plafonnée sur tablette.
+  const chartWidth = Math.min(windowWidth, 720) - 24;
 
   const [mode, setMode] = useState<string>('all');
   const [loading, setLoading] = useState(true);
@@ -301,8 +312,11 @@ export default function StatsScreen() {
   const recentValues = stats.recentScores.length > 0
     ? stats.recentScores.map((p) => p.y)
     : [0];
+  // Une étiquette sur N pour rester lisible, en gardant UNE étiquette par point
+  // (sinon les étiquettes ne correspondent plus aux points).
+  const labelStep = Math.max(1, Math.ceil(recentLabels.length / 6));
   const lineData = {
-    labels: recentLabels.filter((_, i) => i % Math.max(1, Math.ceil(recentLabels.length / 6)) === 0),
+    labels: recentLabels.map((l, i) => (i % labelStep === 0 ? l : '')),
     datasets: [{ data: recentValues }],
   };
 
@@ -321,7 +335,6 @@ export default function StatsScreen() {
   return (
     <View style={[styles.safe, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
-        <Text style={[styles.title, { color: colors.text }]}>{t('stats.title')}</Text>
 
         {/* Filtre par mode (chips) — TOUJOURS visible (L10) */}
         <View style={styles.chipsRow}>
@@ -359,7 +372,7 @@ export default function StatsScreen() {
         ) : isEmpty ? (
           // L10 — EmptyState integre avec CTA pour revenir aux modes "all"
           <EmptyState
-            emoji="📊"
+            icon="stats-chart-outline"
             title={t('stats.emptyTitle')}
             description={t('stats.emptyDesc')}
             ctaLabel={isFilteredEmpty ? t('stats.modeAll') : undefined}
@@ -372,7 +385,7 @@ export default function StatsScreen() {
             <View style={styles.grid}>
               <StatCard label={t('stats.totalGames')}      value={stats.totalGames.toLocaleString(locale)}     color={colors.text} dim={colors.textDim} surface={colors.surface} border={colors.border} />
               <StatCard label={t('stats.totalPlacements')} value={stats.totalPlacements.toLocaleString(locale)} color={colors.text} dim={colors.textDim} surface={colors.surface} border={colors.border} />
-              <StatCard label={t('stats.avgScore')}        value={stats.avgScore.toLocaleString(locale)}        color={colors.text} dim={colors.textDim} surface={colors.surface} border={colors.border} />
+              <StatCard label={t('end.avgScorePerEvent')}        value={stats.avgScore.toLocaleString(locale)}        color={colors.text} dim={colors.textDim} surface={colors.surface} border={colors.border} />
               <StatCard label={t('stats.bestScore')}       value={stats.bestScore.toLocaleString(locale)}       color={colors.text} dim={colors.textDim} surface={colors.surface} border={colors.border} />
               <StatCard label={t('stats.accuracy')}        value={`${stats.accuracyPct} %`}                      color={colors.text} dim={colors.textDim} surface={colors.surface} border={colors.border} />
               <StatCard label={t('end.bestStreak')}        value={String(stats.bestStreak)}                      color={colors.text} dim={colors.textDim} surface={colors.surface} border={colors.border} />
@@ -387,7 +400,7 @@ export default function StatsScreen() {
               {stats.recentScores.length >= 2 ? (
                 <LineChart
                   data={lineData}
-                  width={SCREEN_W - 24}
+                  width={chartWidth}
                   height={200}
                   chartConfig={chartConfig}
                   bezier
@@ -407,7 +420,7 @@ export default function StatsScreen() {
               {stats.distribution.some((d) => d > 0) ? (
                 <BarChart
                   data={distData}
-                  width={SCREEN_W - 24}
+                  width={chartWidth}
                   height={210}
                   chartConfig={{ ...chartConfig, barPercentage: 0.65 }}
                   fromZero
@@ -429,7 +442,7 @@ export default function StatsScreen() {
               {pieData.length > 0 ? (
                 <PieChart
                   data={pieData}
-                  width={SCREEN_W - 24}
+                  width={chartWidth}
                   height={200}
                   chartConfig={chartConfig}
                   accessor="population"
@@ -465,7 +478,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 22, fontWeight: '700', padding: 16 },
   chipsRow: {
     flexDirection: 'row', flexWrap: 'wrap', gap: 8,
-    paddingHorizontal: 16, marginBottom: 12,
+    paddingHorizontal: 16, paddingTop: 14, marginBottom: 12,
   },
   chip: {
     paddingHorizontal: 14, paddingVertical: 8,

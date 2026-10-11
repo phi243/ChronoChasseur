@@ -8,6 +8,7 @@ import { getCategoryLabel, getCategoryColor } from '../constants/game';
 import { maskYearHints } from '../utils/spoiler';
 import { useT } from '../i18n/LanguageContext';
 
+import AppIcon from './AppIcon';
 /**
  * Carte d'événement à glisser sur la frise.
  *
@@ -135,9 +136,16 @@ export default function DraggableEventCard({
         accessibilityHint={t('game.cardDrag')}
       >
         <View style={[styles.handleBar, { backgroundColor: isDragging ? colors.primary : colors.border }]} />
-        <Text style={[styles.dragHint, { color: isDragging ? colors.primary : colors.textDim }]}>
-          {isDragging ? t('game.cardRelease') : `✋ ${t('game.cardDrag')}`}
-        </Text>
+        <View style={styles.hintRow}>
+          <AppIcon
+            name={isDragging ? 'arrow-up' : 'hand-left-outline'}
+            size={12}
+            color={isDragging ? colors.primary : colors.textDim}
+          />
+          <Text style={[styles.dragHint, { color: isDragging ? colors.primary : colors.textDim }]}>
+            {isDragging ? t('game.cardRelease') : t('game.cardDrag')}
+          </Text>
+        </View>
 
         {showCategory && (
           <View style={[styles.catPill, { backgroundColor: catColor + '22', borderColor: catColor }]}>
@@ -186,9 +194,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   handleBar: { width: 44, height: 5, borderRadius: 3, marginBottom: 6 },
+  hintRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
   dragHint: {
     fontSize: 10, fontWeight: '700', letterSpacing: 0.4,
-    textTransform: 'uppercase', marginBottom: 8,
+    textTransform: 'uppercase',
   },
   catPill: {
     alignSelf: 'flex-start',

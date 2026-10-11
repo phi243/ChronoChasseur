@@ -292,17 +292,19 @@ export async function getRandomEventForCountry(
   return { ...c.row, source: c.row.source_url, _source: 'local' as const };
 }
 
+/** Enregistre un placement. `mode` permet de filtrer les statistiques par mode de jeu. */
 export async function recordEventHistory(
   eventId: string,
   eventSource: 'local' | 'wiki',
   year: number,
-  ecart: number
+  ecart: number,
+  mode: string | null = null,
 ): Promise<void> {
   const db = await getDatabase();
   const now = new Date().toISOString();
   await db.runAsync(
-    `INSERT INTO event_history (event_id, event_source, year, ecart, played_at)
-     VALUES (?, ?, ?, ?, ?)`,
-    [eventId, eventSource, year, ecart, now]
+    `INSERT INTO event_history (event_id, event_source, year, ecart, played_at, mode)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [eventId, eventSource, year, ecart, now, mode]
   );
 }

@@ -125,6 +125,7 @@ export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
   // Ajoute la colonne `lang` aux tables existantes si elle manque.
   await migrateAddLangColumn(db, 'wiki_events');
   await migrateAddLangColumn(db, 'daily_events');
+  await migrateAddColumn(db, 'event_history', 'mode', 'TEXT');
 
   // Index par-langue (créé après ALTER pour que la colonne existe).
   await db.execAsync(`
@@ -134,6 +135,23 @@ export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
 
   console.log('Base de données prête (L8)');
   return db;
+}
+
+/** Ajoute une colonne à une table si elle n'existe pas encore (migration idempotente). */
+async function migrateAddColumn(
+  db: SQLite.SQLiteDatabase,
+  table: string,
+  column: string,
+  type: string,
+): Promise<void> {
+  try {
+    const cols = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(${table})`);
+    if (!cols.some((c) => c.name === column)) {
+      await db.execAsync(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+    }
+  } catch (e) {
+    console.log(`Migration: colonne ${table}.${column} ignorée`, e);
+  }
 }
 
 /**

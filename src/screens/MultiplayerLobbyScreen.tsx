@@ -37,6 +37,7 @@ function describeRoomMode(room: RoomData, t: (k: string, p?: any) => string): st
 import { getCurrentUid } from '../services/firebaseClient';
 import { startGame } from '../services/multiplayerGameService';
 
+import AppIcon from '../components/AppIcon';
 type Nav = NativeStackNavigationProp<RootStackParamList, 'MultijoueurLobby'>;
 type Route = RouteProp<RootStackParamList, 'MultijoueurLobby'>;
 
@@ -70,7 +71,7 @@ export default function MultiplayerLobbyScreen() {
           // L15-HOTFIX1 : on bypasse le confirmLeave puisque c'est
           // l'hôte qui a quitté — le guest n'a rien à confirmer.
           transitioningRef.current = true;
-          dialog.show({ icon: '🚪', title: t('multiplayer.hostLeftTitle'), message: t('multiplayer.hostLeftBody') });
+          dialog.show({ icon: 'exit', title: t('multiplayer.hostLeftTitle'), message: t('multiplayer.hostLeftBody') });
           navigation.replace('MultijoueurAccueil');
         }
         return;
@@ -197,10 +198,16 @@ export default function MultiplayerLobbyScreen() {
           <Text style={[styles.codeTxt, { color: colors.primary }]}>{code}</Text>
           <View style={styles.codeBtnRow}>
             <TouchableOpacity style={[styles.codeBtn, { borderColor: colors.border }]} onPress={onCopyCode} activeOpacity={0.7}>
-              <Text style={{ color: colors.text, fontWeight: '700' }}>📋 {t('multiplayer.copyCode')}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <AppIcon name="copy-outline" size={16} color={colors.primary} />
+                <Text style={{ color: colors.text, fontWeight: '700' }}>{t('multiplayer.copyCode')}</Text>
+              </View>
             </TouchableOpacity>
             <TouchableOpacity style={[styles.codeBtn, { borderColor: colors.border }]} onPress={onShareCode} activeOpacity={0.7}>
-              <Text style={{ color: colors.text, fontWeight: '700' }}>📤 {t('common.share')}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <AppIcon name="share-social-outline" size={16} color={colors.primary} />
+                <Text style={{ color: colors.text, fontWeight: '700' }}>{t('common.share')}</Text>
+              </View>
             </TouchableOpacity>
           </View>
           <Text style={[styles.codeHint, { color: colors.textDim }]}>{t('multiplayer.codeHint')}</Text>

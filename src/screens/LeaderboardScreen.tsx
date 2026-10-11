@@ -8,7 +8,8 @@ import { getTopScores, getModeStats, HighScoreEntry, ModeStats } from '../servic
 import { useT, useLanguage } from '../i18n/LanguageContext';
 import EmptyState from '../components/EmptyState';
 
-const RANK_BADGES: Record<number, string> = { 1: '🥇', 2: '🥈', 3: '🥉' };
+/** Couleurs du podium (or, argent, bronze). */
+const RANK_COLORS: Record<number, string> = { 1: '#C9A227', 2: '#9AA3AE', 3: '#B07A4A' };
 
 const MODE_KEYS: { key: string; tabKey: string; color: string }[] = [
   { key: 'marathon',  tabKey: 'leaderboard.tabMarathon', color: '#1D9E75' },
@@ -65,13 +66,18 @@ export default function LeaderboardScreen() {
 
   const renderRow = ({ item, index }: { item: HighScoreEntry; index: number }) => {
     const rank = index + 1;
-    const badge = RANK_BADGES[rank] ?? `#${rank}`;
+    const podium = RANK_COLORS[rank];
     const eventsLabel = item.eventsCount > 1
       ? t('encyclopedia.eventsCount', { n: item.eventsCount })
       : t('encyclopedia.eventCount', { n: item.eventsCount });
     return (
       <View style={[styles.row, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        <Text style={[styles.rank, { color: colors.textDim }]}>{badge}</Text>
+        <View style={[styles.rankCircle, podium
+          ? { backgroundColor: podium, borderColor: podium }
+          : { borderColor: colors.border }]}
+        >
+          <Text style={[styles.rankTxt, { color: podium ? '#fff' : colors.textDim }]}>{rank}</Text>
+        </View>
         <View style={{ flex: 1 }}>
           <Text style={[styles.score, { color: colors.text }]}>
             {item.score.toLocaleString(locale)} {t('common.points')}
@@ -145,7 +151,7 @@ export default function LeaderboardScreen() {
       ) : scores.length === 0 ? (
         // L9 Pack A — EmptyState
         <EmptyState
-          emoji="🏆"
+          icon="trophy-outline"
           title={t('leaderboard.emptyTitle')}
           description={t('leaderboard.emptyDesc')}
         />
@@ -187,7 +193,8 @@ const styles = StyleSheet.create({
     paddingVertical: 12, paddingHorizontal: 14,
     borderRadius: 12, borderWidth: 1, gap: 14,
   },
-  rank:    { fontSize: 18, minWidth: 38, textAlign: 'center', fontWeight: '700' },
+  rankCircle: { width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  rankTxt: { fontSize: 15, fontWeight: '800' },
   score:   { fontSize: 16, fontWeight: '800' },
   rowSub:  { fontSize: 11, marginTop: 2 },
 

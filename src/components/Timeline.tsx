@@ -34,7 +34,9 @@ const ERA_BAND_HEIGHT = 22;
 const PIN_HEIGHT = TIMELINE_HEIGHT - ERA_BAND_HEIGHT - 10;
 const TICK_LABEL_WIDTH = 92;
 const MIN_TICK_SPACING = 96;
-const TICK_INTERVALS = [1, 2, 5, 10, 25, 50, 100, 200, 250, 500, 1000];
+const TICK_INTERVALS = [1, 2, 5, 10, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000];
+/** Largeur approximative (px) du libellé d'une année, pour éviter les chevauchements. */
+const labelWidth = (year: number) => formatYear(year).length * 6.5 + 10;
 const ERA_LABEL_WIDTH = 150;
 const CHUNK = 300;                          // pas (px) de rafraîchissement des graduations visibles
 const MAX_SCALE = 30;
@@ -299,13 +301,21 @@ const Timeline = forwardRef<TimelineHandle, Props>(({
       const span = ERA_MAX[i] - ERA_MIN[i] || 1;
       const pxPerYear = (WORLD_ERA * levelScale) / span;
       const interval = TICK_INTERVALS.find((v) => v * pxPerYear >= MIN_TICK_SPACING);
-      // Ère trop étroite (vue d'ensemble) : pas de graduation, le bandeau suffit.
-      if (interval === undefined || interval > span) continue;
-      const first = Math.ceil(ERA_MIN[i] / interval) * interval;
-      const last = ERA_MAX[i] - interval * 0.25;            // évite le chevauchement avec l'ère suivante
-      for (let y = first; y <= last; y += interval) {
-        const wx = worldXForYear(y);
-        if (wx >= fromWX && wx <= toWX) out.push(y);
+      let eraTicks = 0;
+      if (interval !== undefined) {
+        const first = Math.ceil(ERA_MIN[i] / interval) * interval;
+        const last = ERA_MAX[i] - interval * 0.25;          // évite le chevauchement avec l'ère suivante
+        for (let y = first; y <= last; y += interval) {
+          eraTicks++;
+          const wx = worldXForYear(y);
+          if (wx >= fromWX && wx <= toWX) out.push(y);
+        }
+      }
+      if (eraTicks === 0) {
+        // Vue d'ensemble : aucune graduation régulière ne tombe dans l'ère → on
+        // affiche au moins son année de début, si le libellé tient dans la bande.
+        const wx = worldXForYear(ERA_MIN[i]);
+        if (WORLD_ERA * levelScale >= labelWidth(ERA_MIN[i]) && wx >= fromWX && wx <= toWX) out.push(ERA_MIN[i]);
       }
     }
     return out;

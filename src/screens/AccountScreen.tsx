@@ -14,6 +14,7 @@ import {
 import { syncNow, getLastBackup } from '../services/cloudSyncService';
 import { initFirebase, ensureAnonymousAuth, subscribeAuth } from '../services/firebaseClient';
 
+import AppIcon, { IconBadge, type IconName } from '../components/AppIcon';
 type FormMode = 'create' | 'signin' | null;
 
 /**
@@ -60,7 +61,7 @@ export default function AccountScreen() {
   const showError = (err: unknown) => {
     const code = err instanceof AccountServiceError ? err.code : 'unknown';
     if (code === 'cancelled') return;
-    dialog.show({ icon: '⚠️', title: t('account.errorTitle'), message: t(`account.errors.${code}`) });
+    dialog.show({ icon: 'alert-circle', title: t('account.errorTitle'), message: t(`account.errors.${code}`) });
   };
 
   const run = async (fn: () => Promise<unknown>, successKey?: string) => {
@@ -84,7 +85,7 @@ export default function AccountScreen() {
     if (form === 'create') {
       if (password.length < 6) { showError(new AccountServiceError('weak-password')); return; }
       if (password !== confirm) {
-        dialog.show({ icon: '⚠️', title: t('account.errorTitle'), message: t('account.passwordMismatch') });
+        dialog.show({ icon: 'alert-circle', title: t('account.errorTitle'), message: t('account.passwordMismatch') });
         return;
       }
       run(async () => { await createEmailAccount(email, password); closeForm(); }, 'account.linkedToast');
@@ -103,14 +104,14 @@ export default function AccountScreen() {
 
   const onSignOut = async () => {
     const ok = await dialog.confirm({
-      icon: '👋', title: t('account.signOut'), message: t('account.signOutBody'), confirmText: t('account.signOut'),
+      icon: 'log-out', title: t('account.signOut'), message: t('account.signOutBody'), confirmText: t('account.signOut'),
     });
     if (ok) run(signOutAccount, 'account.signedOutToast');
   };
 
   const onDelete = async () => {
     const ok = await dialog.confirm({
-      icon: '🗑️', title: t('account.delete'), message: t('account.deleteBody'),
+      icon: 'trash', title: t('account.delete'), message: t('account.deleteBody'),
       confirmText: t('common.delete'), destructive: true,
     });
     if (ok) run(deleteAccount, 'account.deletedToast');
@@ -123,7 +124,7 @@ export default function AccountScreen() {
   const googleAvailable = isGoogleAvailable();
 
   const Btn = ({ label, onPress, kind = 'primary', icon }: {
-    label: string; onPress: () => void; kind?: 'primary' | 'secondary' | 'danger'; icon?: string;
+    label: string; onPress: () => void; kind?: 'primary' | 'secondary' | 'danger'; icon?: IconName;
   }) => (
     <TouchableOpacity
       style={[
@@ -137,12 +138,21 @@ export default function AccountScreen() {
       activeOpacity={0.8}
       accessibilityRole="button"
     >
-      <Text style={[
-        styles.btnTxt,
-        { color: kind === 'primary' ? '#fff' : kind === 'danger' ? '#C5391E' : colors.text },
-      ]}>
-        {icon ? `${icon}  ` : ''}{label}
-      </Text>
+      <View style={styles.btnRow}>
+        {icon ? (
+          <AppIcon
+            name={icon}
+            size={18}
+            color={kind === 'primary' ? '#fff' : kind === 'danger' ? '#C5391E' : colors.primary}
+          />
+        ) : null}
+        <Text style={[
+          styles.btnTxt,
+          { color: kind === 'primary' ? '#fff' : kind === 'danger' ? '#C5391E' : colors.text },
+        ]}>
+          {label}
+        </Text>
+      </View>
     </TouchableOpacity>
   );
 
@@ -152,7 +162,12 @@ export default function AccountScreen() {
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
 
         <View style={[styles.statusCard, { backgroundColor: colors.surface, borderColor: info.isGuest ? colors.border : colors.primary }]}>
-          <Text style={styles.statusIcon}>{info.isGuest ? '📱' : '☁️'}</Text>
+          <IconBadge
+            name={info.isGuest ? 'phone-portrait-outline' : 'cloud-done-outline'}
+            color={colors.primary}
+            size={60}
+            style={styles.statusIcon}
+          />
           <Text style={[styles.statusTitle, { color: colors.text }]}>
             {info.isGuest ? t('account.guestTitle') : t('account.linkedTitle')}
           </Text>
@@ -236,25 +251,25 @@ export default function AccountScreen() {
         ) : info.isGuest ? (
           <View style={styles.actions}>
             <Text style={[styles.sectionLabel, { color: colors.textDim }]}>{t('account.saveSection').toUpperCase()}</Text>
-            {googleAvailable && <Btn icon="G" label={t('account.continueGoogle')} onPress={() => run(continueWithGoogle, 'account.linkedToast')} />}
-            <Btn icon="✉️" label={t('account.createEmail')} kind={googleAvailable ? 'secondary' : 'primary'} onPress={() => setForm('create')} />
+            {googleAvailable && <Btn icon="logo-google" label={t('account.continueGoogle')} onPress={() => run(continueWithGoogle, 'account.linkedToast')} />}
+            <Btn icon="mail-outline" label={t('account.createEmail')} kind={googleAvailable ? 'secondary' : 'primary'} onPress={() => setForm('create')} />
             <Text style={[styles.note, { color: colors.textDim }]}>{t('account.keepProgressNote')}</Text>
 
             <Text style={[styles.sectionLabel, { color: colors.textDim, marginTop: 18 }]}>{t('account.restoreSection').toUpperCase()}</Text>
-            <Btn icon="🔑" label={t('account.haveAccount')} kind="secondary" onPress={() => setForm('signin')} />
+            <Btn icon="key-outline" label={t('account.haveAccount')} kind="secondary" onPress={() => setForm('signin')} />
             <Text style={[styles.note, { color: colors.textDim }]}>{t('account.mergeHint')}</Text>
           </View>
         ) : (
           <View style={styles.actions}>
-            <Btn icon="☁️" label={t('account.syncNow')} onPress={() => run(syncNow, 'account.syncedToast')} />
+            <Btn icon="sync-outline" label={t('account.syncNow')} onPress={() => run(syncNow, 'account.syncedToast')} />
             {!info.hasGoogle && googleAvailable && (
-              <Btn icon="G" label={t('account.addGoogle')} kind="secondary" onPress={() => run(continueWithGoogle, 'account.linkedToast')} />
+              <Btn icon="logo-google" label={t('account.addGoogle')} kind="secondary" onPress={() => run(continueWithGoogle, 'account.linkedToast')} />
             )}
             {!info.hasPassword && (
-              <Btn icon="✉️" label={t('account.addEmail')} kind="secondary" onPress={() => { setEmail(info.email ?? ''); setForm('create'); }} />
+              <Btn icon="mail-outline" label={t('account.addEmail')} kind="secondary" onPress={() => { setEmail(info.email ?? ''); setForm('create'); }} />
             )}
-            <Btn icon="👋" label={t('account.signOut')} kind="secondary" onPress={onSignOut} />
-            <Btn icon="🗑️" label={t('account.delete')} kind="danger" onPress={onDelete} />
+            <Btn icon="log-out-outline" label={t('account.signOut')} kind="secondary" onPress={onSignOut} />
+            <Btn icon="trash-outline" label={t('account.delete')} kind="danger" onPress={onDelete} />
           </View>
         )}
 
@@ -275,7 +290,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   scroll: { padding: 16, paddingBottom: 48 },
   statusCard: { borderRadius: 16, borderWidth: 1.5, padding: 18, alignItems: 'center' },
-  statusIcon: { fontSize: 36, marginBottom: 6 },
+  statusIcon: { marginBottom: 8 },
   statusTitle: { fontSize: 19, fontWeight: '800', textAlign: 'center' },
   statusEmail: { fontSize: 14, fontWeight: '700', marginTop: 4 },
   statusDesc: { fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: 8 },
@@ -287,6 +302,7 @@ const styles = StyleSheet.create({
   note: { fontSize: 12, lineHeight: 17 },
   btn: { borderRadius: 12, borderWidth: 1.5, paddingVertical: 14, paddingHorizontal: 16, alignItems: 'center' },
   btnTxt: { fontSize: 15, fontWeight: '700', textAlign: 'center' },
+  btnRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   formCard: { marginTop: 20, borderRadius: 16, borderWidth: 1, padding: 16, gap: 10 },
   formTitle: { fontSize: 17, fontWeight: '800' },
   formHint: { fontSize: 12, lineHeight: 17 },

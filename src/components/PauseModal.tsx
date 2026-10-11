@@ -3,6 +3,7 @@ import { Modal, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
 
+import AppIcon from './AppIcon';
 interface PauseModalProps {
   visible: boolean;
   /** true dès qu'au moins un événement a été joué (« Terminer » a alors un sens). */
@@ -70,7 +71,10 @@ export default function PauseModal({
                 onPress={close}
                 activeOpacity={0.85}
               >
-                <Text style={[styles.btnText, { color: '#fff' }]}>▶  {t('pause.resume')}</Text>
+                <View style={styles.btnRow}>
+                  <AppIcon name="play" size={18} color="#fff" />
+                  <Text style={[styles.btnText, { color: '#fff' }]}>{t('pause.resume')}</Text>
+                </View>
               </TouchableOpacity>
 
               {canFinish && onFinish && (
@@ -79,7 +83,10 @@ export default function PauseModal({
                   onPress={() => run(onFinish)}
                   activeOpacity={0.85}
                 >
-                  <Text style={[styles.btnText, { color: colors.primary }]}>🏁  {t('pause.finish')}</Text>
+                  <View style={styles.btnRow}>
+                    <AppIcon name="flag" size={18} color={colors.primary} />
+                    <Text style={[styles.btnText, { color: colors.primary }]}>{t('pause.finish')}</Text>
+                  </View>
                 </TouchableOpacity>
               )}
 
@@ -88,7 +95,10 @@ export default function PauseModal({
                 onPress={() => setPending('restart')}
                 activeOpacity={0.85}
               >
-                <Text style={[styles.btnText, { color: colors.text }]}>↻  {t('pause.restart')}</Text>
+                <View style={styles.btnRow}>
+                  <AppIcon name="refresh" size={18} color={colors.text} />
+                  <Text style={[styles.btnText, { color: colors.text }]}>{t('pause.restart')}</Text>
+                </View>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -96,7 +106,10 @@ export default function PauseModal({
                 onPress={() => setPending('home')}
                 activeOpacity={0.85}
               >
-                <Text style={[styles.btnText, { color: colors.text }]}>⌂  {t('pause.home')}</Text>
+                <View style={styles.btnRow}>
+                  <AppIcon name="home-outline" size={18} color={colors.text} />
+                  <Text style={[styles.btnText, { color: colors.text }]}>{t('pause.home')}</Text>
+                </View>
               </TouchableOpacity>
             </View>
           )}
@@ -117,4 +130,5 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   btn: { paddingVertical: 14, paddingHorizontal: 16, borderRadius: 12, alignItems: 'center' },
   btnText: { fontSize: 16, fontWeight: '700' },
+  btnRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
 });

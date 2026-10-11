@@ -2,22 +2,23 @@ import { getDatabase } from '../database/init';
 import { ERAS } from '../constants/game';
 import { i18n } from '../i18n';
 
-/** Icône de chaque badge (partagée par l'écran Badges et l'écran de fin). */
-export const BADGE_ICONS: Record<string, string> = {
-  maitre_antiquite:        '🏛️',
-  expert_moyen_age:        '🏰',
-  cartographe_renaissance: '🧭',
-  chroniqueur_lumieres:    '📜',
-  erudit_xix:              '🎩',
-  temoin_xxe:              '📻',
-  temoin_xxie:             '📱',
-  premier_pas:             '🌱',
-  archiviste:              '📚',
-  historien:               '📖',
-  marathonien:             '🏃',
-  perfectionniste:         '🎯',
-  oracle:                  '👁️',
-  chasseur_serie:          '🔥',
+import type { IconName } from '../components/AppIcon';
+/** Icône de chaque badge (médaillon), partagée par l'écran Badges et l'écran de fin. */
+export const BADGE_ICONS: Record<string, IconName> = {
+  maitre_antiquite:        'library',
+  expert_moyen_age:        'shield',
+  cartographe_renaissance: 'compass',
+  chroniqueur_lumieres:    'bulb',
+  erudit_xix:              'school',
+  temoin_xxe:              'radio',
+  temoin_xxie:             'phone-portrait',
+  premier_pas:             'footsteps',
+  archiviste:              'albums',
+  historien:               'book',
+  marathonien:             'walk',
+  perfectionniste:         'locate',
+  oracle:                  'eye',
+  chasseur_serie:          'flame',
 };
 
 /** Nom traduit d'un badge (repli : libellé FR de la définition). */

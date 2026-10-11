@@ -6,6 +6,7 @@ import { formatYear } from '../constants/game';
 import { useT } from '../i18n/LanguageContext';
 import { areAnimationsReduced } from '../services/settingsService';
 
+import AppIcon, { IconBadge } from './AppIcon';
 /**
  * Résultat d'un placement : points gagnés, écart, réponse du joueur et vraie
  * date, bonus / malus, et (Marathon / Expert) vies restantes.
@@ -105,7 +106,10 @@ export default function ScorePopup({
 
           {isPerfect && (
             <View style={styles.perfectBadge}>
-              <Text style={styles.perfectBadgeTxt}>✨ {t('end.titlePerfect')}</Text>
+              <View style={styles.pillRow}>
+                <AppIcon name="sparkles" size={14} color="#0E9F6E" />
+                <Text style={styles.perfectBadgeTxt}>{t('end.titlePerfect')}</Text>
+              </View>
             </View>
           )}
 
@@ -133,36 +137,42 @@ export default function ScorePopup({
 
           <View style={styles.details}>
             {lifeLost && (
-              <View style={[styles.detailBadge, styles.detailBadgeMalus]}>
-                <Text style={[styles.detailBadgeTxt, { color: '#712B13' }]}>
-                  💔 {t('game.lifeLost', { n: ERROR_ECART })}
+              <View style={[styles.detailBadge, styles.detailBadgeMalus, styles.pillRow]}>
+                <AppIcon name="heart-dislike" size={14} color="#712B13" />
+                <Text style={[styles.detailBadgeTxt, { color: '#712B13', flexShrink: 1 }]}>
+                  {t('game.lifeLost', { n: ERROR_ECART })}
                   {livesLeft !== null ? ` · ${t('game.livesLeft', { n: livesLeft })}` : ''}
                 </Text>
               </View>
             )}
             {expertBonus && (
-              <View style={[styles.detailBadge, styles.detailBadgeBonus]}>
-                <Text style={[styles.detailBadgeTxt, { color: '#1F6F4A' }]}>🎓 {t('game.expertBonus')}</Text>
+              <View style={[styles.detailBadge, styles.detailBadgeBonus, styles.pillRow]}>
+                <AppIcon name="school" size={14} color="#1F6F4A" />
+                <Text style={[styles.detailBadgeTxt, { color: '#1F6F4A' }]}>{t('game.expertBonus')}</Text>
               </View>
             )}
             {perfectComboTxt && (
-              <View style={[styles.detailBadge, styles.detailBadgePerfect]}>
-                <Text style={[styles.detailBadgeTxt, { color: '#1F6F4A' }]}>🎯 {perfectComboTxt}</Text>
+              <View style={[styles.detailBadge, styles.detailBadgePerfect, styles.pillRow]}>
+                <AppIcon name="locate" size={14} color="#1F6F4A" />
+                <Text style={[styles.detailBadgeTxt, { color: '#1F6F4A' }]}>{perfectComboTxt}</Text>
               </View>
             )}
             {streakTxt && (
-              <View style={styles.detailBadge}>
-                <Text style={styles.detailBadgeTxt}>🔥 {streakTxt}</Text>
+              <View style={[styles.detailBadge, styles.pillRow]}>
+                <AppIcon name="flame" size={14} color="#633806" />
+                <Text style={styles.detailBadgeTxt}>{streakTxt}</Text>
               </View>
             )}
             {speedTxt && (
-              <View style={[styles.detailBadge, styles.detailBadgeBonus]}>
-                <Text style={[styles.detailBadgeTxt, { color: '#1F6F4A' }]}>⚡ {speedTxt}</Text>
+              <View style={[styles.detailBadge, styles.detailBadgeBonus, styles.pillRow]}>
+                <AppIcon name="flash" size={14} color="#1F6F4A" />
+                <Text style={[styles.detailBadgeTxt, { color: '#1F6F4A' }]}>{speedTxt}</Text>
               </View>
             )}
             {hintTxt && (
-              <View style={[styles.detailBadge, styles.detailBadgeMalus]}>
-                <Text style={[styles.detailBadgeTxt, { color: '#712B13' }]}>💡 {hintTxt}</Text>
+              <View style={[styles.detailBadge, styles.detailBadgeMalus, styles.pillRow]}>
+                <AppIcon name="bulb" size={14} color="#712B13" />
+                <Text style={[styles.detailBadgeTxt, { color: '#712B13' }]}>{hintTxt}</Text>
               </View>
             )}
           </View>
@@ -175,7 +185,10 @@ export default function ScorePopup({
               onPress={onShowDetails}
               activeOpacity={0.7}
             >
-              <Text style={[styles.detailsBtnTxt, { color: colors.primary }]}>📖 {t('game.viewDetails')}</Text>
+              <View style={styles.pillRow}>
+                <AppIcon name="book-outline" size={16} color={colors.primary} />
+                <Text style={[styles.detailsBtnTxt, { color: colors.primary }]}>{t('game.viewDetails')}</Text>
+              </View>
             </TouchableOpacity>
           )}
 
@@ -215,6 +228,7 @@ const styles = StyleSheet.create({
   dateExactLabel: { fontSize: 9, fontWeight: '700', letterSpacing: 0.5 },
   dateExactValue: { fontSize: 18, fontWeight: '800', marginTop: 2 },
 
+  pillRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   details: { gap: 6, marginBottom: 4, alignItems: 'center', width: '100%' },
   detailBadge: { backgroundColor: '#FAEEDA', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 4 },
   detailBadgeBonus:   { backgroundColor: '#E5F4EC' },

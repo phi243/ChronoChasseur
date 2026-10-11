@@ -24,6 +24,7 @@ import type { WikiLang } from '../services/wikiEventsService';
 import { describeAccount } from '../services/accountService';
 import { subscribeAuth, initFirebase } from '../services/firebaseClient';
 
+import AppIcon, { IconBadge } from '../components/AppIcon';
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Accueil'>;
 
 /** Nombre d'événements Wikipédia visé par langue avant d'arrêter le téléchargement auto. */
@@ -121,7 +122,7 @@ export default function HomeScreen() {
     if (m.key === 'duel') { navigation.navigate('Duel'); return; }
     if (m.select) { navigation.navigate('ModeSelect', { type: m.select }); return; }
     if (m.key === 'quotidien' && dailyDone) {
-      dialog.show({ icon: '🗓️', title: t('modes.daily.name'), message: t('home.dailyComeBack') });
+      dialog.show({ icon: 'calendar', title: t('modes.daily.name'), message: t('home.dailyComeBack') });
       return;
     }
     if (m.online) { setChoice(m); return; }
@@ -163,7 +164,7 @@ export default function HomeScreen() {
               accessibilityRole="button"
               accessibilityLabel={t('settings.themeMode')}
             >
-              <Text style={styles.iconTxt}>{theme === 'dark' ? '☀️' : '🌙'}</Text>
+              <AppIcon name={theme === 'dark' ? 'sunny-outline' : 'moon-outline'} size={24} color={colors.textDim} />
             </TouchableOpacity>
             <View style={styles.topRight}>
               <TouchableOpacity
@@ -172,7 +173,7 @@ export default function HomeScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={t('account.title')}
               >
-                <Text style={styles.iconTxt}>{isGuest ? '👤' : '☁️'}</Text>
+                <AppIcon name={isGuest ? 'person-circle-outline' : 'cloud-done-outline'} size={26} color={colors.primary} />
                 {isGuest && <View style={[styles.dot, { backgroundColor: '#D85A30' }]} />}
               </TouchableOpacity>
               <TouchableOpacity
@@ -181,7 +182,7 @@ export default function HomeScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={t('settings.title')}
               >
-                <Text style={styles.iconTxt}>⚙️</Text>
+                <AppIcon name="settings-outline" size={24} color={colors.textDim} />
               </TouchableOpacity>
             </View>
           </View>
@@ -208,7 +209,7 @@ export default function HomeScreen() {
               activeOpacity={0.8}
               accessibilityRole="button"
             >
-              <Text style={styles.saveIcon}>☁️</Text>
+              <IconBadge name="cloud-upload-outline" color={colors.primary} size={40} />
               <View style={{ flex: 1 }}>
                 <Text style={[styles.saveTitle, { color: colors.text }]}>{t('account.bannerTitle')}</Text>
                 <Text style={[styles.saveSub, { color: colors.textDim }]}>{t('account.bannerSub')}</Text>
@@ -247,7 +248,7 @@ export default function HomeScreen() {
                   {m.key === 'quotidien' ? ` — ${dayLabel}` : ''}
                 </Text>
                 <Text style={[styles.modeSub, { color: colors.textDim }]}>
-                  {isDailyDone ? `✓ ${t('home.dailyAlreadyPlayed')}` : t(m.subKey)}
+                  {isDailyDone ? t('home.dailyAlreadyPlayed') : t(m.subKey)}
                 </Text>
                 {bestScores[m.key] > 0 && (
                   <Text style={[styles.bestTxt, { color: m.color }]}>
@@ -300,7 +301,10 @@ export default function HomeScreen() {
           accessibilityRole="button"
         >
           <View style={{ flex: 1 }}>
-            <Text style={[styles.wideTitle, { color: '#A04D1F' }]}>🌐 {t('multiplayer.title')}</Text>
+            <View style={styles.wideTitleRow}>
+              <AppIcon name="globe-outline" size={18} color="#A04D1F" />
+              <Text style={[styles.wideTitle, { color: '#A04D1F' }]}>{t('multiplayer.title')}</Text>
+            </View>
             <Text style={[styles.wideSub, { color: colors.textDim }]}>{t('home.multiplayerSub')}</Text>
           </View>
           <Text style={[styles.arrow, { color: '#A04D1F' }]}>›</Text>
@@ -315,7 +319,10 @@ export default function HomeScreen() {
           accessibilityRole="button"
         >
           <View style={{ flex: 1 }}>
-            <Text style={[styles.wideTitle, { color: colors.text }]}>📚 {t('encyclopedia.title')}</Text>
+            <View style={styles.wideTitleRow}>
+              <AppIcon name="library-outline" size={18} color={colors.primary} />
+              <Text style={[styles.wideTitle, { color: colors.text }]}>{t('encyclopedia.title')}</Text>
+            </View>
             <Text style={[styles.wideSub, { color: colors.textDim }]}>
               {encyclopedia.total > 0
                 ? t('home.encyclopediaProgress', { seen: encyclopedia.seen, total: encyclopedia.total })
@@ -340,7 +347,10 @@ export default function HomeScreen() {
           accessibilityRole="button"
         >
           <View style={{ flex: 1 }}>
-            <Text style={[styles.wideTitle, { color: colors.text }]}>🏆 {t('leaderboard.title')}</Text>
+            <View style={styles.wideTitleRow}>
+              <AppIcon name="trophy-outline" size={18} color={colors.primary} />
+              <Text style={[styles.wideTitle, { color: colors.text }]}>{t('leaderboard.title')}</Text>
+            </View>
             <Text style={[styles.wideSub, { color: colors.textDim }]}>{t('leaderboard.subtitle')}</Text>
           </View>
           <Text style={[styles.arrow, { color: colors.primary }]}>›</Text>
@@ -352,14 +362,20 @@ export default function HomeScreen() {
             onPress={() => navigation.navigate('Stats')}
             accessibilityRole="button"
           >
-            <Text style={[styles.bottomBtnTxt, { color: colors.primary }]}>📊 {t('home.myStats')}</Text>
+            <View style={styles.wideTitleRow}>
+              <AppIcon name="stats-chart-outline" size={18} color={colors.primary} />
+              <Text style={[styles.bottomBtnTxt, { color: colors.primary }]}>{t('home.myStats')}</Text>
+            </View>
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.bottomBtn, { borderColor: colors.border, backgroundColor: colors.surface }]}
             onPress={() => navigation.navigate('Badges')}
             accessibilityRole="button"
           >
-            <Text style={[styles.bottomBtnTxt, { color: colors.primary }]}>🏅 {t('home.myBadges')}</Text>
+            <View style={styles.wideTitleRow}>
+              <AppIcon name="ribbon-outline" size={18} color={colors.primary} />
+              <Text style={[styles.bottomBtnTxt, { color: colors.primary }]}>{t('home.myBadges')}</Text>
+            </View>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -410,7 +426,8 @@ const styles = StyleSheet.create({
   dueBadge: { minWidth: 22, height: 22, borderRadius: 11, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6 },
   dueBadgeTxt: { color: '#fff', fontSize: 11, fontWeight: '700' },
   wideCard: { borderRadius: 12, borderWidth: 1, padding: 16, flexDirection: 'row', alignItems: 'center' },
-  wideTitle: { fontSize: 15, fontWeight: '700', marginBottom: 3 },
+  wideTitle: { fontSize: 15, fontWeight: '700' },
+  wideTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 3 },
   wideSub: { fontSize: 12 },
   progressTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
   progressFill: { height: '100%', borderRadius: 3 },

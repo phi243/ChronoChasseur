@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
+import { IconBadge, type IconName } from './AppIcon';
 
 /**
  * EmptyState (L9 Pack A)
@@ -15,7 +16,7 @@ import { useTheme } from '../theme/ThemeContext';
  * Styles thématisés (s'adapte au mode clair/sombre et à la couleur du thème).
  */
 interface Props {
-  emoji: string;
+  icon: IconName;
   title: string;
   description?: string;
   ctaLabel?: string;
@@ -24,21 +25,14 @@ interface Props {
 }
 
 export default function EmptyState({
-  emoji, title, description, ctaLabel, onCtaPress, accent,
+  icon, title, description, ctaLabel, onCtaPress, accent,
 }: Props) {
   const { colors } = useTheme();
   const accentColor = accent ?? colors.primary;
 
   return (
     <View style={styles.wrap}>
-      <View
-        style={[
-          styles.bubble,
-          { backgroundColor: accentColor + '14', borderColor: accentColor + '55' },
-        ]}
-      >
-        <Text style={styles.emoji}>{emoji}</Text>
-      </View>
+      <IconBadge name={icon} color={accentColor} size={84} />
 
       <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
 
@@ -76,7 +70,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 22,
   },
-  emoji: { fontSize: 48 },
+
   title: {
     fontSize: 18,
     fontWeight: '700',

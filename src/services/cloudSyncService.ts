@@ -30,7 +30,7 @@ type Row = (string | number | null)[];
 
 interface LocalSnapshot {
   sessions: Row[];      // [mode, date, score, events_count, streak_max]
-  history: Row[];       // [event_id, event_source, year, ecart, played_at]
+  history: Row[];       // [event_id, event_source, year, ecart, played_at, mode]
   srs: Row[];           // [event_key, event_source, event_id, ef, interval_days, repetitions, last_played_at, due_at]
   badges: Row[];        // [id, unlocked_at]
   daily: Row[];         // [date, score, events_count, completed]
@@ -48,7 +48,7 @@ async function readSnapshot(): Promise<LocalSnapshot> {
   const rows = async (sql: string) => (await db.getAllAsync<any>(sql)).map((r) => Object.values(r) as Row);
   return {
     sessions: await rows('SELECT mode, date, score, events_count, streak_max FROM sessions ORDER BY id'),
-    history: await rows('SELECT event_id, event_source, year, ecart, played_at FROM event_history ORDER BY id'),
+    history: await rows('SELECT event_id, event_source, year, ecart, played_at, mode FROM event_history ORDER BY id'),
     srs: await rows('SELECT event_key, event_source, event_id, ef, interval_days, repetitions, last_played_at, due_at FROM event_srs'),
     badges: await rows('SELECT id, unlocked_at FROM badges'),
     daily: await rows('SELECT date, score, events_count, completed FROM daily_played'),
@@ -169,7 +169,8 @@ async function mergeIntoLocal(cloud: LocalSnapshot): Promise<void> {
     for (const r of cloud.history) {
       if (histKeys.has(`${r[1]}|${r[0]}|${r[4]}`)) continue;
       await db.runAsync(
-        'INSERT INTO event_history (event_id, event_source, year, ecart, played_at) VALUES (?, ?, ?, ?, ?)', r,
+        'INSERT INTO event_history (event_id, event_source, year, ecart, played_at, mode) VALUES (?, ?, ?, ?, ?, ?)',
+        [r[0], r[1], r[2], r[3], r[4], r[5] ?? null],
       );
     }
 

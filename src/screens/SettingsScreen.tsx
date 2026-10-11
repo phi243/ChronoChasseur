@@ -36,6 +36,7 @@ import { validatePseudo, generateDefaultPseudo } from '../services/multiplayerSe
 import { isFirebaseConfigured } from '../services/firebaseConfig';
 import Constants from 'expo-constants';
 
+import AppIcon, { type IconName } from '../components/AppIcon';
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Reglages'>;
 
 const PALETTE_LABEL_KEYS: Record<ThemeColorKey, string> = {
@@ -212,7 +213,7 @@ export default function SettingsScreen() {
 
   const confirmAndRun = async (title: string, message: string, action: () => Promise<void>) => {
     const ok = await dialog.confirm({
-      icon: '⚠️', title, message, confirmText: t('common.delete'), destructive: true,
+      icon: 'trash', title, message, confirmText: t('common.delete'), destructive: true,
     });
     if (!ok) return;
     await action();
@@ -226,10 +227,10 @@ export default function SettingsScreen() {
   const version = (Constants?.expoConfig?.version) ?? '1.0.0';
   const buildNum = (Constants?.expoConfig?.android?.versionCode) ?? '—';
 
-  const MODE_OPTIONS: { key: ThemeMode; labelKey: string; icon: string }[] = [
-    { key: 'system', labelKey: 'settings.themeSystem', icon: '📱' },
-    { key: 'light',  labelKey: 'settings.themeLight',  icon: '☀️' },
-    { key: 'dark',   labelKey: 'settings.themeDark',   icon: '🌙' },
+  const MODE_OPTIONS: { key: ThemeMode; labelKey: string; icon: IconName }[] = [
+    { key: 'system', labelKey: 'settings.themeSystem', icon: 'phone-portrait-outline' },
+    { key: 'light',  labelKey: 'settings.themeLight',  icon: 'sunny-outline' },
+    { key: 'dark',   labelKey: 'settings.themeDark',   icon: 'moon-outline' },
   ];
 
   const ERA_DISTRIB_OPTIONS: { key: EraDistribution; labelKey: string; descKey: string }[] = [
@@ -254,7 +255,7 @@ export default function SettingsScreen() {
           <ActionRow
             label={accountInfo.isGuest ? t('account.guestTitle') : (accountInfo.email ?? t('account.linkedTitle'))}
             desc={accountInfo.isGuest ? t('account.guestShort') : t('account.linkedShort')}
-            icon={accountInfo.isGuest ? '📱' : '☁️'}
+            icon={accountInfo.isGuest ? 'phone-portrait-outline' : 'cloud-done-outline'}
             onPress={() => navigation.navigate('Compte')}
             colors={colors}
             last
@@ -286,7 +287,9 @@ export default function SettingsScreen() {
                     activeOpacity={0.7}
                     disabled={!!langLoading}
                   >
-                    <Text style={styles.langFlag}>{lng.flag}</Text>
+                    <View style={[styles.langCode, { borderColor: active ? '#fff' : colors.border }]}>
+                      <Text style={[styles.langCodeTxt, { color: active ? '#fff' : colors.textDim }]}>{lng.code.toUpperCase()}</Text>
+                    </View>
                     <Text style={[styles.langLabel, { color: active ? '#fff' : colors.text }]}>
                       {lng.label}
                     </Text>
@@ -360,7 +363,7 @@ export default function SettingsScreen() {
                     onPress={() => setThemeMode(opt.key)}
                     activeOpacity={0.7}
                   >
-                    <Text style={styles.segIcon}>{opt.icon}</Text>
+                    <AppIcon name={opt.icon} size={16} color={active ? '#fff' : colors.textDim} />
                     <Text style={[styles.segLabel, { color: active ? '#fff' : colors.text }]}>{t(opt.labelKey)}</Text>
                   </TouchableOpacity>
                 );
@@ -562,7 +565,7 @@ export default function SettingsScreen() {
 
           {nextNotif && (
             <Text style={[styles.timeInfo, { color: colors.textDim, borderTopColor: colors.border }]}>
-              📅 {nextNotif}
+              {nextNotif}
             </Text>
           )}
         </View>
@@ -571,24 +574,24 @@ export default function SettingsScreen() {
         <Text style={[styles.section, { color: colors.textDim }]}>{t('settings.sectionData').toUpperCase()}</Text>
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <ActionRow
-            label={t('settings.replayTutorial')} icon="🎓"
+            label={t('settings.replayTutorial')} icon="school-outline"
             onPress={handleReplayOnboarding}
             colors={colors} />
 
           <ActionRow
             label={t('settings.resetStats')}
             desc={t('settings.resetStatsDesc')}
-            icon="📊" danger
+            icon="stats-chart-outline" danger
             onPress={() => confirmAndRun(t('settings.resetStats'), t('settings.dataResetConfirm'), resetStats)}
             colors={colors} />
 
           <ActionRow
-            label={t('settings.resetBadges')} icon="🏅" danger
+            label={t('settings.resetBadges')} icon="ribbon-outline" danger
             onPress={() => confirmAndRun(t('settings.resetBadges'), t('settings.dataResetConfirm'), resetBadges)}
             colors={colors} />
 
           <ActionRow
-            label={t('settings.resetAll')} desc={t('settings.resetAllDesc')} icon="🗑️"
+            label={t('settings.resetAll')} desc={t('settings.resetAllDesc')} icon="trash-outline"
             danger last
             onPress={() => confirmAndRun(t('settings.resetAll'), t('settings.dataResetConfirm'), resetAllProgress)}
             colors={colors} />
@@ -619,14 +622,14 @@ function Row({ label, desc, rightExtra, colors, last }: RowProps) {
   );
 }
 
-interface ActionRowProps { label: string; desc?: string; icon: string; onPress: () => void; danger?: boolean; colors: any; last?: boolean; }
+interface ActionRowProps { label: string; desc?: string; icon: IconName; onPress: () => void; danger?: boolean; colors: any; last?: boolean; }
 function ActionRow({ label, desc, icon, onPress, danger, colors, last }: ActionRowProps) {
   return (
     <TouchableOpacity
       style={[styles.row, { borderBottomColor: last ? 'transparent' : colors.border }]}
       onPress={onPress} activeOpacity={0.6}
     >
-      <Text style={styles.actionIcon}>{icon}</Text>
+      <AppIcon name={icon} size={22} color={danger ? '#C5391E' : colors.primary} style={styles.actionIcon} />
       <View style={{ flex: 1 }}>
         <Text style={[styles.rowLabel, { color: danger ? '#C5391E' : colors.text }]}>{label}</Text>
         {desc ? <Text style={[styles.rowDesc, { color: colors.textDim }]}>{desc}</Text> : null}
@@ -666,7 +669,7 @@ const styles = StyleSheet.create({
   rowCol: { paddingVertical: 14, paddingHorizontal: 14 },
   rowLabel: { fontSize: 15, fontWeight: '600' },
   rowDesc: { fontSize: 12, marginTop: 2 },
-  actionIcon: { fontSize: 22, marginRight: 12 },
+  actionIcon: { marginRight: 14 },
   actionChevron: { fontSize: 22, marginLeft: 8 },
 
   segGroup: { flexDirection: 'row', gap: 8 },
@@ -703,7 +706,8 @@ const styles = StyleSheet.create({
     paddingVertical: 12, paddingHorizontal: 14,
     borderRadius: 10, borderWidth: 1, gap: 12,
   },
-  langFlag: { fontSize: 22 },
+  langCode: { borderWidth: 1.5, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, minWidth: 36, alignItems: 'center' },
+  langCodeTxt: { fontSize: 12, fontWeight: '800', letterSpacing: 0.5 },
   langLabel: { fontSize: 15, fontWeight: '600', flex: 1 },
   langCheck: { fontSize: 16, fontWeight: '800' },
 
