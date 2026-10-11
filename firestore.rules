@@ -1,10 +1,11 @@
 rules_version = '2';
 
-// Règles Firestore de Chrono-Chasseur (multijoueur en ligne).
+// Règles Firestore de Chrono-Chasseur.
 // À copier dans : console Firebase → Firestore Database → Règles → Publier
 // (ou : firebase deploy --only firestore:rules).
 //
-// Seule la collection `rooms/{code}` est utilisée. Tout le reste est refusé.
+// Collections utilisées : `rooms/{code}` (multijoueur) et `users/{uid}`
+// (sauvegarde des comptes). Tout le reste est refusé.
 
 service cloud.firestore {
   match /databases/{database}/documents {
