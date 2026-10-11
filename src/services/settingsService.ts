@@ -81,6 +81,19 @@ const KEY_LAST_COUNTRY    = 'last_country_filter';
 const KEY_PARCHMENT       = 'parchment_enabled';
 const KEY_MP_PSEUDO       = 'multiplayer_pseudo';
 const KEY_REMINDER_OFFER  = 'reminder_offered';
+const KEY_PREFS_UPDATED   = 'prefs_updated_at';
+
+/**
+ * Réglages sauvegardés avec le compte en ligne (et donc retrouvés sur un autre
+ * téléphone). Restent propres à l'appareil : l'activation du rappel (elle
+ * dépend de l'autorisation de notifications), la proposition de rappel et le
+ * tutoriel (passé sur le nouveau téléphone avant même de se connecter).
+ */
+const SYNCED_KEYS = new Set<string>([
+  KEY_HAPTICS, KEY_SOUND, KEY_DAILY_HOUR, KEY_DAILY_MINUTE,
+  KEY_THEME_MODE, KEY_THEME_COLOR, KEY_ERA_DISTRIB, KEY_LANGUAGE,
+  KEY_ANIM_REDUCED, KEY_LAST_COUNTRY, KEY_PARCHMENT, KEY_MP_PSEUDO,
+]);
 
 function parseBool(v: string | null | undefined, fallback: boolean): boolean {
   if (v === '1' || v === 'true') return true;
@@ -122,13 +135,69 @@ async function readRaw(key: string): Promise<string | null> {
   return row?.value ?? null;
 }
 
-async function writeRaw(key: string, value: string): Promise<void> {
+async function writeRaw(key: string, value: string, markChanged = true): Promise<void> {
   const db = await getDatabase();
   await db.runAsync(
     `INSERT INTO settings (key, value) VALUES (?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
     [key, value]
   );
+  // Date du dernier changement d'un réglage synchronisé : départage le
+  // téléphone et le compte en ligne (le plus récent l'emporte).
+  if (markChanged && SYNCED_KEYS.has(key)) {
+    await db.runAsync(
+      `INSERT INTO settings (key, value) VALUES (?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+      [KEY_PREFS_UPDATED, new Date().toISOString()]
+    );
+    changeListeners.forEach((fn) => { try { fn(); } catch {} });
+  }
+}
+
+// ===== Synchronisation avec le compte en ligne =====
+
+type Listener = () => void;
+const listeners = new Set<Listener>();
+const changeListeners = new Set<Listener>();
+
+/** Prévient quand le joueur modifie un réglage synchronisé (pour sauvegarder). */
+export function onSyncedSettingChanged(fn: Listener): () => void {
+  changeListeners.add(fn);
+  return () => { changeListeners.delete(fn); };
+}
+
+/** Prévient quand les réglages ont été remplacés par ceux du compte. */
+export function onSettingsReloaded(fn: Listener): () => void {
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
+}
+
+/** Réglages synchronisés de ce téléphone + date de leur dernier changement. */
+export async function readSyncedPrefs(): Promise<{ updatedAt: string | null; values: [string, string][] }> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{ key: string; value: string }>('SELECT key, value FROM settings');
+  const values: [string, string][] = rows
+    .filter((r) => SYNCED_KEYS.has(r.key))
+    .map((r) => [r.key, r.value]);
+  const updatedAt = rows.find((r) => r.key === KEY_PREFS_UPDATED)?.value ?? null;
+  return { updatedAt, values };
+}
+
+/**
+ * Remplace les réglages synchronisés par ceux du compte (plus récents),
+ * recharge le cache et prévient l'interface (thème, langue…).
+ */
+export async function applySyncedPrefs(values: [string, string][], updatedAt: string): Promise<void> {
+  const db = await getDatabase();
+  const incoming = new Map(values.filter(([k]) => SYNCED_KEYS.has(k)));
+  for (const key of SYNCED_KEYS) {
+    const v = incoming.get(key);
+    if (v === undefined) await db.runAsync('DELETE FROM settings WHERE key = ?', [key]);
+    else await writeRaw(key, String(v), false);
+  }
+  await writeRaw(KEY_PREFS_UPDATED, updatedAt, false);
+  await initSettings();
+  listeners.forEach((fn) => { try { fn(); } catch {} });
 }
 
 export async function initSettings(): Promise<AppSettings> {
@@ -136,7 +205,8 @@ export async function initSettings(): Promise<AppSettings> {
   // téléphone (si elle fait partie des 5 langues gérées) et on la mémorise.
   const storedLanguage = await readRaw(KEY_LANGUAGE);
   const detectedLanguage = storedLanguage === null ? detectDeviceLanguage() : DEFAULTS.language;
-  if (storedLanguage === null) await writeRaw(KEY_LANGUAGE, detectedLanguage);
+  // (pas un choix du joueur : ne doit pas primer sur les réglages du compte)
+  if (storedLanguage === null) await writeRaw(KEY_LANGUAGE, detectedLanguage, false);
 
   cache = {
     hapticsEnabled:        parseBool(await readRaw(KEY_HAPTICS), DEFAULTS.hapticsEnabled),
@@ -242,6 +312,7 @@ export async function setLastCountryFilter(country: string | null): Promise<void
   if (country === null) {
     const db = await getDatabase();
     await db.runAsync('DELETE FROM settings WHERE key = ?', [KEY_LAST_COUNTRY]);
+    await writeRaw(KEY_PREFS_UPDATED, new Date().toISOString(), false);
   } else {
     await writeRaw(KEY_LAST_COUNTRY, country);
   }

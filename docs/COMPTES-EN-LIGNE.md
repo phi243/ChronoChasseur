@@ -1,6 +1,6 @@
 # Comptes en ligne : ce que tu dois faire dans la console Firebase
 
-L'application est prête côté code (version 1.8.3). Les joueurs commencent en **invité** : leur progression reste sur le téléphone. Depuis **Réglages → Compte & sauvegarde** (ou l'icône de profil, en haut à droite de l'accueil), ils peuvent :
+L'application est prête côté code (version 1.8.4). Les joueurs commencent en **invité** : leur progression reste sur le téléphone. Depuis **Réglages → Compte & sauvegarde** (ou l'icône de profil, en haut à droite de l'accueil), ils peuvent :
 
 - **Créer un compte** (Google et/ou e-mail). La progression d'invité est conservée et reliée au compte, avec le même identifiant, donc rien n'est perdu.
 - **Se connecter à un compte existant** (nouveau téléphone, réinstallation). La progression du compte et celle du téléphone sont réunies, sans doublon.
@@ -58,6 +58,8 @@ Ces empreintes correspondent à ta clé de signature (`credentials/android/keyst
 
 Avec ces règles, chaque joueur connecté ne peut lire et écrire que sa propre sauvegarde ; les invités n'y ont pas accès.
 
+> **Mise à jour 1.8.4** : le fichier `firestore.rules` a changé (sauvegarde des réglages). Si tu as déjà fait cette étape, refais-la une fois avec le nouveau contenu. En attendant, tout fonctionne, sauf la sauvegarde des réglages.
+
 ## Étape 6 (facultatif) — Personnaliser l'e-mail « Mot de passe oublié »
 
 **Authentication** → onglet **Modèles** (*Templates*) → **Réinitialisation du mot de passe** :
@@ -67,7 +69,17 @@ Avec ces règles, chaque joueur connecté ne peut lire et écrire que sa propre 
 
 ## Étape 7 (facultatif) — Supprimer automatiquement les salons abandonnés
 
-**Firestore Database** → onglet **TTL** → **Créer une règle** : collection `rooms`, champ `expiresAt`.
+Chaque salon multijoueur porte une date d'expiration (champ `expiresAt`, 24 h après sa création). Cette étape demande à Firebase d'effacer tout seul les salons expirés, pour que la base ne se remplisse pas de vieux salons.
+
+1. Menu de gauche → **Firestore Database**.
+2. En haut, onglet **TTL** (parfois nommé « Durée de vie » ; s'il n'apparaît pas, cherche-le dans le menu `⋮` ou « Plus » des onglets).
+3. **Créer une règle** (*Create policy*).
+4. Remplis exactement :
+   - **Groupe de collections** (*Collection group*) : `rooms`
+   - **Champ d'horodatage** (*Timestamp field*) : `expiresAt`
+5. **Créer**. L'état passe à « Création… », puis « Actif » après quelques minutes.
+
+Rien d'autre à écrire. La suppression a lieu en général dans les 24 h qui suivent l'expiration.
 
 ---
 
@@ -78,6 +90,6 @@ Quand les étapes 1 à 5 sont faites, envoie-moi l'**ID client Web** (étape 3).
 ## Bon à savoir
 
 - **Coût** : le forfait gratuit de Firebase (Spark) suffit largement. Une sauvegarde pèse quelques dizaines de kilo-octets par joueur.
-- **Ce qui est sauvegardé** : parties et scores, historique des placements, révisions, badges, défis du jour, expérience.
-- **Ce qui n'est pas sauvegardé** : les réglages du téléphone (thème, sons, langue) et les événements Wikipédia téléchargés, qui se re-téléchargent tout seuls.
+- **Ce qui est sauvegardé** : parties et scores, historique des placements, révisions, badges, défis du jour, expérience, et les **réglages de jeu** (thème et couleur, langue, sons, vibrations, animations réduites, décor parchemin, pseudo multijoueur, répartition des ères, dernier pays choisi, heure du rappel). Si tu changes un réglage sur deux téléphones, c'est le changement le plus récent qui l'emporte.
+- **Ce qui reste propre à chaque téléphone** : l'activation du rappel quotidien (elle dépend de l'autorisation de notifications du téléphone), le tutoriel, et les événements Wikipédia téléchargés, qui se re-téléchargent tout seuls.
 - **Suppression de compte** : disponible dans l'app (exigence du Play Store). Elle efface le compte et sa sauvegarde en ligne.

@@ -436,6 +436,10 @@ const tr = {
     dataResetDone: 'Veriler silindi.',
     dataExport: 'Skorlarımı dışa aktar',
     versionLabel: 'Sürüm: {{v}}',
+    contentCredits: 'Tarihsel içerik',
+    contentCreditsDesc: 'Olaylar ve metinler Vikipedi\'den (CC BY-SA 4.0). Lisansı görmek için dokun.',
+    privacyPolicy: 'Gizlilik politikası',
+    privacyPolicyDesc: 'Hangi verilerin saklandığı ve nasıl silineceği.',
     langLoading: '{{lang}} olayları yükleniyor…',
     langEventsCount: '{{lang}} dilinde {{n}} olay',
     langReload: 'Bu dilde olayları yeniden yükle',
@@ -769,6 +773,7 @@ const tr = {
     gap: '{{value}} saptın',
     inDetail: 'Ayrıntılar',
     readWikipedia: 'Wikipedia\'da oku',
+    wikiLicense: 'Metin Vikipedi\'den, CC BY-SA 4.0 lisansı',
     learnMore: 'Daha fazla bilgi',
   },
 
@@ -859,7 +864,7 @@ const tr = {
     passwordMismatch: 'İki şifre aynı değil.',
     bannerTitle: 'İlerlemeni yedekle',
     bannerSub: 'Telefon değiştirirken hiçbir şey kaybetmemek için hesap oluştur',
-    privacy: 'Yalnızca e-posta adresin ve oyun ilerlemen kaydedilir. Hesabını istediğin zaman silebilirsin.',
+    privacy: 'Yalnızca e-posta adresin, oyun ilerlemen ve oyun ayarların kaydedilir. Hesabını istediğin zaman silebilirsin.',
     errorTitle: 'Hay aksi',
     errors: {
       cancelled: 'Giriş iptal edildi.',

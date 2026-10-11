@@ -52,7 +52,7 @@ export const WEB_CONFIG: FirebaseWebConfig = {
  * Vide = le bouton « Continuer avec Google » est masqué (l'e-mail reste disponible).
  * Voir docs/COMPTES-EN-LIGNE.md.
  */
-export const GOOGLE_WEB_CLIENT_ID = '';
+export const GOOGLE_WEB_CLIENT_ID = '1069109599967-t7svc6f524j828obr7siljm203h8jj0c.apps.googleusercontent.com';
 
 /** True si la connexion Google est configurée. */
 export function isGoogleSignInConfigured(): boolean {

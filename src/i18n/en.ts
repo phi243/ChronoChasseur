@@ -438,6 +438,10 @@ const en = {
     dataResetDone: 'Data erased.',
     dataExport: 'Export my scores',
     versionLabel: 'Version: {{v}}',
+    contentCredits: 'Historical content',
+    contentCreditsDesc: 'Events and texts from Wikipedia (CC BY-SA 4.0). Tap to view the license.',
+    privacyPolicy: 'Privacy policy',
+    privacyPolicyDesc: 'What data is stored and how to delete it.',
     langLoading: 'Loading events in {{lang}}…',
     langEventsCount: '{{n}} events in {{lang}}',
     langReload: 'Reload events in this language',
@@ -771,6 +775,7 @@ const en = {
     gap: 'You were off by {{value}}',
     inDetail: 'In detail',
     readWikipedia: 'Read on Wikipedia',
+    wikiLicense: 'Text from Wikipedia, licensed CC BY-SA 4.0',
     learnMore: 'Learn more',
   },
 
@@ -861,7 +866,7 @@ const en = {
     passwordMismatch: 'The two passwords do not match.',
     bannerTitle: 'Back up your progress',
     bannerSub: 'Create an account so you lose nothing when changing phones',
-    privacy: 'Only your email address and game progress are stored. You can delete your account at any time.',
+    privacy: 'Only your email address, game progress and game settings are stored. You can delete your account at any time.',
     errorTitle: 'Oops',
     errors: {
       cancelled: 'Sign-in cancelled.',

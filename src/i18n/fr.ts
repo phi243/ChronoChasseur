@@ -444,6 +444,10 @@ const fr = {
     dataResetDone: 'Données effacées.',
     dataExport: 'Exporter mes scores',
     versionLabel: 'Version : {{v}}',
+    contentCredits: 'Contenus historiques',
+    contentCreditsDesc: 'Événements et textes issus de Wikipédia (CC BY-SA 4.0). Touche pour voir la licence.',
+    privacyPolicy: 'Politique de confidentialité',
+    privacyPolicyDesc: 'Quelles données sont enregistrées et comment les supprimer.',
     langLoading: 'Chargement des événements en {{lang}}…',
     langEventsCount: '{{n}} événements en {{lang}}',
     langReload: 'Recharger les événements dans cette langue',
@@ -777,6 +781,7 @@ const fr = {
     gap: 'Tu étais à {{value}} d\'écart',
     inDetail: 'En détail',
     readWikipedia: 'Lire sur Wikipédia',
+    wikiLicense: 'Texte issu de Wikipédia, licence CC BY-SA 4.0',
     learnMore: 'En savoir plus',
   },
 
@@ -867,7 +872,7 @@ const fr = {
     passwordMismatch: 'Les deux mots de passe ne sont pas identiques.',
     bannerTitle: 'Sauvegarde ta progression',
     bannerSub: 'Crée un compte pour ne rien perdre en changeant de téléphone',
-    privacy: 'Seuls ton adresse e-mail et ta progression de jeu sont enregistrés. Tu peux supprimer ton compte à tout moment.',
+    privacy: 'Seuls ton adresse e-mail, ta progression et tes réglages de jeu sont enregistrés. Tu peux supprimer ton compte à tout moment.',
     errorTitle: 'Oups',
     errors: {
       cancelled: 'Connexion annulée.',

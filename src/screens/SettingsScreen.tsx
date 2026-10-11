@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Switch, TouchableOpacity,
-  StatusBar, Platform, ActivityIndicator, TextInput,
+  StatusBar, Platform, ActivityIndicator, TextInput, Linking,
 } from 'react-native';
 import { useDialog } from '../components/AppDialog';
 import { useReminderPermission } from '../hooks/useReminderPermission';
@@ -34,6 +34,7 @@ import {
 import type { WikiLang } from '../services/wikiEventsService';
 import { validatePseudo, generateDefaultPseudo } from '../services/multiplayerService';
 import { isFirebaseConfigured } from '../services/firebaseConfig';
+import { WIKI_LICENSE_URL, PRIVACY_POLICY_URL } from '../constants/links';
 import Constants from 'expo-constants';
 
 import AppIcon, { type IconName } from '../components/AppIcon';
@@ -600,7 +601,19 @@ export default function SettingsScreen() {
         {/* === À propos === */}
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, marginTop: 16 }]}>
           <Row label="Chrono-Chasseur" desc={t('settings.versionLabel', { v: `${version} (build ${buildNum})` })} colors={colors} />
-          <Row label={t('settings.platform')} desc={`${Platform.OS} ${Platform.Version}`} colors={colors} last />
+          <Row label={t('settings.platform')} desc={`${Platform.OS} ${Platform.Version}`} colors={colors} />
+          <ActionRow
+            label={t('settings.contentCredits')} desc={t('settings.contentCreditsDesc')} icon="library-outline"
+            onPress={() => { Linking.openURL(WIKI_LICENSE_URL).catch(() => {}); }}
+            colors={colors} last={!PRIVACY_POLICY_URL}
+          />
+          {PRIVACY_POLICY_URL ? (
+            <ActionRow
+              label={t('settings.privacyPolicy')} desc={t('settings.privacyPolicyDesc')} icon="shield-checkmark-outline"
+              onPress={() => { Linking.openURL(PRIVACY_POLICY_URL).catch(() => {}); }}
+              colors={colors} last
+            />
+          ) : null}
         </View>
 
         <View style={{ height: 40 }} />

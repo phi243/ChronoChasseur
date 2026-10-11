@@ -436,6 +436,10 @@ const es = {
     dataResetDone: 'Datos borrados.',
     dataExport: 'Exportar mis puntuaciones',
     versionLabel: 'Versión: {{v}}',
+    contentCredits: 'Contenido histórico',
+    contentCreditsDesc: 'Eventos y textos de Wikipedia (CC BY-SA 4.0). Toca para ver la licencia.',
+    privacyPolicy: 'Política de privacidad',
+    privacyPolicyDesc: 'Qué datos se guardan y cómo eliminarlos.',
     langLoading: 'Cargando eventos en {{lang}}…',
     langEventsCount: '{{n}} eventos en {{lang}}',
     langReload: 'Recargar eventos en este idioma',
@@ -769,6 +773,7 @@ const es = {
     gap: 'Te equivocaste por {{value}}',
     inDetail: 'En detalle',
     readWikipedia: 'Leer en Wikipedia',
+    wikiLicense: 'Texto de Wikipedia, licencia CC BY-SA 4.0',
     learnMore: 'Saber más',
   },
 
@@ -859,7 +864,7 @@ const es = {
     passwordMismatch: 'Las dos contraseñas no coinciden.',
     bannerTitle: 'Guarda tu progreso',
     bannerSub: 'Crea una cuenta para no perder nada al cambiar de teléfono',
-    privacy: 'Solo se guardan tu correo y tu progreso de juego. Puedes eliminar tu cuenta en cualquier momento.',
+    privacy: 'Solo se guardan tu correo, tu progreso y tus ajustes de juego. Puedes eliminar tu cuenta en cualquier momento.',
     errorTitle: 'Vaya',
     errors: {
       cancelled: 'Inicio de sesión cancelado.',

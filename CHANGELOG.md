@@ -1,5 +1,14 @@
 # Journal des versions — Chrono-Chasseur
 
+## 1.8.4 (build 32)
+
+- **Connexion Google activée** : le bouton « Continuer avec Google » apparaît dans Compte & sauvegarde (ID client Web du projet Firebase intégré).
+- **Réglages sauvegardés avec le compte** : thème, langue, sons, vibrations, animations, décor, pseudo multijoueur, répartition des ères, heure du rappel. Le changement le plus récent l'emporte, et ils s'appliquent tout de suite après la connexion. Nouvelles règles Firestore à publier.
+- **Préparation à la publication** :
+  - attribution Wikipédia (CC BY-SA 4.0) dans la fiche détaillée et dans Réglages → À propos ;
+  - politique de confidentialité prête à publier (`docs/POLITIQUE-DE-CONFIDENTIALITE.md`) ;
+  - règles Firestore renforcées (taille des sauvegardes limitée).
+
 ## 1.8.3 (build 31)
 
 - **Identité visuelle** : les émojis sont remplacés partout par des icônes dessinées (vies, série, badges, modes, fenêtres, statistiques…).

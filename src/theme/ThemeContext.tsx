@@ -8,6 +8,7 @@ import {
   setThemeMode as persistThemeMode,
   isParchmentEnabled as readParchmentEnabled,
   setParchmentEnabled as persistParchmentEnabled,
+  onSettingsReloaded,
 } from '../services/settingsService';
 
 // =================================================================
@@ -225,6 +226,13 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
   const [themeColor, setThemeColorState] = useState<ThemeColorKey>(() => readThemeColor());
   // L13 hotfix — état parchemin lifté ici (init = lecture cache settings déjà chargé par App.tsx).
   const [parchmentEnabled, setParchmentEnabledState] = useState<boolean>(() => readParchmentEnabled());
+
+  // Réglages récupérés depuis le compte en ligne : on les applique tout de suite.
+  useEffect(() => onSettingsReloaded(() => {
+    setThemeModeState(readThemeMode());
+    setThemeColorState(readThemeColor());
+    setParchmentEnabledState(readParchmentEnabled());
+  }), []);
 
   // Suit la valeur système (uniquement utilisée si themeMode === 'system')
   const [systemScheme, setSystemScheme] = useState<ColorSchemeName>(Appearance.getColorScheme());

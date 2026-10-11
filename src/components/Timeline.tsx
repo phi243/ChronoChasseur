@@ -157,7 +157,8 @@ const Timeline = forwardRef<TimelineHandle, Props>(({
 }, ref) => {
   const t = useT();
   // Écran étroit : les boutons − / + suffisent, l'astuce « pince » prendrait la place du titre.
-  const showPinchHint = useWindowDimensions().width >= 380;
+  const { width: winW, fontScale } = useWindowDimensions();
+  const showPinchHint = winW / Math.max(1, fontScale) >= 380;
   const boxRef = useRef<View>(null);
 
   const scale = useSharedValue(1);

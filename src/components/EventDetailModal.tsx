@@ -117,6 +117,10 @@ export default function EventDetailModal({ visible, event, ecart, onClose }: Pro
                 </Text>
               </TouchableOpacity>
             ) : null}
+            {/* Attribution exigée par la licence des textes Wikipédia. */}
+            {event._source === 'wiki' && (
+              <Text style={[styles.license, { color: colors.textDim }]}>{t('eventDetail.wikiLicense')}</Text>
+            )}
           </ScrollView>
 
           <TouchableOpacity
@@ -183,6 +187,7 @@ const styles = StyleSheet.create({
   },
   sourceBtnTxt: { fontSize: 14, fontWeight: '700' },
   sourceBtnSub: { fontSize: 11, marginTop: 2 },
+  license: { fontSize: 11, marginTop: 8, textAlign: 'center' },
   closeBtn: {
     marginHorizontal: 22,
     marginTop: 6,

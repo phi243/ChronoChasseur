@@ -44,7 +44,8 @@ export default function ScorePopup({
   const t = useT();
   const animsReduced = areAnimationsReduced();
   // Écran court : textes un peu plus petits pour que tout tienne sans défiler.
-  const compact = useWindowDimensions().height < 700;
+  const { height: winH, fontScale } = useWindowDimensions();
+  const compact = winH / Math.max(1, fontScale) < 700;
 
   const opacity = useRef(new Animated.Value(0)).current;
   const slide = useRef(new Animated.Value(40)).current;

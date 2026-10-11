@@ -50,7 +50,9 @@ export default function DraggableEventCard({
 }: Props) {
   const { colors } = useTheme();
   const t = useT();
-  const { height: windowHeight } = useWindowDimensions();
+  const { height: rawHeight, fontScale } = useWindowDimensions();
+  // Hauteur « utile » : un grand texte système compte comme un écran plus petit.
+  const windowHeight = rawHeight / Math.max(1, fontScale);
   const pan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   const [isDragging, setIsDragging] = useState(false);
   const [readerOpen, setReaderOpen] = useState(false);
@@ -192,7 +194,7 @@ export default function DraggableEventCard({
       <Modal visible={readerOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setReaderOpen(false)}>
         <View style={styles.backdrop}>
           <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setReaderOpen(false)} />
-          <View style={[styles.reader, { backgroundColor: colors.surface, borderColor: colors.border, maxHeight: windowHeight * 0.8 }]}>
+          <View style={[styles.reader, { backgroundColor: colors.surface, borderColor: colors.border, maxHeight: rawHeight * 0.8 }]}>
             <View style={[styles.readerStrip, { backgroundColor: catColor }]} />
             <View style={styles.readerBody}>
               {showCategory && (

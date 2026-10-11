@@ -14,6 +14,9 @@
  *   - badges          : union, date de déblocage la plus ancienne
  *   - daily_played    : meilleur résultat par jour
  *   - XP              : maximum des deux (l'XP est cumulative sur un même compte)
+ *   - réglages        : la version modifiée le plus récemment l'emporte
+ *                       (document `data/prefs_0`, envoyé à part : une ancienne
+ *                       version des règles Firestore ne bloque pas le reste)
  */
 import {
   doc, getDoc, getDocs, collection, writeBatch, serverTimestamp,
@@ -21,10 +24,15 @@ import {
 import { getDatabase } from '../database/init';
 import { getFirebase, getCurrentUser } from './firebaseClient';
 import { getTotalExperience } from './levelService';
+import { readSyncedPrefs, applySyncedPrefs, onSyncedSettingChanged } from './settingsService';
 
 const FORMAT_VERSION = 1;
 const ROWS_PER_PART = 1500;
 const KEY_LAST_BACKUP = 'cloud_last_backup';
+const PREFS_PART = 'prefs_0';
+const PREFS_STAMP = '__updated_at';
+
+interface CloudPrefs { updatedAt: string | null; values: [string, string][] }
 
 type Row = (string | number | null)[];
 
@@ -119,18 +127,44 @@ export async function backupNow(): Promise<boolean> {
     await batch.commit();
   }
   await setLastBackup(new Date().toISOString());
+
+  // Réglages : écriture séparée, un refus (anciennes règles) n'annule pas la sauvegarde.
+  try {
+    const prefs = await readSyncedPrefs();
+    if (prefs.updatedAt) {
+      const rows = [JSON.stringify([PREFS_STAMP, prefs.updatedAt]), ...prefs.values.map((r) => JSON.stringify(r))];
+      const batch = writeBatch(fb.db);
+      batch.set(doc(fb.db, 'users', user.uid, 'data', PREFS_PART), { rows });
+      await batch.commit();
+    }
+  } catch (e) {
+    console.warn('[cloudSync] prefs backup skipped', e);
+  }
   return true;
 }
 
-async function readCloud(): Promise<LocalSnapshot | null> {
+async function readCloud(): Promise<(LocalSnapshot & { prefs: CloudPrefs }) | null> {
   const fb = getFirebase();
   const user = getCurrentUser();
   if (!fb || !user || user.isAnonymous) return null;
   const manifest = await getDoc(doc(fb.db, 'users', user.uid));
   if (!manifest.exists()) return null;
-  const out: LocalSnapshot = { sessions: [], history: [], srs: [], badges: [], daily: [], xp: Number(manifest.data().xp) || 0 };
+  const out: LocalSnapshot & { prefs: CloudPrefs } = {
+    sessions: [], history: [], srs: [], badges: [], daily: [], xp: Number(manifest.data().xp) || 0,
+    prefs: { updatedAt: null, values: [] },
+  };
   const docs = await getDocs(collection(fb.db, 'users', user.uid, 'data'));
   docs.forEach((d) => {
+    if (d.id === PREFS_PART) {
+      for (const r of (d.data().rows ?? []) as string[]) {
+        try {
+          const [k, v] = JSON.parse(r);
+          if (k === PREFS_STAMP) out.prefs.updatedAt = String(v);
+          else if (typeof k === 'string' && v !== null && v !== undefined) out.prefs.values.push([k, String(v)]);
+        } catch {}
+      }
+      return;
+    }
     const table = d.id.split('_')[0] as keyof Omit<LocalSnapshot, 'xp'>;
     if (!(table in out) || table === ('xp' as any)) return;
     const rows: string[] = d.data().rows ?? [];
@@ -228,7 +262,14 @@ export function syncNow(): Promise<boolean> {
     try {
       if (!hasLinkedAccount()) return false;
       const cloud = await readCloud();
-      if (cloud) await mergeIntoLocal(cloud);
+      if (cloud) {
+        await mergeIntoLocal(cloud);
+        // Réglages : ceux du compte s'appliquent s'ils sont plus récents que ceux du téléphone.
+        const local = await readSyncedPrefs();
+        if (cloud.prefs.updatedAt && (!local.updatedAt || cloud.prefs.updatedAt > local.updatedAt)) {
+          await applySyncedPrefs(cloud.prefs.values, cloud.prefs.updatedAt);
+        }
+      }
       return await backupNow();
     } catch (e) {
       console.warn('[cloudSync] sync failed', e);
@@ -241,6 +282,9 @@ export function syncNow(): Promise<boolean> {
 }
 
 let backupTimer: ReturnType<typeof setTimeout> | null = null;
+
+// Un réglage modifié est sauvegardé lui aussi (regroupé avec les autres écritures).
+onSyncedSettingChanged(() => scheduleCloudBackup(8000));
 
 /** Sauvegarde différée (après une partie), regroupée pour limiter les écritures. */
 export function scheduleCloudBackup(delayMs = 4000): void {

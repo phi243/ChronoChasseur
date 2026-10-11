@@ -436,6 +436,10 @@ const zh = {
     dataResetDone: '数据已清除。',
     dataExport: '导出我的分数',
     versionLabel: '版本：{{v}}',
+    contentCredits: '历史内容',
+    contentCreditsDesc: '事件和文本来自维基百科（CC BY-SA 4.0）。轻触查看许可。',
+    privacyPolicy: '隐私政策',
+    privacyPolicyDesc: '保存哪些数据以及如何删除。',
     langLoading: '正在加载 {{lang}} 语言事件…',
     langEventsCount: '{{n}} 个 {{lang}} 语言事件',
     langReload: '重新加载此语言的事件',
@@ -769,6 +773,7 @@ const zh = {
     gap: '你的误差为 {{value}}',
     inDetail: '详细内容',
     readWikipedia: '在维基百科上阅读',
+    wikiLicense: '文本来自维基百科，采用 CC BY-SA 4.0 许可',
     learnMore: '了解更多',
   },
 
@@ -859,7 +864,7 @@ const zh = {
     passwordMismatch: '两次输入的密码不一致。',
     bannerTitle: '备份你的进度',
     bannerSub: '创建账号，换手机也不会丢失任何内容',
-    privacy: '我们只保存你的邮箱地址和游戏进度。你可以随时删除账号。',
+    privacy: '我们只保存你的邮箱地址、游戏进度和游戏设置。你可以随时删除账号。',
     errorTitle: '出错了',
     errors: {
       cancelled: '已取消登录。',

@@ -122,8 +122,9 @@ export default function GameScreen({ route, navigation }: Props) {
   const [gameState, setGameState] = useState<'playing' | 'confirming' | 'result'>('playing');
   const [overDropZone, setOverDropZone] = useState(false);
   // Écran court (petit téléphone) : mise en page resserrée pour que la carte tienne.
-  const { height: windowHeight } = useWindowDimensions();
-  const compact = windowHeight < 700;
+  // (taille de texte du système comprise : un grand texte prend plus de place)
+  const { height: windowHeight, fontScale } = useWindowDimensions();
+  const compact = windowHeight / Math.max(1, fontScale) < 700;
   const [estimatedYear, setEstimatedYear] = useState<number | null>(null);
   const [linkColor, setLinkColor] = useState('#1D9E75');
   const [roundScore, setRoundScore] = useState(0);

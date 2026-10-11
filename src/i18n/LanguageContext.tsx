@@ -1,6 +1,6 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { i18n, setLanguage as applyLanguage, LangCode, SUPPORTED_LANGUAGES } from './index';
-import { getLanguagePref, setLanguagePref } from '../services/settingsService';
+import { getLanguagePref, setLanguagePref, onSettingsReloaded } from '../services/settingsService';
 
 interface LanguageContextValue {
   language: LangCode;
@@ -33,6 +33,14 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
       await setLanguagePref(code);
     } catch {}
   }, []);
+
+  // Langue récupérée depuis le compte en ligne : appliquée sans redémarrer.
+  useEffect(() => onSettingsReloaded(() => {
+    const code = getLanguagePref();
+    applyLanguage(code);
+    setLanguageState(code);
+    setBumpKey((k) => k + 1);
+  }), []);
 
   const value = useMemo<LanguageContextValue>(
     () => ({ language, setLanguage, availableLanguages: SUPPORTED_LANGUAGES, bumpKey }),
