@@ -296,7 +296,8 @@ export async function getRandomEventForCountry(
 /** Enregistre un placement. `mode` permet de filtrer les statistiques par mode de jeu. */
 export async function recordEventHistory(
   eventId: string,
-  eventSource: 'local' | 'wiki',
+  /** 'img' : image de la Galerie (table image_cards). */
+  eventSource: 'local' | 'wiki' | 'img',
   year: number,
   ecart: number,
   mode: string | null = null,

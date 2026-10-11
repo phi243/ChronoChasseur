@@ -6,6 +6,7 @@ import { getDatabase } from '../database/init';
 import { useT, useLanguage } from '../i18n/LanguageContext';
 import { localDateString } from '../utils/date';
 import AppIcon from './AppIcon';
+import { modeFilterSql } from '../constants/modes';
 
 /**
  * Calendrier d'activité (une case = un jour, une colonne = une semaine).
@@ -64,11 +65,11 @@ function parseDay(key: string): Date {
 /** Nombre de placements par jour (toute l'historique), filtré par mode si besoin. */
 async function fetchActivityByDay(mode: string): Promise<Map<string, number>> {
   const db = await getDatabase();
+  // 'all' = jeux de frise, 'all_images' = Galerie, sinon un mode précis.
+  const f = modeFilterSql(mode);
   const rows = await db.getAllAsync<{ t: string | number }>(
-    mode === 'all'
-      ? 'SELECT played_at AS t FROM event_history'
-      : 'SELECT played_at AS t FROM event_history WHERE mode = ?',
-    mode === 'all' ? [] : [mode],
+    `SELECT played_at AS t FROM event_history WHERE ${f.sql}`,
+    f.params,
   );
   const map = new Map<string, number>();
   for (const r of rows) {

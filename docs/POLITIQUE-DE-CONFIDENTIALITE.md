@@ -34,6 +34,8 @@ Les événements supplémentaires sont téléchargés depuis **Wikipédia / Wiki
 
 Les textes proviennent de Wikipédia et sont sous licence **CC BY-SA 4.0**.
 
+Les jeux de la **Galerie** utilisent des images de **Wikimedia Commons** (contenus libres). Elles sont téléchargées depuis Wikimedia, qui reçoit alors l'adresse IP de l'appareil, puis gardées **sur le téléphone** (une centaine au plus, quelques mégaoctets) pour jouer hors connexion. L'auteur et la licence de chaque image sont affichés dans le jeu (bouton « i »). Les images de guerres, catastrophes et violences sont masquées par défaut ; on peut les afficher dans les Réglages.
+
 ## 5. Notifications
 
 Le rappel quotidien est programmé **sur ton téléphone**. Aucun serveur ne t'envoie de notification, et tu peux le désactiver dans les Réglages.

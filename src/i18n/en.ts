@@ -59,6 +59,14 @@ const en = {
   },
 
   modes: {
+    imgEpoch: {
+      name: 'What era?',
+      desc: 'Date an archive image on the timeline.',
+    },
+    imgQuiz: {
+      name: 'What\'s in the picture?',
+      desc: 'Recognize what an archive image shows.',
+    },
     frise: {
       name: 'Build the timeline',
       desc: 'Place each event before, after or between the others.',
@@ -269,6 +277,8 @@ const en = {
   },
 
   end: {
+    imagesPlayed: 'Images played',
+    avgScorePerImage: 'Average score per image',
     cardsAttempted: 'Cards played',
     pairsPlayed: 'Pairs played',
     title: 'Game over',
@@ -309,6 +319,14 @@ const en = {
     emptyTitle: 'No badges unlocked yet',
     emptyDesc: 'Play a few games to unlock your first badges. Every era and category has its own trophies to win!',
     items: {
+      oeil_de_lynx: {
+        name: 'Eagle eye',
+        desc: 'Recognize all 10 images in a game of “What\'s in the picture?”.',
+      },
+      conservateur: {
+        name: 'Curator',
+        desc: 'Play 100 images in the Gallery.',
+      },
       batisseur: {
         name: 'Builder',
         desc: 'Place 15 cards in a single Build the timeline game.',
@@ -433,6 +451,13 @@ const en = {
   },
 
   settings: {
+    sectionGallery: 'Gallery',
+    gallerySensitive: 'Show sensitive images',
+    gallerySensitiveDesc: 'Wars, disasters, violence. Hidden by default.',
+    galleryClear: 'Free up image storage',
+    galleryClearBody: 'Images saved for offline play will be deleted. They will download again next time you open the Gallery.',
+    galleryCleared: 'Images deleted',
+    galleryStorage: 'Offline: {{n}} images · {{mb}} MB',
     title: 'Settings',
     sectionAppearance: 'Appearance',
     sectionLanguage: 'Language',
@@ -496,6 +521,9 @@ const en = {
   },
 
   stats: {
+    familyEvents: 'Timeline games',
+    familyImages: 'Gallery',
+    imageSuccessHint: 'image recognized, or dated within 20 years',
     successRate: 'Success rate',
     successRateHint: 'correct answers',
     title: 'Statistics',
@@ -933,6 +961,7 @@ const en = {
     },
   },
   tabs: {
+    gallery: 'Gallery',
     play: 'Play',
     learn: 'Learn',
     progress: 'Progress',
@@ -1126,6 +1155,56 @@ const en = {
     oppPlacing: 'Your opponent is placing this card…',
     oppPlacedRight: 'Opponent: well placed (+{{n}})',
     oppPlacedWrong: 'Opponent: missed, it was in {{year}}',
+  },
+  gallery: {
+    intro: 'Archive images to date or recognize: photos, paintings, engravings, monuments.',
+    readyCount: 'Images ready offline: {{n}}',
+    preparing: 'Preparing…',
+    needConnection: 'Connect to the Internet once to prepare images.',
+    offlineNote: 'A small stock of images is kept on the phone so you can play offline without filling it up.',
+    epochDesc: 'One image, no clues: place the event it illustrates on the timeline. Painting, photo, clothing, monument… everything counts.',
+    quizDesc: 'Four options, only one is right. Bonus if you also get the era.',
+    statsTitle: 'Gallery statistics',
+    statsSub: 'Kept apart from timeline games',
+    settingsRow: 'Image settings',
+    sensitiveShown: 'Sensitive images shown',
+    sensitiveHidden: 'Sensitive images hidden',
+    howToPlay: 'How do you want to play?',
+    playSolo: 'Solo',
+    playSoloDesc: '10 images, at your own pace.',
+    playDuoDesc: '12 images, each player gets their own, taking turns.',
+    playOnlineDesc: 'Create a room and invite a friend: 5 images each.',
+    onlineEpochDesc: '10 images to date, each player gets their own, taking turns.',
+    onlineQuizDesc: '10 images to recognize, each player gets their own, taking turns.',
+    epochQuestion: 'When did the event linked to this image happen?',
+    legendHint: 'Hint: caption (−30%)',
+    hintUsedNote: 'Hint used: −30% points.',
+    validateYear: 'Confirm: {{year}}',
+    quizQuestion: 'What does this image show?',
+    quizRight: 'Well spotted! +{{n}}',
+    quizWrong: 'Missed!',
+    eraBonus: 'Bonus: which era? (+{{n}})',
+    quizSubjectLine: 'The image shows: {{subject}}',
+    quizEraLine: 'Era: {{era}} ({{year}})',
+    nextImage: 'Next image',
+    continue: 'Continue',
+    notEnoughTitle: 'Not enough images yet',
+    notEnoughBody: 'Open the Gallery tab with an Internet connection: the app prepares images to play, even offline afterwards.',
+    duoRecognized: 'Images recognized: {{n}} / {{total}}',
+    duoClose: 'Dated within 20 years: {{n}} / {{total}}',
+    oppObserving: 'Your opponent is looking at this image…',
+    oppEpoch: 'Opponent: {{guess}} (actual: {{truth}}) +{{n}}',
+    oppQuizRight: 'Your opponent recognized the image (+{{n}})',
+    oppQuizWrong: 'Your opponent got it wrong: it was {{subject}}',
+    creditsTitle: 'Image credits',
+    author: 'Author',
+    license: 'License',
+    unknownAuthor: 'Unknown author',
+    sourceCommons: 'Source: Wikimedia Commons',
+    creditsAfter: 'The link to the source appears after you answer (it often contains the date).',
+    viewSource: 'View source',
+    zoomA11y: 'Enlarge image',
+    imageUnavailable: 'Image unavailable',
   },
 };
 

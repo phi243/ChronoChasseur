@@ -35,6 +35,8 @@ import type { WikiLang } from '../services/wikiEventsService';
 import { validatePseudo, generateDefaultPseudo } from '../services/multiplayerService';
 import { isFirebaseConfigured } from '../services/firebaseConfig';
 import { WIKI_LICENSE_URL, PRIVACY_POLICY_URL } from '../constants/links';
+import { showsSensitiveImages, setShowSensitiveImages } from '../services/settingsService';
+import { getImageStorage, clearImageStorage } from '../services/imageService';
 import Constants from 'expo-constants';
 
 import AppIcon, { type IconName } from '../components/AppIcon';
@@ -108,6 +110,23 @@ export default function SettingsScreen() {
     return () => { alive = false; };
   }, []);
   useEffect(() => { refreshLangCount(); }, [language]);
+
+  // Galerie : images sensibles (masquées par défaut) et espace occupé hors connexion.
+  const [sensitiveOn, setSensitiveOn] = useState(showsSensitiveImages());
+  const [imgStore, setImgStore] = useState<{ count: number; bytes: number }>({ count: 0, bytes: 0 });
+  const refreshImgStore = () => { getImageStorage().then(setImgStore).catch(() => {}); };
+  useEffect(() => { refreshImgStore(); }, []);
+  const onToggleSensitive = async (v: boolean) => { setSensitiveOn(v); await setShowSensitiveImages(v); };
+  const onClearImages = async () => {
+    const ok = await dialog.confirm({
+      icon: 'trash', title: t('settings.galleryClear'), message: t('settings.galleryClearBody'),
+      confirmText: t('common.delete'), destructive: true,
+    });
+    if (!ok) return;
+    await clearImageStorage();
+    refreshImgStore();
+    dialog.toast(t('settings.galleryCleared'));
+  };
 
   const onToggleHaptics = async (v: boolean) => { setHaptics(v); await setHapticsEnabled(v); };
   const onToggleSound = async (v: boolean) => {
@@ -569,6 +588,20 @@ export default function SettingsScreen() {
               {nextNotif}
             </Text>
           )}
+        </View>
+
+        {/* === Galerie === */}
+        <Text style={[styles.section, { color: colors.textDim }]}>{t('settings.sectionGallery').toUpperCase()}</Text>
+        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <Row label={t('settings.gallerySensitive')} desc={t('settings.gallerySensitiveDesc')}
+            rightExtra={<Switch value={sensitiveOn} onValueChange={onToggleSensitive} />}
+            colors={colors} />
+          <ActionRow
+            label={t('settings.galleryClear')}
+            desc={t('settings.galleryStorage', { n: imgStore.count, mb: (imgStore.bytes / 1048576).toFixed(1) })}
+            icon="images-outline"
+            onPress={onClearImages}
+            colors={colors} last />
         </View>
 
         {/* === Données === */}

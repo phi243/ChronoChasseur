@@ -25,7 +25,7 @@ export interface Placement {
  *   - 'frise'      : frise commune, events[0] = carte de départ, le tour t pose events[t + 1].
  * Absent (anciens salons) = 'classic'.
  */
-export type GameKind = 'classic' | 'avantapres' | 'frise';
+export type GameKind = 'classic' | 'avantapres' | 'frise' | 'img_epoque' | 'img_quiz';
 
 export interface GameState {
   kind?:        GameKind;
@@ -67,7 +67,9 @@ export async function startGame(code: string, language: string): Promise<void> {
   if (events.length < 1) {
     throw new Error('no-events');
   }
-  const kind: GameKind = gameMode === 'avantapres' || gameMode === 'frise' ? gameMode : 'classic';
+  const kind: GameKind = ['avantapres', 'frise', 'img_epoque', 'img_quiz'].includes(gameMode)
+    ? (gameMode as GameKind)
+    : 'classic';
   const totalTurns = kind === 'avantapres'
     ? Math.floor(events.length / 2)
     : kind === 'frise' ? events.length - 1 : events.length;

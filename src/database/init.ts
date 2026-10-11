@@ -120,6 +120,37 @@ export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
       PRIMARY KEY (date, lang)
     );
 
+    -- Galerie : images d'archives (Wikimedia Commons) liées à un événement.
+    -- Le fichier image est téléchargé dans le stockage de l'app (local_path)
+    -- pour jouer hors connexion ; un nombre limité est conservé.
+    CREATE TABLE IF NOT EXISTS image_cards (
+      id TEXT PRIMARY KEY,
+      lang TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      text TEXT,
+      year INTEGER NOT NULL,
+      category TEXT,
+      file TEXT NOT NULL,
+      remote_url TEXT NOT NULL,
+      local_path TEXT,
+      bytes INTEGER NOT NULL DEFAULT 0,
+      artist TEXT,
+      license TEXT,
+      license_url TEXT,
+      page_url TEXT,
+      sensitive INTEGER NOT NULL DEFAULT 0,
+      played_count INTEGER NOT NULL DEFAULT 0,
+      last_played_at TEXT,
+      added_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_image_cards_lang ON image_cards (lang, played_count);
+
+    CREATE TABLE IF NOT EXISTS image_fetched_dates (
+      date TEXT NOT NULL,
+      lang TEXT NOT NULL,
+      PRIMARY KEY (date, lang)
+    );
+
     -- Campagne et expéditions : meilleures étoiles / meilleur score par étape.
     -- stage_id : « c:<ère>:<n> » (campagne) ou « w:<semaine>:<n> » (expédition).
     CREATE TABLE IF NOT EXISTS campaign_progress (

@@ -25,6 +25,8 @@ const ROOM_MODE_KEYS: Record<string, string> = {
   pays:       'modes.countryTargeted.name',
   avantapres: 'modes.avantApres.name',
   frise:      'modes.frise.name',
+  img_epoque: 'modes.imgEpoch.name',
+  img_quiz:   'modes.imgQuiz.name',
 };
 
 /** Description lisible du mode et du filtre choisis par l'hôte. */

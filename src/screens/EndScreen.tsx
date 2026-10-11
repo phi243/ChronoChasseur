@@ -31,6 +31,8 @@ function getRankKey(mode: string, score: number, events: number): string {
   if (mode === 'frise') return ladder(Math.max(0, events - 3), [25, 18, 12, 7]);
   // Avant ou après : score de la minute.
   if (mode === 'avantapres') return ladder(score, [900, 600, 350, 150]);
+  // Que montre l'image ? : 150 points au plus par image.
+  if (mode === 'img_quiz') return ladder(score / events, [140, 110, 80, 50]);
   return ladder(score / events, [900, 700, 500, 350]);
 }
 
@@ -69,6 +71,12 @@ export default function EndScreen({ route, navigation }: Props) {
         { label: t('end.cardsAttempted'), value: String(eventsPlayed) },
         { label: t('end.bestStreak'),     value: String(maxStreak) },
       ]
+    : mode === 'img_epoque' || mode === 'img_quiz'
+      ? [
+          { label: t('end.imagesPlayed'),       value: String(eventsPlayed) },
+          { label: t('end.avgScorePerImage'),   value: t('end.pointsValue', { n: avg }) },
+          { label: t('end.bestStreak'),         value: String(maxStreak) },
+        ]
     : mode === 'avantapres'
       ? [
           { label: t('end.pairsPlayed'),  value: String(eventsPlayed) },
@@ -83,6 +91,7 @@ export default function EndScreen({ route, navigation }: Props) {
   const replay = () => {
     if (mode === 'frise') navigation.replace('Frise');
     else if (mode === 'avantapres') navigation.replace('AvantApres');
+    else if (mode === 'img_epoque' || mode === 'img_quiz') navigation.replace('ImageJeu', { mode, players: 1 });
     else navigation.replace('Jeu', { mode, ...(filters ?? {}) });
   };
 

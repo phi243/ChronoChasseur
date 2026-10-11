@@ -43,6 +43,8 @@ export interface AppSettings {
   multiplayerPseudo: string;
   /** Le rappel quotidien a déjà été proposé au joueur (pour ne pas insister). */
   reminderOffered: boolean;
+  /** Galerie : afficher les images de guerres, catastrophes, violences (masquées par défaut). */
+  showSensitiveImages: boolean;
 }
 
 const DEFAULTS: AppSettings = {
@@ -61,6 +63,7 @@ const DEFAULTS: AppSettings = {
   parchmentEnabled: true,
   multiplayerPseudo: '',
   reminderOffered: false,
+  showSensitiveImages: false,
 };
 
 let cache: AppSettings = { ...DEFAULTS };
@@ -82,6 +85,7 @@ const KEY_PARCHMENT       = 'parchment_enabled';
 const KEY_MP_PSEUDO       = 'multiplayer_pseudo';
 const KEY_REMINDER_OFFER  = 'reminder_offered';
 const KEY_PREFS_UPDATED   = 'prefs_updated_at';
+const KEY_SENSITIVE_IMG   = 'show_sensitive_images';
 
 /**
  * Réglages sauvegardés avec le compte en ligne (et donc retrouvés sur un autre
@@ -92,7 +96,7 @@ const KEY_PREFS_UPDATED   = 'prefs_updated_at';
 const SYNCED_KEYS = new Set<string>([
   KEY_HAPTICS, KEY_SOUND, KEY_DAILY_HOUR, KEY_DAILY_MINUTE,
   KEY_THEME_MODE, KEY_THEME_COLOR, KEY_ERA_DISTRIB, KEY_LANGUAGE,
-  KEY_ANIM_REDUCED, KEY_LAST_COUNTRY, KEY_PARCHMENT, KEY_MP_PSEUDO,
+  KEY_ANIM_REDUCED, KEY_LAST_COUNTRY, KEY_PARCHMENT, KEY_MP_PSEUDO, KEY_SENSITIVE_IMG,
 ]);
 
 function parseBool(v: string | null | undefined, fallback: boolean): boolean {
@@ -224,6 +228,7 @@ export async function initSettings(): Promise<AppSettings> {
     parchmentEnabled:      parseBool(await readRaw(KEY_PARCHMENT), DEFAULTS.parchmentEnabled),
     multiplayerPseudo:     (await readRaw(KEY_MP_PSEUDO)) ?? DEFAULTS.multiplayerPseudo,
     reminderOffered:       parseBool(await readRaw(KEY_REMINDER_OFFER), DEFAULTS.reminderOffered),
+    showSensitiveImages:   parseBool(await readRaw(KEY_SENSITIVE_IMG), DEFAULTS.showSensitiveImages),
   };
   initialized = true;
   return cache;
@@ -332,6 +337,12 @@ export async function setMultiplayerPseudo(pseudo: string): Promise<void> {
 }
 
 export function wasReminderOffered(): boolean { return cache.reminderOffered; }
+
+export function showsSensitiveImages(): boolean { return cache.showSensitiveImages; }
+export async function setShowSensitiveImages(v: boolean): Promise<void> {
+  cache.showSensitiveImages = v;
+  await writeRaw(KEY_SENSITIVE_IMG, v ? '1' : '0');
+}
 
 export async function setReminderOffered(v: boolean): Promise<void> {
   cache.reminderOffered = v;

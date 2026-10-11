@@ -57,6 +57,14 @@ const tr = {
   },
 
   modes: {
+    imgEpoch: {
+      name: 'Hangi dönem?',
+      desc: 'Bir arşiv görselini çizelgede tarihlendir.',
+    },
+    imgQuiz: {
+      name: 'Resimde ne var?',
+      desc: 'Bir arşiv görselinin neyi gösterdiğini bul.',
+    },
     frise: {
       name: 'Zaman çizelgeni kur',
       desc: 'Her olayı diğerlerinin önüne, arkasına ya da arasına yerleştir.',
@@ -267,6 +275,8 @@ const tr = {
   },
 
   end: {
+    imagesPlayed: 'Oynanan görseller',
+    avgScorePerImage: 'Görsel başına ortalama puan',
     cardsAttempted: 'Oynanan kartlar',
     pairsPlayed: 'Oynanan çiftler',
     title: 'Oyun bitti',
@@ -307,6 +317,14 @@ const tr = {
     emptyTitle: 'Henüz rozet açılmadı',
     emptyDesc: 'İlk rozetlerini açmak için birkaç oyun oyna. Her çağın ve her kategorinin kendi kupaları var!',
     items: {
+      oeil_de_lynx: {
+        name: 'Vaşak gözü',
+        desc: '«Resimde ne var?» oyununda 10 görselin hepsini tanı.',
+      },
+      conservateur: {
+        name: 'Küratör',
+        desc: 'Galeri\'de 100 görsel oyna.',
+      },
       batisseur: {
         name: 'Kurucu',
         desc: 'Tek bir Zaman çizelgeni kur oyununda 15 kart yerleştir.',
@@ -431,6 +449,13 @@ const tr = {
   },
 
   settings: {
+    sectionGallery: 'Galeri',
+    gallerySensitive: 'Hassas görselleri göster',
+    gallerySensitiveDesc: 'Savaşlar, felaketler, şiddet. Varsayılan olarak gizli.',
+    galleryClear: 'Görsel alanını boşalt',
+    galleryClearBody: 'Çevrimdışı oynamak için kaydedilen görseller silinecek. Galeri\'yi bir sonraki açışında yeniden indirilecek.',
+    galleryCleared: 'Görseller silindi',
+    galleryStorage: 'Çevrimdışı: {{n}} görsel · {{mb}} MB',
     title: 'Ayarlar',
     sectionAppearance: 'Görünüm',
     sectionLanguage: 'Dil',
@@ -494,6 +519,9 @@ const tr = {
   },
 
   stats: {
+    familyEvents: 'Çizelge oyunları',
+    familyImages: 'Galeri',
+    imageSuccessHint: 'görsel tanındı ya da 20 yıl içinde tarihlendi',
     successRate: 'Başarı oranı',
     successRateHint: 'doğru cevaplar',
     title: 'İstatistikler',
@@ -931,6 +959,7 @@ const tr = {
     },
   },
   tabs: {
+    gallery: 'Galeri',
     play: 'Oyna',
     learn: 'Öğren',
     progress: 'İlerleme',
@@ -1124,6 +1153,56 @@ const tr = {
     oppPlacing: 'Rakibin bu kartı yerleştiriyor…',
     oppPlacedRight: 'Rakip: doğru yer (+{{n}})',
     oppPlacedWrong: 'Rakip: kaçtı, {{year}} yılındaydı',
+  },
+  gallery: {
+    intro: 'Tarihlendirilecek ya da tanınacak arşiv görselleri: fotoğraflar, tablolar, gravürler, anıtlar.',
+    readyCount: 'Çevrimdışı hazır görseller: {{n}}',
+    preparing: 'Hazırlanıyor…',
+    needConnection: 'Görsel hazırlamak için bir kez internete bağlan.',
+    offlineNote: 'Çevrimdışı oynayabilmen için telefonda küçük bir görsel stoku tutulur, telefonu doldurmadan.',
+    epochDesc: 'Bir görsel, hiç ipucu yok: anlattığı olayı çizelgeye yerleştir. Tablo, fotoğraf, kıyafet, anıt… her şey önemli.',
+    quizDesc: 'Dört seçenek, yalnızca biri doğru. Dönemi de bilirsen bonus.',
+    statsTitle: 'Galeri istatistikleri',
+    statsSub: 'Çizelge oyunlarından ayrı',
+    settingsRow: 'Görsel ayarları',
+    sensitiveShown: 'Hassas görseller gösteriliyor',
+    sensitiveHidden: 'Hassas görseller gizli',
+    howToPlay: 'Nasıl oynamak istersin?',
+    playSolo: 'Tek başına',
+    playSoloDesc: '10 görsel, kendi hızında.',
+    playDuoDesc: '12 görsel, sırayla herkese kendi görseli.',
+    playOnlineDesc: 'Bir oda oluştur ve bir arkadaşını davet et: herkese 5 görsel.',
+    onlineEpochDesc: 'Tarihlendirilecek 10 görsel, sırayla herkese kendi görseli.',
+    onlineQuizDesc: 'Tanınacak 10 görsel, sırayla herkese kendi görseli.',
+    epochQuestion: 'Bu görselle ilgili olay ne zaman oldu?',
+    legendHint: 'İpucu: açıklama (−%30)',
+    hintUsedNote: 'İpucu kullanıldı: puanın %30\'u düşüldü.',
+    validateYear: 'Onayla: {{year}}',
+    quizQuestion: 'Bu görsel neyi gösteriyor?',
+    quizRight: 'İyi gördün! +{{n}}',
+    quizWrong: 'Kaçtı!',
+    eraBonus: 'Bonus: hangi dönem? (+{{n}})',
+    quizSubjectLine: 'Görsel şunu gösteriyor: {{subject}}',
+    quizEraLine: 'Dönem: {{era}} ({{year}})',
+    nextImage: 'Sonraki görsel',
+    continue: 'Devam',
+    notEnoughTitle: 'Henüz yeterli görsel yok',
+    notEnoughBody: 'Galeri sekmesini internet bağlantısıyla aç: uygulama oynamak için görseller hazırlar, sonra çevrimdışı da oynayabilirsin.',
+    duoRecognized: 'Tanınan görseller: {{n}} / {{total}}',
+    duoClose: '20 yıl içinde tarihlenen: {{n}} / {{total}}',
+    oppObserving: 'Rakibin bu görsele bakıyor…',
+    oppEpoch: 'Rakip: {{guess}} (gerçek: {{truth}}) +{{n}}',
+    oppQuizRight: 'Rakibin görseli tanıdı (+{{n}})',
+    oppQuizWrong: 'Rakibin yanıldı: doğrusu {{subject}}',
+    creditsTitle: 'Görsel bilgileri',
+    author: 'Yazar',
+    license: 'Lisans',
+    unknownAuthor: 'Bilinmeyen yazar',
+    sourceCommons: 'Kaynak: Wikimedia Commons',
+    creditsAfter: 'Kaynak bağlantısı cevabından sonra görünür (çoğu zaman tarihi içerir).',
+    viewSource: 'Kaynağı gör',
+    zoomA11y: 'Görseli büyüt',
+    imageUnavailable: 'Görsel kullanılamıyor',
   },
 };
 

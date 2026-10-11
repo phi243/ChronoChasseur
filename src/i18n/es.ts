@@ -57,6 +57,14 @@ const es = {
   },
 
   modes: {
+    imgEpoch: {
+      name: '¿Qué época?',
+      desc: 'Fecha una imagen de archivo en la línea.',
+    },
+    imgQuiz: {
+      name: '¿Qué muestra la imagen?',
+      desc: 'Reconoce lo que muestra una imagen de archivo.',
+    },
     frise: {
       name: 'Construye tu línea',
       desc: 'Coloca cada evento antes, después o entre los demás.',
@@ -267,6 +275,8 @@ const es = {
   },
 
   end: {
+    imagesPlayed: 'Imágenes jugadas',
+    avgScorePerImage: 'Puntuación media por imagen',
     cardsAttempted: 'Cartas jugadas',
     pairsPlayed: 'Parejas jugadas',
     title: 'Partida terminada',
@@ -307,6 +317,14 @@ const es = {
     emptyTitle: 'Ninguna insignia desbloqueada',
     emptyDesc: 'Juega unas partidas para desbloquear tus primeras insignias. ¡Cada era y cada categoría tiene sus propios trofeos!',
     items: {
+      oeil_de_lynx: {
+        name: 'Ojo de lince',
+        desc: 'Reconocer las 10 imágenes de una partida de «¿Qué muestra la imagen?».',
+      },
+      conservateur: {
+        name: 'Conservador',
+        desc: 'Jugar 100 imágenes en la Galería.',
+      },
       batisseur: {
         name: 'Constructor',
         desc: 'Colocar 15 cartas en una misma partida de Construye tu línea.',
@@ -431,6 +449,13 @@ const es = {
   },
 
   settings: {
+    sectionGallery: 'Galería',
+    gallerySensitive: 'Mostrar imágenes sensibles',
+    gallerySensitiveDesc: 'Guerras, catástrofes, violencia. Ocultas por defecto.',
+    galleryClear: 'Liberar el espacio de las imágenes',
+    galleryClearBody: 'Se eliminarán las imágenes guardadas para jugar sin conexión. Se volverán a descargar al abrir la Galería.',
+    galleryCleared: 'Imágenes eliminadas',
+    galleryStorage: 'Sin conexión: {{n}} imágenes · {{mb}} MB',
     title: 'Ajustes',
     sectionAppearance: 'Apariencia',
     sectionLanguage: 'Idioma',
@@ -494,6 +519,9 @@ const es = {
   },
 
   stats: {
+    familyEvents: 'Juegos de línea',
+    familyImages: 'Galería',
+    imageSuccessHint: 'imagen reconocida, o fechada con 20 años de margen',
     successRate: 'Tasa de acierto',
     successRateHint: 'respuestas correctas',
     title: 'Estadísticas',
@@ -931,6 +959,7 @@ const es = {
     },
   },
   tabs: {
+    gallery: 'Galería',
     play: 'Jugar',
     learn: 'Aprender',
     progress: 'Progreso',
@@ -1124,6 +1153,56 @@ const es = {
     oppPlacing: 'Tu rival está colocando esta carta…',
     oppPlacedRight: 'Rival: bien colocada (+{{n}})',
     oppPlacedWrong: 'Rival: fallo, fue en {{year}}',
+  },
+  gallery: {
+    intro: 'Imágenes de archivo para fechar o reconocer: fotos, cuadros, grabados, monumentos.',
+    readyCount: 'Imágenes listas sin conexión: {{n}}',
+    preparing: 'Preparando…',
+    needConnection: 'Conéctate a Internet una primera vez para preparar imágenes.',
+    offlineNote: 'Se guarda una pequeña reserva de imágenes en el teléfono para jugar sin conexión, sin llenarlo.',
+    epochDesc: 'Una imagen, ninguna pista: coloca en la línea el hecho que ilustra. Pintura, foto, ropa, monumento… todo cuenta.',
+    quizDesc: 'Cuatro opciones, solo una es correcta. Bonus si aciertas también la época.',
+    statsTitle: 'Estadísticas de la Galería',
+    statsSub: 'Separadas de las de los juegos de línea',
+    settingsRow: 'Ajustes de imágenes',
+    sensitiveShown: 'Imágenes sensibles visibles',
+    sensitiveHidden: 'Imágenes sensibles ocultas',
+    howToPlay: '¿Cómo quieres jugar?',
+    playSolo: 'Solo',
+    playSoloDesc: '10 imágenes, a tu ritmo.',
+    playDuoDesc: '12 imágenes, cada uno la suya por turnos.',
+    playOnlineDesc: 'Crea una sala e invita a un amigo: 5 imágenes cada uno.',
+    onlineEpochDesc: '10 imágenes por fechar, cada uno la suya por turnos.',
+    onlineQuizDesc: '10 imágenes por reconocer, cada uno la suya por turnos.',
+    epochQuestion: '¿Cuándo ocurrió el hecho ligado a esta imagen?',
+    legendHint: 'Pista: leyenda (−30 %)',
+    hintUsedNote: 'Pista usada: −30 % de puntos.',
+    validateYear: 'Confirmar: {{year}}',
+    quizQuestion: '¿Qué muestra esta imagen?',
+    quizRight: '¡Bien visto! +{{n}}',
+    quizWrong: '¡Fallo!',
+    eraBonus: 'Bonus: ¿qué época? (+{{n}})',
+    quizSubjectLine: 'La imagen muestra: {{subject}}',
+    quizEraLine: 'Época: {{era}} ({{year}})',
+    nextImage: 'Siguiente imagen',
+    continue: 'Continuar',
+    notEnoughTitle: 'Aún no hay suficientes imágenes',
+    notEnoughBody: 'Abre la pestaña Galería con conexión a Internet: la app prepara imágenes para jugar, incluso sin conexión después.',
+    duoRecognized: 'Imágenes reconocidas: {{n}} / {{total}}',
+    duoClose: 'Fechadas con 20 años de margen: {{n}} / {{total}}',
+    oppObserving: 'Tu rival está mirando esta imagen…',
+    oppEpoch: 'Rival: {{guess}} (real: {{truth}}) +{{n}}',
+    oppQuizRight: 'Tu rival reconoció la imagen (+{{n}})',
+    oppQuizWrong: 'Tu rival falló: era {{subject}}',
+    creditsTitle: 'Créditos de la imagen',
+    author: 'Autor',
+    license: 'Licencia',
+    unknownAuthor: 'Autor desconocido',
+    sourceCommons: 'Fuente: Wikimedia Commons',
+    creditsAfter: 'El enlace a la fuente aparece después de responder (suele contener la fecha).',
+    viewSource: 'Ver la fuente',
+    zoomA11y: 'Ampliar la imagen',
+    imageUnavailable: 'Imagen no disponible',
   },
 };
 

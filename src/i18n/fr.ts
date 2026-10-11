@@ -65,6 +65,14 @@ const fr = {
   },
 
   modes: {
+    imgEpoch: {
+      name: 'Quelle époque ?',
+      desc: 'Date une image d\'archive sur la frise.',
+    },
+    imgQuiz: {
+      name: 'Que montre l\'image ?',
+      desc: 'Reconnais ce que montre une image d\'archive.',
+    },
     frise: {
       name: 'Construis ta frise',
       desc: 'Place chaque événement avant, après ou entre les autres.',
@@ -275,6 +283,8 @@ const fr = {
   },
 
   end: {
+    imagesPlayed: 'Images jouées',
+    avgScorePerImage: 'Score moyen par image',
     cardsAttempted: 'Cartes jouées',
     pairsPlayed: 'Paires jouées',
     title: 'Partie terminée',
@@ -315,6 +325,14 @@ const fr = {
     emptyTitle: 'Aucun badge débloqué',
     emptyDesc: 'Joue quelques parties pour débloquer tes premiers badges. Chaque ère, chaque catégorie a ses propres trophées à conquérir !',
     items: {
+      oeil_de_lynx: {
+        name: 'Œil de lynx',
+        desc: 'Reconnaître les 10 images d\'une partie de « Que montre l\'image ? ».',
+      },
+      conservateur: {
+        name: 'Conservateur',
+        desc: 'Jouer 100 images dans la Galerie.',
+      },
       batisseur: {
         name: 'Bâtisseur',
         desc: 'Placer 15 cartes dans une même partie de Construis ta frise.',
@@ -439,6 +457,13 @@ const fr = {
   },
 
   settings: {
+    sectionGallery: 'Galerie',
+    gallerySensitive: 'Afficher les images sensibles',
+    gallerySensitiveDesc: 'Guerres, catastrophes, violences. Masquées par défaut.',
+    galleryClear: 'Libérer l\'espace des images',
+    galleryClearBody: 'Les images enregistrées pour jouer hors connexion seront supprimées. Elles se re-téléchargeront à la prochaine visite de la Galerie.',
+    galleryCleared: 'Images supprimées',
+    galleryStorage: 'Hors connexion : {{n}} images · {{mb}} Mo',
     title: 'Réglages',
     sectionAppearance: 'Apparence',
     sectionLanguage: 'Langue',
@@ -502,6 +527,9 @@ const fr = {
   },
 
   stats: {
+    familyEvents: 'Jeux de frise',
+    familyImages: 'Galerie',
+    imageSuccessHint: 'image reconnue, ou datée à 20 ans près',
     successRate: 'Taux de réussite',
     successRateHint: 'réponses justes',
     title: 'Statistiques',
@@ -939,6 +967,7 @@ const fr = {
     },
   },
   tabs: {
+    gallery: 'Galerie',
     play: 'Jouer',
     learn: 'Apprendre',
     progress: 'Progrès',
@@ -1132,6 +1161,56 @@ const fr = {
     oppPlacing: 'Ton adversaire place cette carte…',
     oppPlacedRight: 'Adversaire : bien placé (+{{n}})',
     oppPlacedWrong: 'Adversaire : raté, c\'était en {{year}}',
+  },
+  gallery: {
+    intro: 'Des images d\'archives à dater ou à reconnaître : photos, tableaux, gravures, monuments.',
+    readyCount: 'Images prêtes hors connexion : {{n}}',
+    preparing: 'Préparation…',
+    needConnection: 'Connecte-toi à Internet une première fois pour préparer des images.',
+    offlineNote: 'Une réserve d\'images est gardée sur le téléphone pour jouer sans connexion, sans l\'alourdir.',
+    epochDesc: 'Une image, aucun indice : place sur la frise l\'événement qu\'elle illustre. Peinture, photo, vêtements, monument… tout compte.',
+    quizDesc: 'Quatre propositions, une seule est la bonne. Bonus si tu trouves aussi l\'époque.',
+    statsTitle: 'Statistiques de la Galerie',
+    statsSub: 'Séparées de celles des jeux de frise',
+    settingsRow: 'Réglages des images',
+    sensitiveShown: 'Images sensibles affichées',
+    sensitiveHidden: 'Images sensibles masquées',
+    howToPlay: 'Comment veux-tu jouer ?',
+    playSolo: 'Seul',
+    playSoloDesc: '10 images, à ton rythme.',
+    playDuoDesc: '12 images, chacun la sienne à tour de rôle.',
+    playOnlineDesc: 'Crée un salon et invite un ami : 5 images chacun.',
+    onlineEpochDesc: '10 images à dater, chacun la sienne à tour de rôle.',
+    onlineQuizDesc: '10 images à reconnaître, chacun la sienne à tour de rôle.',
+    epochQuestion: 'Quand s\'est passé l\'événement lié à cette image ?',
+    legendHint: 'Indice : légende (−30 %)',
+    hintUsedNote: 'Indice utilisé : −30 % de points.',
+    validateYear: 'Valider : {{year}}',
+    quizQuestion: 'Que montre cette image ?',
+    quizRight: 'Bien vu ! +{{n}}',
+    quizWrong: 'Raté !',
+    eraBonus: 'Bonus : à quelle époque ? (+{{n}})',
+    quizSubjectLine: 'L\'image montre : {{subject}}',
+    quizEraLine: 'Époque : {{era}} ({{year}})',
+    nextImage: 'Image suivante',
+    continue: 'Continuer',
+    notEnoughTitle: 'Pas encore assez d\'images',
+    notEnoughBody: 'Ouvre l\'onglet Galerie avec une connexion Internet : l\'app prépare des images pour jouer, même hors connexion ensuite.',
+    duoRecognized: 'Images reconnues : {{n}} / {{total}}',
+    duoClose: 'Datées à 20 ans près : {{n}} / {{total}}',
+    oppObserving: 'Ton adversaire observe cette image…',
+    oppEpoch: 'Adversaire : {{guess}} (vrai : {{truth}}) +{{n}}',
+    oppQuizRight: 'Ton adversaire a reconnu l\'image (+{{n}})',
+    oppQuizWrong: 'Ton adversaire s\'est trompé : c\'était {{subject}}',
+    creditsTitle: 'Crédits de l\'image',
+    author: 'Auteur',
+    license: 'Licence',
+    unknownAuthor: 'Auteur inconnu',
+    sourceCommons: 'Source : Wikimedia Commons',
+    creditsAfter: 'Le lien vers la source s\'affiche après ta réponse (il contient souvent la date).',
+    viewSource: 'Voir la source',
+    zoomA11y: 'Agrandir l\'image',
+    imageUnavailable: 'Image indisponible',
   },
 };
 

@@ -39,6 +39,7 @@ import type { RootStackParamList } from '../navigation/AppNavigator';
 
 import AppIcon, { IconBadge } from '../components/AppIcon';
 import OnlineRelativeBoard from '../components/OnlineRelativeBoard';
+import OnlineImageBoard from '../components/OnlineImageBoard';
 /** Durée d'affichage du feedback (vraie année + points) après placement. */
 const FEEDBACK_MS = 1800;
 /** Écart max (ans) pour qu'un placement soit compté comme « correct ». */
@@ -275,6 +276,7 @@ export default function MultiplayerGameScreen() {
 
   // 4) Partie en cours.
   const isRelative = gameState.kind === 'avantapres' || gameState.kind === 'frise';
+  const isImage = gameState.kind === 'img_epoque' || gameState.kind === 'img_quiz';
   const totalTurns = gameState.totalTurns ?? gameState.events.length;
   const isMyTurn = gameState.activePlayer === role && !feedback;
   const currentEvent = gameState.events[gameState.currentTurn];
@@ -323,7 +325,13 @@ export default function MultiplayerGameScreen() {
         </View>
       </View>
 
-      {isRelative ? (
+      {isImage ? (
+        <OnlineImageBoard
+          gameState={gameState}
+          role={role}
+          onSubmit={(eventIndex, guessed, correct, points) => submitPlacement(code, role, eventIndex, guessed, correct, points)}
+        />
+      ) : isRelative ? (
         <OnlineRelativeBoard
           gameState={gameState}
           role={role}

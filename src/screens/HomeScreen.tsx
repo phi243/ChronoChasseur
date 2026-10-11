@@ -28,12 +28,15 @@ import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { WikiLang } from '../services/wikiEventsService';
 import { describeAccount } from '../services/accountService';
 import { subscribeAuth, initFirebase } from '../services/firebaseClient';
-import { MODE_INFO } from '../constants/modes';
+import { MODE_INFO, GALLERY_COLOR, type ImageMode } from '../constants/modes';
+import { ensureImages, countReadyImages, READY_TARGET } from '../services/imageService';
+import { showsSensitiveImages, getLanguagePref } from '../services/settingsService';
+import { createRoom, getOrCreatePseudo, multiplayerErrorKey } from '../services/multiplayerService';
 import { getEraLabel } from '../constants/game';
 import AppIcon, { IconBadge, type IconName } from '../components/AppIcon';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Accueil'>;
-type Tab = 'play' | 'learn' | 'progress' | 'profile';
+type Tab = 'play' | 'gallery' | 'learn' | 'progress' | 'profile';
 
 /** Nombre d'événements Wikipédia visé par langue avant d'arrêter le téléchargement auto. */
 const TARGET_EVENTS = 400;
@@ -77,6 +80,10 @@ export default function HomeScreen() {
   });
   const [loadingMore, setLoadingMore] = useState(false);
   const [sheet, setSheet] = useState<'custom' | 'friends' | 'duo' | null>(null);
+  // Galerie : réserve d'images hors connexion et mode choisi.
+  const [imgReady, setImgReady] = useState<number | null>(null);
+  const [imgLoading, setImgLoading] = useState(false);
+  const [imgMode, setImgMode] = useState<ImageMode | null>(null);
   const [isGuest, setIsGuest] = useState(describeAccount().isGuest);
 
   useEffect(() => {
@@ -110,7 +117,7 @@ export default function HomeScreen() {
     setPlayableCount(await countPlayableEvents(lang));
 
     const scores: Record<string, number> = {};
-    for (const m of QUICK_MODES) scores[m] = await getBestScore(m);
+    for (const m of [...QUICK_MODES, 'img_epoque', 'img_quiz']) scores[m] = await getBestScore(m);
     setBestScores(scores);
     setDailyDone(await hasPlayedTodayChallenge());
     setXp(await getTotalExperience());
@@ -140,6 +147,29 @@ export default function HomeScreen() {
     refresh();
     setIsGuest(describeAccount().isGuest);
   }, [refresh]));
+
+  // Galerie : on prépare la réserve d'images seulement quand le joueur ouvre l'onglet.
+  useEffect(() => {
+    if (tab !== 'gallery') return;
+    let alive = true;
+    const lang = language as WikiLang;
+    countReadyImages(lang).then((n) => { if (alive) setImgReady(n); }).catch(() => {});
+    setImgLoading(true);
+    ensureImages(lang, (n) => { if (alive) setImgReady(n); })
+      .catch(() => {})
+      .finally(() => { if (alive) setImgLoading(false); });
+    return () => { alive = false; };
+  }, [tab, language]);
+
+  const playImagesOnline = async (mode: ImageMode) => {
+    try {
+      const pseudo = await getOrCreatePseudo();
+      const res = await createRoom(pseudo, getLanguagePref(), mode, {});
+      navigation.navigate('MultijoueurLobby', { code: res.code, role: 'host' });
+    } catch (err: any) {
+      dialog.show({ title: t('common.error'), message: t(multiplayerErrorKey(err?.message)) });
+    }
+  };
 
   // ----- Actions -----
   const openMode = (key: string) => {
@@ -323,6 +353,76 @@ export default function HomeScreen() {
     );
   };
 
+  const renderGallery = () => {
+    const ready = imgReady ?? 0;
+    const pct = Math.min(1, ready / READY_TARGET);
+    const canPlay = ready >= 4;
+    const modes: { key: ImageMode; sub: string }[] = [
+      { key: 'img_epoque', sub: t('gallery.epochDesc') },
+      { key: 'img_quiz', sub: t('gallery.quizDesc') },
+    ];
+    return (
+      <>
+        <Text style={[styles.tabTitle, { color: colors.text }]}>{t('tabs.gallery')}</Text>
+        <Text style={[styles.tabIntro, { color: colors.textDim }]}>{t('gallery.intro')}</Text>
+
+        {/* Réserve hors connexion */}
+        <View style={[styles.levelCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={styles.galleryStatus}>
+            <AppIcon name={imgLoading ? 'cloud-download-outline' : 'images-outline'} size={18} color={GALLERY_COLOR} />
+            <Text style={[styles.rowTitle, { color: colors.text, fontSize: 14, flex: 1 }]}>
+              {t('gallery.readyCount', { n: ready })}
+            </Text>
+            {imgLoading && <Text style={[styles.rowSub, { color: GALLERY_COLOR, marginTop: 0 }]}>{t('gallery.preparing')}</Text>}
+          </View>
+          <ProgressBar pct={pct} color={GALLERY_COLOR} />
+          <Text style={[styles.rowSub, { color: colors.textDim }]}>
+            {!canPlay && !imgLoading ? t('gallery.needConnection') : t('gallery.offlineNote')}
+          </Text>
+        </View>
+
+        {/* Les deux jeux */}
+        {modes.map((m) => {
+          const info = MODE_INFO[m.key];
+          return (
+            <TouchableOpacity
+              key={m.key}
+              style={[styles.galleryCard, { backgroundColor: colors.surface, borderColor: colors.border, borderLeftColor: info.color, opacity: canPlay ? 1 : 0.55 }]}
+              onPress={() => (canPlay ? setImgMode(m.key) : dialog.show({ icon: 'images-outline', title: t(info.labelKey), message: t('gallery.notEnoughBody') }))}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+            >
+              <IconBadge name={info.icon} color={info.color} size={48} filled />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.campaignTitle, { color: colors.text, fontSize: 17 }]}>{t(info.labelKey)}</Text>
+                <Text style={[styles.rowSub, { color: colors.textDim }]}>{m.sub}</Text>
+                {bestScores[m.key] > 0 && (
+                  <Text style={[styles.best, { color: info.color, marginTop: 4 }]}>{t('home.bestScore', { n: bestScores[m.key].toLocaleString() })}</Text>
+                )}
+              </View>
+              <AppIcon name="chevron-forward" size={18} color={colors.textDim} />
+            </TouchableOpacity>
+          );
+        })}
+
+        <RowCard icon="stats-chart-outline" color={GALLERY_COLOR} title={t('gallery.statsTitle')} sub={t('gallery.statsSub')} onPress={() => navigation.navigate('Stats', { family: 'images' })} />
+        <RowCard
+          icon={showsSensitiveImages() ? 'eye-outline' : 'eye-off-outline'}
+          color={colors.textDim}
+          title={t('gallery.settingsRow')}
+          sub={showsSensitiveImages() ? t('gallery.sensitiveShown') : t('gallery.sensitiveHidden')}
+          onPress={() => navigation.navigate('Reglages')}
+        />
+      </>
+    );
+  };
+
+  const galleryOptions: SheetOption[] = imgMode ? [
+    { key: 'solo', icon: 'person-outline', color: MODE_INFO[imgMode].color, title: t('gallery.playSolo'), desc: t('gallery.playSoloDesc'), onPress: () => navigation.navigate('ImageJeu', { mode: imgMode, players: 1 }) },
+    { key: 'duo', icon: 'phone-portrait-outline', color: MODE_INFO.duel.color, title: t('play.friendsLocal'), desc: t('gallery.playDuoDesc'), onPress: () => navigation.navigate('ImageJeu', { mode: imgMode, players: 2 }) },
+    { key: 'online', icon: 'globe-outline', color: '#A04D1F', title: t('play.friendsOnline'), desc: t('gallery.playOnlineDesc'), onPress: () => { playImagesOnline(imgMode); } },
+  ] : [];
+
   const renderLearn = () => (
     <>
       <Text style={[styles.tabTitle, { color: colors.text }]}>{t('tabs.learn')}</Text>
@@ -433,6 +533,7 @@ export default function HomeScreen() {
 
   const TABS: { key: Tab; icon: IconName; iconActive: IconName; label: string; dot?: boolean; badge?: number }[] = [
     { key: 'play', icon: 'game-controller-outline', iconActive: 'game-controller', label: t('tabs.play') },
+    { key: 'gallery', icon: 'images-outline', iconActive: 'images', label: t('tabs.gallery') },
     { key: 'learn', icon: 'library-outline', iconActive: 'library', label: t('tabs.learn'), badge: dueCount },
     { key: 'progress', icon: 'trending-up-outline', iconActive: 'trending-up', label: t('tabs.progress') },
     { key: 'profile', icon: 'person-circle-outline', iconActive: 'person-circle', label: t('tabs.profile'), dot: isGuest },
@@ -443,6 +544,7 @@ export default function HomeScreen() {
       <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
       <ScrollView contentContainerStyle={styles.scroll} key={tab}>
         {tab === 'play' && renderPlay()}
+        {tab === 'gallery' && renderGallery()}
         {tab === 'learn' && renderLearn()}
         {tab === 'progress' && renderProgress()}
         {tab === 'profile' && renderProfile()}
@@ -484,6 +586,13 @@ export default function HomeScreen() {
         subtitle={t('play.customSub')}
         options={customOptions}
         onClose={() => setSheet(null)}
+      />
+      <OptionSheet
+        visible={!!imgMode}
+        title={imgMode ? t(MODE_INFO[imgMode].labelKey) : ''}
+        subtitle={t('gallery.howToPlay')}
+        options={galleryOptions}
+        onClose={() => setImgMode(null)}
       />
       <OptionSheet
         visible={sheet === 'duo'}
@@ -532,6 +641,8 @@ const styles = StyleSheet.create({
   quickTitle: { fontSize: 15, fontWeight: '800', marginTop: 2 },
   quickSub: { fontSize: 12, lineHeight: 16 },
   best: { fontSize: 11, fontWeight: '700', marginTop: 'auto' },
+  galleryStatus: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  galleryCard: { borderRadius: 16, borderWidth: 1, borderLeftWidth: 5, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
 
   rowCard: { borderRadius: 14, borderWidth: 1, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
   rowTitle: { fontSize: 15, fontWeight: '700' },

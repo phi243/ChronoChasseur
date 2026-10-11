@@ -370,6 +370,8 @@ export default function MultiplayerHomeScreen() {
           { key: 'classique', icon: 'locate-outline', color: MODE_INFO.marathon.color, title: t('duo.classic'), desc: t('duo.classicOnlineDesc'), onPress: () => createWithMode('classique') },
           { key: 'avantapres', icon: MODE_INFO.avantapres.icon, color: MODE_INFO.avantapres.color, title: t('modes.avantApres.name'), desc: t('duo.avantApresDesc'), onPress: () => createWithMode('avantapres') },
           { key: 'frise', icon: MODE_INFO.frise.icon, color: MODE_INFO.frise.color, title: t('modes.frise.name'), desc: t('duo.friseDesc'), onPress: () => createWithMode('frise') },
+          { key: 'img_epoque', icon: MODE_INFO.img_epoque.icon, color: MODE_INFO.img_epoque.color, title: t('modes.imgEpoch.name'), desc: t('gallery.onlineEpochDesc'), onPress: () => createWithMode('img_epoque') },
+          { key: 'img_quiz', icon: MODE_INFO.img_quiz.icon, color: MODE_INFO.img_quiz.color, title: t('modes.imgQuiz.name'), desc: t('gallery.onlineQuizDesc'), onPress: () => createWithMode('img_quiz') },
           { key: 'expert', icon: MODE_INFO.expert.icon, color: MODE_INFO.expert.color, title: t('modes.expert.name'), desc: t('duo.expertOnlineDesc'), onPress: () => createWithMode('expert') },
         ] as SheetOption[])}
       />

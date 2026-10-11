@@ -9,6 +9,7 @@ import { enrichTitle } from './wikiEventsService';
 import { extractCountry } from '../utils/country';
 import type { WikiLang } from './wikiEventsService';
 import { buildDuoPairs } from '../utils/pairs';
+import { drawImageCards, prepareQuiz } from './imageService';
 
 /** Manches d'« Avant ou après ? » en ligne (chaque joueur reçoit sa paire). */
 const ONLINE_PAIR_ROUNDS = 8;
@@ -22,7 +23,16 @@ export interface MultiplayerEvent {
   year:     number;
   category: string;
   source:   string;
+  /** Galerie : image (en ligne, chargée par les deux joueurs) et ses crédits. */
+  image?:   { url: string; artist: string; license: string; licenseUrl: string; pageUrl: string };
+  /** « Que montre l'image ? » : propositions (sujet + année pour masquer les dates). */
+  choices?: { s: string; y: number }[];
+  answer?:  number;
+  eraChoices?: string[];
 }
+
+/** Images d'une partie en ligne de la Galerie (5 chacun). */
+const ONLINE_IMAGE_ROUNDS = 10;
 
 const MAX_DESC_CHARS = 600;
 
@@ -41,6 +51,34 @@ export async function pickMultiplayerEvents(
   gameMode: string,
   gameFilters: any
 ): Promise<MultiplayerEvent[]> {
+  // Galerie : images de la réserve de l'hôte (adresses en ligne, pour les deux joueurs).
+  if (gameMode === 'img_epoque' || gameMode === 'img_quiz') {
+    const cards = await drawImageCards(lang, ONLINE_IMAGE_ROUNDS, true);
+    const even = cards.slice(0, cards.length - (cards.length % 2));
+    if (even.length < 4) throw new Error('no-events');
+    const out: MultiplayerEvent[] = [];
+    for (const c of even) {
+      // Aucune valeur `undefined` : Firestore les refuse.
+      const ev: MultiplayerEvent = {
+        id: `img:${c.id}`,
+        title: c.subject,
+        desc: c.text.slice(0, MAX_DESC_CHARS),
+        year: c.year,
+        category: c.category || 'autre',
+        source: c.pageUrl,
+        image: { url: c.remoteUrl, artist: c.artist, license: c.license, licenseUrl: c.licenseUrl, pageUrl: c.pageUrl },
+      };
+      if (gameMode === 'img_quiz') {
+        const q = await prepareQuiz(c, lang);
+        ev.choices = q.choices.map((x) => ({ s: x.subject, y: x.year }));
+        ev.answer = q.answer;
+        ev.eraChoices = q.eraChoices;
+      }
+      out.push(ev);
+    }
+    return out;
+  }
+
   const db = await getDatabase();
 
   // Initialisation des requêtes de base

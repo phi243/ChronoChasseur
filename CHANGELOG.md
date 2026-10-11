@@ -1,5 +1,18 @@
 # Journal des versions — Chrono-Chasseur
 
+## 1.10.0 (build 37) — la Galerie
+
+- **Nouvel onglet « Galerie »** consacré aux jeux d'images, à part des jeux de frise :
+  - **Quelle époque ?** : une image d'archive (photo, tableau, gravure, monument), sans titre ; on la place sur la frise. Indice facultatif : la légende masquée (−30 %).
+  - **Que montre l'image ?** : quatre propositions, une seule est la bonne (+100), puis un bonus si l'on trouve l'époque (+50).
+  - Seul (10 images), à deux sur le même téléphone (12 images, chacun la sienne) ou en ligne (5 chacun).
+- **Crédits** : bouton « i » sur chaque image (auteur, licence, source Wikimedia Commons). Le lien vers la source n'apparaît qu'après la réponse, car il contient souvent la date. Seules des images libres de Commons sont utilisées.
+- **Filtrage** :
+  - les images « trop parlantes » sont écartées : cartes, drapeaux, blasons, affiches, documents, timbres, pièces, et les formats non photographiques ;
+  - les images sensibles (guerres, catastrophes, violences) sont masquées par défaut, avec un réglage pour les afficher.
+- **Hors connexion, sans alourdir l'app** : environ 40 images prêtes (≈ 3 Mo) et 120 au plus par langue (≈ 8 Mo). Les plus jouées sont supprimées en premier, et un bouton dans les Réglages libère l'espace.
+- **Statistiques séparées** : sélecteur « Jeux de frise / Galerie » dans les statistiques, avec un calendrier d'activité, des records et des badges propres à la Galerie (Œil de lynx, Conservateur).
+
 ## 1.9.1 (build 36)
 
 - **Avant ou après ? et Construis ta frise à deux**, sur le même téléphone et en ligne :

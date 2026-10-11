@@ -20,6 +20,7 @@ import FriseScreen from '../screens/FriseScreen';
 import CampaignScreen from '../screens/CampaignScreen';
 import StageResultScreen from '../screens/StageResultScreen';
 import DuoLocalScreen from '../screens/DuoLocalScreen';
+import ImageGameScreen from '../screens/ImageGameScreen';
 import { useT } from '../i18n/LanguageContext';
 import { useTheme } from '../theme/ThemeContext';
 
@@ -49,7 +50,8 @@ export type RootStackParamList = {
     newBadges?: string[];
     isNewBest?: boolean;
   };
-  Stats: undefined;
+  /** `family` : statistiques des jeux de frise (défaut) ou de la Galerie. */
+  Stats: { family?: 'events' | 'images' } | undefined;
   Badges: undefined;
   Reglages: undefined;
   Encyclopedie: undefined;
@@ -64,6 +66,8 @@ export type RootStackParamList = {
   Campagne: undefined;
   /** Duel sur un seul téléphone, modes relatifs. */
   DuoLocal: { mode: 'avantapres' | 'frise' };
+  /** Galerie : jeux d'images, seul (1) ou à deux sur ce téléphone (2). */
+  ImageJeu: { mode: 'img_epoque' | 'img_quiz'; players: 1 | 2 };
   EtapeResultat: {
     stageId: string;
     stars: number;
@@ -113,6 +117,7 @@ export default function AppNavigator({ initialRoute }: Props) {
       <Stack.Screen name="AvantApres" component={AvantApresScreen} options={{ headerShown: false }} />
       <Stack.Screen name="Frise" component={FriseScreen} options={{ headerShown: false }} />
       <Stack.Screen name="DuoLocal" component={DuoLocalScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="ImageJeu" component={ImageGameScreen} options={{ headerShown: false }} />
       <Stack.Screen name="Campagne" component={CampaignScreen} options={{ title: t('campaign.title') }} />
       <Stack.Screen name="EtapeResultat" component={StageResultScreen} options={{ headerShown: false, gestureEnabled: false }} />
     </Stack.Navigator>

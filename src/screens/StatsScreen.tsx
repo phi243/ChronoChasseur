@@ -12,7 +12,9 @@ import ScoreLineChart from '../components/ScoreLineChart';
 import { getCategoryLabel, getCategoryColor } from '../constants/game';
 import EmptyState from '../components/EmptyState';
 import AppIcon, { type IconName } from '../components/AppIcon';
-import { precisionOnlySql, RELATIVE_MODES } from '../constants/modes';
+import { RELATIVE_MODES, modeFilterSql, GALLERY_COLOR } from '../constants/modes';
+import { useRoute, type RouteProp } from '@react-navigation/native';
+import type { RootStackParamList } from '../navigation/AppNavigator';
 
 /**
  * Statistiques du joueur.
@@ -38,8 +40,8 @@ const LOCALE_FOR_LANG: Record<string, string> = {
   tr: 'tr-TR',
 };
 
-/** Tous les modes de jeu (mêmes couleurs que sur l'accueil). */
-const MODES = [
+/** Modes des jeux de frise (mêmes couleurs que sur l'accueil). */
+const EVENT_MODES = [
   { key: 'all',        tabKey: 'stats.modeAll',              color: '#535D6C' },
   { key: 'marathon',   tabKey: 'modes.marathon.name',        color: '#1D9E75' },
   { key: 'sprint',     tabKey: 'modes.sprint.name',          color: '#D85A30' },
@@ -52,6 +54,16 @@ const MODES = [
   { key: 'frise',      tabKey: 'modes.frise.name',           color: '#8A5A2B' },
   { key: 'avantapres', tabKey: 'modes.avantApres.name',      color: '#B03A6B' },
 ];
+
+/** Modes de la Galerie (statistiques séparées). */
+const IMAGE_MODE_TABS = [
+  { key: 'all_images', tabKey: 'stats.modeAll',        color: GALLERY_COLOR },
+  { key: 'img_epoque', tabKey: 'modes.imgEpoch.name',  color: '#1F7A8C' },
+  { key: 'img_quiz',   tabKey: 'modes.imgQuiz.name',   color: '#9A4F96' },
+];
+
+/** Modes notés « juste / faux » (taux de réussite plutôt qu'un écart en années). */
+const SUCCESS_MODES = [...RELATIVE_MODES, 'img_quiz'] as readonly string[];
 
 /**
  * Buckets pour la distribution des ecarts. Chaque entree definit
@@ -145,10 +157,10 @@ async function loadStats(mode: string): Promise<AggregatedStats> {
   let recentScores: { x: number; y: number }[] = [];
 
   if (schema.hasTable && schema.scoreCol) {
-    const isAll = mode === 'all';
-    const useModeFilter = !isAll && schema.modeCol !== null;
-    // Nom de colonne issu de PRAGMA (liste fixe) ; la valeur passe en paramètre.
-    const where = useModeFilter ? `WHERE ${schema.modeCol} = ?` : '';
+    // Filtre par mode (ou par famille : jeux de frise / Galerie) ; valeurs liées en paramètres.
+    const sf = modeFilterSql(mode, 'sessions');
+    const useModeFilter = schema.modeCol === 'mode';
+    const where = useModeFilter ? `WHERE ${sf.sql}` : '';
 
     const cols = [
       `${schema.scoreCol} AS score`,
@@ -159,7 +171,7 @@ async function loadStats(mode: string): Promise<AggregatedStats> {
     try {
       const sessionsRows = await db.getAllAsync<{ score: number; events_count: number; streak_max: number }>(
         `SELECT ${cols} FROM sessions ${where} ORDER BY ${schema.idCol} ASC`,
-        useModeFilter ? [mode] : [],
+        useModeFilter ? sf.params : [],
       );
       totalGames = sessionsRows.length;
       for (const r of sessionsRows) {
@@ -178,8 +190,9 @@ async function loadStats(mode: string): Promise<AggregatedStats> {
   // Moyenne par ÉVÉNEMENT (et non par partie) : comparable entre un Sprint et un Marathon.
   const avgScore = sessionPlacements > 0 ? Math.round(scoreSum / sessionPlacements) : 0;
   // Les placements sont filtrés par mode quand un mode est choisi (colonne event_history.mode).
-  const histWhere = mode === 'all' ? '' : 'WHERE h.mode = ?';
-  const histParams = mode === 'all' ? [] : [mode];
+  const hf = modeFilterSql(mode, 'h');
+  const histWhere = `WHERE ${hf.sql}`;
+  const histParams = hf.params;
 
   // Placements : tous ceux du mode (y compris Avant/Après et Frise).
   let historyCount = 0;
@@ -190,28 +203,31 @@ async function loadStats(mode: string): Promise<AggregatedStats> {
 
   // Modes relatifs : pas d'écart en années, mais un taux de réussite
   // (placement juste = écart enregistré à 0).
-  const isRelative = (RELATIVE_MODES as readonly string[]).includes(mode);
+  const isRelative = SUCCESS_MODES.includes(mode) || mode === 'all_images';
 
   // Distribution des écarts (filtrée par mode ; seuls les placements « à l'année »).
   const distribution = [0, 0, 0, 0, 0, 0];
   let okCount = 0;
   let totalEcart = 0;
   try {
-    const precisionWhere = isRelative
-      ? histWhere
-      : `${histWhere ? `${histWhere} AND` : 'WHERE'} ${precisionOnlySql('h')}`;
-    const histRows = await db.getAllAsync<{ ecart: number }>(
-      `SELECT h.ecart AS ecart FROM event_history h ${precisionWhere}`, histParams,
+    const histRows = await db.getAllAsync<{ ecart: number; mode: string | null }>(
+      `SELECT h.ecart AS ecart, h.mode AS mode FROM event_history h ${histWhere}`, histParams,
     );
     for (const r of histRows) {
       const e = r.ecart ?? 0;
+      // Modes « juste / faux » : réussite = écart 0, pas de répartition en années.
+      if (SUCCESS_MODES.includes(r.mode ?? '')) {
+        if (e === 0) okCount++;
+        totalEcart++;
+        continue;
+      }
       for (let i = 0; i < ECART_BUCKETS.length; i++) {
         if (e >= ECART_BUCKETS[i].min && e <= ECART_BUCKETS[i].max) {
           distribution[i]++;
           break;
         }
       }
-      if (isRelative ? e === 0 : e <= 20) okCount++;
+      if (e <= 20) okCount++;
       totalEcart++;
     }
   } catch {
@@ -235,8 +251,12 @@ async function loadStats(mode: string): Promise<AggregatedStats> {
         SELECT e.category AS category, h.mode AS mode
           FROM event_history h JOIN events e ON CAST(e.id AS TEXT) = h.event_id
          WHERE h.event_source = 'local'
+        UNION ALL
+        SELECT i.category AS category, h.mode AS mode
+          FROM event_history h JOIN image_cards i ON i.id = h.event_id
+         WHERE h.event_source = 'img'
       ) h
-      WHERE category IS NOT NULL AND category <> '' ${mode === 'all' ? '' : 'AND h.mode = ?'}
+      WHERE category IS NOT NULL AND category <> '' AND ${hf.sql}
       GROUP BY category
       ORDER BY n DESC
       LIMIT 5
@@ -265,7 +285,17 @@ export default function StatsScreen() {
   const t = useT();
   const { language } = useLanguage();
   const locale = LOCALE_FOR_LANG[language] ?? 'fr-FR';
-  const [mode, setMode] = useState<string>('all');
+  // Deux familles de statistiques : jeux de frise / Galerie (jeux d'images).
+  const route = useRoute<RouteProp<RootStackParamList, 'Stats'>>();
+  const [family, setFamily] = useState<'events' | 'images'>(route.params?.family ?? 'events');
+  const MODES = family === 'images' ? IMAGE_MODE_TABS : EVENT_MODES;
+  const allKey = family === 'images' ? 'all_images' : 'all';
+  const [mode, setMode] = useState<string>(family === 'images' ? 'all_images' : 'all');
+  const switchFamily = (f: 'events' | 'images') => {
+    if (f === family) return;
+    setFamily(f);
+    setMode(f === 'images' ? 'all_images' : 'all');
+  };
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<AggregatedStats>(EMPTY_STATS);
 
@@ -280,12 +310,33 @@ export default function StatsScreen() {
   }, [mode]);
 
   const isEmpty = stats.totalGames === 0 && stats.totalPlacements === 0;
-  const isFilteredEmpty = isEmpty && mode !== 'all';
+  const isFilteredEmpty = isEmpty && mode !== allKey;
   const tileProps = { color: colors.text, dim: colors.textDim, surface: colors.surface, border: colors.border, accent: colors.primary };
 
   return (
     <View style={[styles.safe, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={styles.scroll}>
+
+        {/* Jeux de frise / Galerie */}
+        <View style={[styles.segment, { backgroundColor: colors.surface, borderColor: colors.border }]} accessibilityRole="tablist">
+          {(['events', 'images'] as const).map((f) => {
+            const active = f === family;
+            return (
+              <TouchableOpacity
+                key={f}
+                style={[styles.segmentBtn, active && { backgroundColor: f === 'images' ? GALLERY_COLOR : colors.primary }]}
+                onPress={() => switchFamily(f)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+              >
+                <AppIcon name={f === 'images' ? 'images-outline' : 'git-commit-outline'} size={16} color={active ? '#fff' : colors.textDim} />
+                <Text style={[styles.segmentTxt, { color: active ? '#fff' : colors.text }]}>
+                  {t(f === 'images' ? 'stats.familyImages' : 'stats.familyEvents')}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
 
         {/* Filtre par mode : une ligne qui défile (toujours visible, même sans partie). */}
         <ScrollView
@@ -325,7 +376,7 @@ export default function StatsScreen() {
             title={isFilteredEmpty ? t('stats.emptyModeTitle') : t('stats.emptyTitle')}
             description={isFilteredEmpty ? t('stats.emptyModeDesc') : t('stats.emptyDesc')}
             ctaLabel={isFilteredEmpty ? t('stats.seeAllModes') : undefined}
-            onCtaPress={isFilteredEmpty ? () => setMode('all') : undefined}
+            onCtaPress={isFilteredEmpty ? () => setMode(allKey) : undefined}
             accent={colors.primary}
           />
         ) : (
@@ -334,17 +385,17 @@ export default function StatsScreen() {
             <View style={styles.grid}>
               <View style={styles.gridRow}>
                 <StatTile icon="game-controller-outline" label={t('stats.totalGames')} value={stats.totalGames.toLocaleString(locale)} {...tileProps} />
-                <StatTile icon="flag-outline" label={t('stats.totalPlacements')} value={stats.totalPlacements.toLocaleString(locale)} {...tileProps} />
+                <StatTile icon="flag-outline" label={family === 'images' ? t('end.imagesPlayed') : t('stats.totalPlacements')} value={stats.totalPlacements.toLocaleString(locale)} {...tileProps} />
               </View>
               <View style={styles.gridRow}>
-                <StatTile icon="speedometer-outline" label={t('end.avgScorePerEvent')} value={stats.totalGames > 0 ? stats.avgScore.toLocaleString(locale) : '—'} {...tileProps} />
+                <StatTile icon="speedometer-outline" label={family === 'images' ? t('end.avgScorePerImage') : t('end.avgScorePerEvent')} value={stats.totalGames > 0 ? stats.avgScore.toLocaleString(locale) : '—'} {...tileProps} />
                 <StatTile icon="trophy-outline" label={t('stats.bestScore')} value={stats.totalGames > 0 ? stats.bestScore.toLocaleString(locale) : '—'} {...tileProps} />
               </View>
               <View style={styles.gridRow}>
                 <StatTile
                   icon="locate-outline"
                   label={stats.isRelative ? t('stats.successRate') : t('stats.accuracy')}
-                  hint={stats.isRelative ? t('stats.successRateHint') : t('stats.accuracyHint')}
+                  hint={mode === 'all_images' ? t('stats.imageSuccessHint') : stats.isRelative ? t('stats.successRateHint') : t('stats.accuracyHint')}
                   value={`${stats.accuracyPct} %`}
                   {...tileProps}
                 />
@@ -502,6 +553,9 @@ function CategoryBars({
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   scroll: { paddingBottom: 32, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  segment: { flexDirection: 'row', marginHorizontal: 16, marginTop: 14, borderRadius: 12, borderWidth: 1, padding: 4, gap: 4 },
+  segmentBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 9, paddingVertical: 9 },
+  segmentTxt: { fontSize: 13, fontWeight: '700' },
   chipsRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 14 },
   chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1 },
   chipTxt: { fontSize: 13 },

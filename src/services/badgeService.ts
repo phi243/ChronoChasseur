@@ -26,6 +26,8 @@ export const BADGE_ICONS: Record<string, IconName> = {
   premier_sceau:           'ribbon',
   gardien_frise:           'trophy',
   explorateur:             'navigate',
+  oeil_de_lynx:            'scan',
+  conservateur:            'images',
 };
 
 /** Nom traduit d'un badge (repli : libellé FR de la définition). */
@@ -73,6 +75,10 @@ const BADGE_DEFINITIONS: Omit<Badge, 'unlocked' | 'unlockedAt'>[] = [
   { id: 'premier_sceau',           label: 'Premier sceau',                description: 'Vaincre le premier Gardien de la campagne' },
   { id: 'gardien_frise',           label: 'Gardien de la Frise',          description: 'Réunir les 7 sceaux de la campagne' },
   { id: 'explorateur',             label: 'Explorateur',                  description: 'Terminer 3 expéditions de la semaine' },
+
+  // Galerie
+  { id: 'oeil_de_lynx',            label: 'Œil de lynx',                  description: 'Reconnaître les 10 images d’une partie de Que montre l’image ?' },
+  { id: 'conservateur',            label: 'Conservateur',                 description: 'Jouer 100 images dans la Galerie' },
 ];
 
 const ERA_TO_BADGE: Record<string, string> = {
@@ -157,6 +163,8 @@ export async function checkAndUnlockBadges(
     friseCards?: number;
     /** Meilleure série d'une partie d'Avant ou après. */
     pairStreak?: number;
+    /** Toutes les images reconnues dans une partie complète de « Que montre l'image ? ». */
+    quizPerfect?: boolean;
   }
 ): Promise<string[]> {
   const newlyUnlocked: string[] = [];
@@ -196,6 +204,12 @@ export async function checkAndUnlockBadges(
   };
   await unlockIf((sessionData.friseCards ?? 0) >= 15, 'batisseur');
   await unlockIf((sessionData.pairStreak ?? 0) >= 15, 'eclair');
+  await unlockIf(!!sessionData.quizPerfect, 'oeil_de_lynx');
+  try {
+    const db = await getDatabase();
+    const imgs = await db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM event_history WHERE event_source = 'img'");
+    await unlockIf((imgs?.n ?? 0) >= 100, 'conservateur');
+  } catch {}
   try {
     const progress = await getProgress();
     const seals = sealsCount(progress);

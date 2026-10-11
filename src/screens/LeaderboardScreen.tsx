@@ -18,6 +18,8 @@ const MODE_KEYS: { key: string; tabKey: string; color: string }[] = [
   { key: 'expert',    tabKey: 'leaderboard.tabExpert',   color: '#712B13' },
   { key: 'frise',      tabKey: 'modes.frise.name',        color: '#8A5A2B' },
   { key: 'avantapres', tabKey: 'modes.avantApres.name',   color: '#B03A6B' },
+  { key: 'img_epoque', tabKey: 'modes.imgEpoch.name',     color: '#1F7A8C' },
+  { key: 'img_quiz',   tabKey: 'modes.imgQuiz.name',      color: '#9A4F96' },
 ];
 
 const LOCALE_FOR_LANG: Record<string, string> = {

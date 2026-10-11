@@ -15,7 +15,7 @@ import { localDateString } from '../utils/date';
  * Wikimedia demande un User-Agent identifiant l'application et un moyen de
  * contact : https://meta.wikimedia.org/wiki/User-Agent_policy
  */
-const USER_AGENT = 'ChronoChasseur/1.7 (https://expo.dev/@drexaxm/ChronoChasseur)';
+export const USER_AGENT = 'ChronoChasseur/1.7 (https://expo.dev/@drexaxm/ChronoChasseur)';
 
 export type WikiLang = 'fr' | 'en' | 'es' | 'zh' | 'tr';
 
@@ -29,7 +29,7 @@ function daysInMonthAnyYear(month: number): number {
   return new Date(LEAP_REFERENCE_YEAR, month, 0).getDate();
 }
 
-function feedUrl(lang: WikiLang, month: number, day: number): string {
+export function feedUrl(lang: WikiLang, month: number, day: number): string {
   const mm = String(month).padStart(2, '0');
   const dd = String(day).padStart(2, '0');
   return `https://api.wikimedia.org/feed/v1/wikipedia/${lang}/onthisday/all/${mm}/${dd}`;
@@ -53,7 +53,7 @@ export interface WikiEvent {
 /**
  * Mapping enrichi de catégorie (multilingue : FR + EN + ES + TR + ZH).
  */
-function mapCategory(text: string): string {
+export function mapCategory(text: string): string {
   const t = text
     .toLowerCase()
     .normalize('NFD')
@@ -192,7 +192,7 @@ function estimateDifficulty(year: number): number {
   return 2;
 }
 
-function cleanText(raw: string): string {
+export function cleanText(raw: string): string {
   let t = raw.trim();
   if (!t) return t;
   t = t.replace(/\s+/g, ' ');
@@ -351,7 +351,7 @@ export function isDateLikeTitle(title: string | null | undefined): boolean {
     || /^siglo\s+[IVXLC]+$/i.test(t);
 }
 
-function pickMainPage(evt: any): any | null {
+export function pickMainPage(evt: any): any | null {
   const pages = Array.isArray(evt?.pages) ? evt.pages : [];
   return pages.find((p: any) => !isDateLikeTitle(p?.normalizedtitle ?? p?.title)) ?? null;
 }

@@ -32,11 +32,13 @@ export function hapticTap(): void {
 export async function finishFreeGame(
   navigation: Nav,
   data: {
-    mode: 'frise' | 'avantapres';
+    mode: string;
     score: number;
     played: number;
     maxStreak: number;
     friseCards?: number;
+    /** « Que montre l'image ? » : toutes les images reconnues (partie complète). */
+    quizPerfect?: boolean;
   },
 ): Promise<void> {
   const previousBest = await getBestScore(data.mode).catch(() => 0);
@@ -51,6 +53,7 @@ export async function finishFreeGame(
         streakInSession: 0,
         friseCards: data.friseCards,
         pairStreak: data.mode === 'avantapres' ? data.maxStreak : undefined,
+        quizPerfect: data.quizPerfect,
       });
     } catch {}
   }

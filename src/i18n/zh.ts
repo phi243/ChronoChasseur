@@ -57,6 +57,14 @@ const zh = {
   },
 
   modes: {
+    imgEpoch: {
+      name: '哪个时代？',
+      desc: '在时间轴上为一张档案图片定年。',
+    },
+    imgQuiz: {
+      name: '图中是什么？',
+      desc: '认出一张档案图片展示的内容。',
+    },
     frise: {
       name: '搭建时间线',
       desc: '把每个事件放在其他事件之前、之后或之间。',
@@ -267,6 +275,8 @@ const zh = {
   },
 
   end: {
+    imagesPlayed: '已玩图片',
+    avgScorePerImage: '每张图片平均得分',
     cardsAttempted: '已出卡牌',
     pairsPlayed: '已答组数',
     title: '游戏结束',
@@ -307,6 +317,14 @@ const zh = {
     emptyTitle: '尚未解锁徽章',
     emptyDesc: '多玩几局以解锁第一批徽章。每个时代、每种类别都有自己的奖杯！',
     items: {
+      oeil_de_lynx: {
+        name: '火眼金睛',
+        desc: '在一局“图中是什么？”中认出全部 10 张图片。',
+      },
+      conservateur: {
+        name: '策展人',
+        desc: '在画廊中玩 100 张图片。',
+      },
       batisseur: {
         name: '建造者',
         desc: '在一局“搭建时间线”中放对 15 张卡牌。',
@@ -431,6 +449,13 @@ const zh = {
   },
 
   settings: {
+    sectionGallery: '画廊',
+    gallerySensitive: '显示敏感图片',
+    gallerySensitiveDesc: '战争、灾难、暴力。默认隐藏。',
+    galleryClear: '释放图片占用的空间',
+    galleryClearBody: '为离线游戏保存的图片将被删除。下次打开画廊时会重新下载。',
+    galleryCleared: '图片已删除',
+    galleryStorage: '离线：{{n}} 张图片 · {{mb}} MB',
     title: '设置',
     sectionAppearance: '外观',
     sectionLanguage: '语言',
@@ -494,6 +519,9 @@ const zh = {
   },
 
   stats: {
+    familyEvents: '时间轴游戏',
+    familyImages: '画廊',
+    imageSuccessHint: '认出图片，或定年误差在 20 年以内',
     successRate: '正确率',
     successRateHint: '回答正确',
     title: '统计',
@@ -931,6 +959,7 @@ const zh = {
     },
   },
   tabs: {
+    gallery: '画廊',
     play: '游戏',
     learn: '学习',
     progress: '进度',
@@ -1124,6 +1153,56 @@ const zh = {
     oppPlacing: '对手正在放置这张卡牌……',
     oppPlacedRight: '对手：放对了（+{{n}}）',
     oppPlacedWrong: '对手：放错了，发生在 {{year}}',
+  },
+  gallery: {
+    intro: '为档案图片定年或认出它们：照片、油画、版画、古迹。',
+    readyCount: '可离线使用的图片：{{n}}',
+    preparing: '准备中……',
+    needConnection: '请先联网一次以准备图片。',
+    offlineNote: '手机上会保留少量图片供离线游戏，不会占用太多空间。',
+    epochDesc: '一张图片，没有任何提示：把它所呈现的事件放到时间轴上。油画、照片、服饰、建筑……都是线索。',
+    quizDesc: '四个选项，只有一个正确。答对时代还有额外奖励。',
+    statsTitle: '画廊统计',
+    statsSub: '与时间轴游戏分开统计',
+    settingsRow: '图片设置',
+    sensitiveShown: '已显示敏感图片',
+    sensitiveHidden: '已隐藏敏感图片',
+    howToPlay: '你想怎么玩？',
+    playSolo: '单人',
+    playSoloDesc: '10 张图片，按自己的节奏。',
+    playDuoDesc: '12 张图片，轮流每人各一张。',
+    playOnlineDesc: '创建房间并邀请好友：每人 5 张图片。',
+    onlineEpochDesc: '10 张图片定年，轮流每人各一张。',
+    onlineQuizDesc: '10 张图片识别，轮流每人各一张。',
+    epochQuestion: '这张图片相关的事件发生在何时？',
+    legendHint: '提示：图片说明（−30%）',
+    hintUsedNote: '使用了提示：得分 −30%。',
+    validateYear: '确认：{{year}}',
+    quizQuestion: '这张图片展示的是什么？',
+    quizRight: '眼光不错！+{{n}}',
+    quizWrong: '答错了！',
+    eraBonus: '奖励题：哪个时代？（+{{n}}）',
+    quizSubjectLine: '图片展示的是：{{subject}}',
+    quizEraLine: '时代：{{era}}（{{year}}）',
+    nextImage: '下一张图片',
+    continue: '继续',
+    notEnoughTitle: '图片还不够',
+    notEnoughBody: '请在联网时打开画廊标签：应用会准备图片，之后离线也能玩。',
+    duoRecognized: '认出的图片：{{n}} / {{total}}',
+    duoClose: '定年误差 20 年以内：{{n}} / {{total}}',
+    oppObserving: '对手正在观察这张图片……',
+    oppEpoch: '对手：{{guess}}（实际：{{truth}}）+{{n}}',
+    oppQuizRight: '对手认出了图片（+{{n}}）',
+    oppQuizWrong: '对手答错了：正确答案是{{subject}}',
+    creditsTitle: '图片版权信息',
+    author: '作者',
+    license: '许可',
+    unknownAuthor: '作者不详',
+    sourceCommons: '来源：维基共享资源',
+    creditsAfter: '回答后才会显示来源链接（链接中常含有年份）。',
+    viewSource: '查看来源',
+    zoomA11y: '放大图片',
+    imageUnavailable: '图片不可用',
   },
 };
 
