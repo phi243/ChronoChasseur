@@ -10,7 +10,7 @@ import Timeline, { TimelineHandle } from '../components/Timeline';
 import DraggableEventCard from '../components/DraggableEventCard';
 import DateInputModal from '../components/DateInputModal';
 import { getRandomEventFiltered, EventData, recordEventHistory } from '../utils/events';
-import { calculateScore, getScoreColor, formatYearSpan } from '../utils/scoring';
+import { calculateScore, getScoreColor, formatYearSpan, effectiveEcart } from '../utils/scoring';
 import { useTheme } from '../theme/ThemeContext';
 import { useT, useLanguage } from '../i18n/LanguageContext';
 import { useDialog } from '../components/AppDialog';
@@ -141,8 +141,9 @@ export default function DuelScreen({ route, navigation }: Props) {
 
     const e1 = Math.abs(p1Year - currentEvent.year);
     const e2 = Math.abs(p2y - currentEvent.year);
-    const s1 = calculateScore(e1);
-    const s2 = calculateScore(e2);
+    // Même barème qu'en solo, adapté à l'époque.
+    const s1 = calculateScore(effectiveEcart(e1, currentEvent.year));
+    const s2 = calculateScore(effectiveEcart(e2, currentEvent.year));
 
     setP1RoundScore(s1);
     setP2RoundScore(s2);

@@ -12,6 +12,12 @@ export interface SheetOption {
   title: string;
   desc: string;
   badge?: string;
+  /**
+   * L'option mène à une autre étape de la MÊME fenêtre (le contenu change, la
+   * fenêtre reste ouverte) : pas de fermeture puis réouverture, qui laissait
+   * voir l'accueil un instant entre les deux.
+   */
+  step?: boolean;
   onPress: () => void;
 }
 
@@ -21,22 +27,35 @@ export interface SheetOption {
  * paraît présélectionnée.
  */
 export default function OptionSheet({
-  visible, title, subtitle, options, onClose,
+  visible, title, subtitle, options, onClose, onBack,
 }: {
   visible: boolean;
   title: string;
   subtitle?: string;
   options: SheetOption[];
   onClose: () => void;
+  /** Étape suivante d'un choix en plusieurs temps : revient à l'étape précédente. */
+  onBack?: () => void;
 }) {
   const { colors } = useTheme();
   const t = useT();
   return (
-    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onBack ?? onClose}>
       <View style={styles.overlay}>
         <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} />
         <View style={[styles.box, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <View style={[styles.strip, { backgroundColor: colors.primary }]} />
+          {onBack ? (
+            <TouchableOpacity
+              style={styles.backBtn}
+              onPress={onBack}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              accessibilityRole="button"
+              accessibilityLabel={t('common.back')}
+            >
+              <AppIcon name="chevron-back" size={22} color={colors.textDim} />
+            </TouchableOpacity>
+          ) : null}
           <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
           {subtitle ? <Text style={[styles.subtitle, { color: colors.textDim }]}>{subtitle}</Text> : null}
           <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
@@ -44,7 +63,11 @@ export default function OptionSheet({
               <TutorialTarget key={o.key} id={`sheet.option.${o.key}`}>
               <TouchableOpacity
                 style={[styles.btn, { backgroundColor: colors.background, borderColor: colors.border }]}
-                onPress={() => { onClose(); setTimeout(o.onPress, 0); }}
+                onPress={() => {
+                  if (o.step) { o.onPress(); return; }
+                  onClose();
+                  setTimeout(o.onPress, 0);
+                }}
                 activeOpacity={0.8}
                 accessibilityRole="button"
               >
@@ -82,6 +105,7 @@ const styles = StyleSheet.create({
     shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 6 },
   },
   strip: { width: '100%', height: 6 },
+  backBtn: { position: 'absolute', top: 18, left: 14, zIndex: 1, padding: 4 },
   title: { fontSize: 21, fontWeight: '800', marginTop: 18, textAlign: 'center', paddingHorizontal: 16 },
   subtitle: { fontSize: 13, marginTop: 4, textAlign: 'center', paddingHorizontal: 20 },
   list: { width: '100%', marginTop: 16, flexGrow: 0 },

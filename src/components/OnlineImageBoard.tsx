@@ -61,6 +61,7 @@ export default function OnlineImageBoard({
     const ev = gameState.events[oppLast.eventIndex];
     if (!ev) return null;
     if (kind === 'img_epoque') {
+      if (oppLast.passed) return { ok: false, text: t('multiplayer.game.turnPassed') };
       return { ok: oppLast.correct, text: t('gallery.oppEpoch', { guess: formatYear(oppLast.guessedYear), truth: formatYear(ev.year), n: oppLast.points }) };
     }
     return {

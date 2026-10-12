@@ -368,6 +368,7 @@ export default function MultiplayerHomeScreen() {
         onClose={() => setModeSheet(false)}
         options={([
           { key: 'classique', icon: 'locate-outline', color: MODE_INFO.marathon.color, title: t('duo.classic'), desc: t('duo.classicOnlineDesc'), onPress: () => createWithMode('classique') },
+          { key: 'course', icon: 'speedometer-outline', color: MODE_INFO.sprint.color, title: t('multiplayer.modeRace'), desc: t('duo.raceOnlineDesc'), onPress: () => createWithMode('course') },
           { key: 'avantapres', icon: MODE_INFO.avantapres.icon, color: MODE_INFO.avantapres.color, title: t('modes.avantApres.name'), desc: t('duo.avantApresDesc'), onPress: () => createWithMode('avantapres') },
           { key: 'frise', icon: MODE_INFO.frise.icon, color: MODE_INFO.frise.color, title: t('modes.frise.name'), desc: t('duo.friseDesc'), onPress: () => createWithMode('frise') },
           { key: 'img_epoque', icon: MODE_INFO.img_epoque.icon, color: MODE_INFO.img_epoque.color, title: t('modes.imgEpoch.name'), desc: t('gallery.onlineEpochDesc'), onPress: () => createWithMode('img_epoque') },

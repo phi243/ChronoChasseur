@@ -33,18 +33,22 @@ import DraggableEventCard from '../components/DraggableEventCard';
 import DateInputModal from '../components/DateInputModal';
 import { useDialog } from '../components/AppDialog';
 import {
-  subscribeGameState, submitPlacement, GameState,
+  subscribeGameState, submitPlacement, passStalledTurn, submitRacePlacement, finishRace,
+  TURN_TIMEOUT_SEC, RACE_SECONDS, EMPTY_RACE, GameState, RaceState,
 } from '../services/multiplayerGameService';
 import { getFirebase } from '../services/firebaseClient';
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
 import { START_YEAR, END_YEAR, formatYear } from '../constants/game';
-import { calculateScore } from '../utils/scoring';
+import { calculateScore, effectiveEcart } from '../utils/scoring';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 
 import AppIcon, { IconBadge } from '../components/AppIcon';
 import OnlineRelativeBoard from '../components/OnlineRelativeBoard';
 import OnlineImageBoard from '../components/OnlineImageBoard';
+import OnlineRaceBoard from '../components/OnlineRaceBoard';
+/** Course : attente max de l'adversaire après la fin du chrono (s), avant de clore. */
+const RACE_GRACE_SEC = 20;
 /** Durée d'affichage du feedback (vraie année + points) après placement. */
 const FEEDBACK_MS = 1800;
 /** Écart max (ans) pour qu'un placement soit compté comme « correct ». */
@@ -71,6 +75,9 @@ export default function MultiplayerGameScreen() {
   const [overDrop, setOverDrop] = useState(false);
   /** Année posée, en attente de confirmation (ajustable avant l'envoi). */
   const [pendingYear, setPendingYear] = useState<number | null>(null);
+  /** Course : progression des deux joueurs. */
+  const [race, setRace] = useState<{ host: RaceState; guest: RaceState }>({ host: EMPTY_RACE, guest: EMPTY_RACE });
+  const [raceStart] = useState(Date.now());
 
   const timelineRef = useRef<TimelineHandle>(null);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -82,7 +89,8 @@ export default function MultiplayerGameScreen() {
 
   // ===== Souscription au salon =====
   useEffect(() => {
-    const unsub = subscribeGameState(code, (gs, st) => {
+    const unsub = subscribeGameState(code, (gs, st, rc) => {
+      if (rc) setRace(rc);
       if (gs == null && st == null) {
         // Salon supprimé : abandon de l'adversaire, sauf si la partie était finie
         // (dans ce cas on garde l'écran de résultats affiché).
@@ -105,9 +113,46 @@ export default function MultiplayerGameScreen() {
     if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
   }, []);
 
-  // Nouveau tour : aucune année en attente.
+  // Nouveau tour : aucune année en attente, et le compteur d'inactivité repart.
   const turnNow = gameState?.currentTurn;
-  useEffect(() => { setPendingYear(null); }, [turnNow]);
+  const [turnSince, setTurnSince] = useState(Date.now());
+  const [now, setNow] = useState(Date.now());
+  const [passing, setPassing] = useState(false);
+  useEffect(() => { setPendingYear(null); setTurnSince(Date.now()); setPassing(false); }, [turnNow]);
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const idleSec = Math.floor((now - turnSince) / 1000);
+
+  // Course : une fois MA course finie, on n'attend pas indéfiniment un
+  // adversaire parti (application fermée) : la partie est close après le délai.
+  const isRace = gameState?.kind === 'race';
+  const myRaceDone = race[role].done;
+  const raceOverdue = isRace && myRaceDone && status === 'playing'
+    && now - raceStart > (RACE_SECONDS + RACE_GRACE_SEC) * 1000;
+  useEffect(() => {
+    if (raceOverdue) finishRace(code, role, true).catch(() => {});
+  }, [raceOverdue, code, role]);
+
+  const placeRace = useCallback(
+    (index: number, guessedYear: number, points: number) => submitRacePlacement(code, role, index, guessedYear, points),
+    [code, role],
+  );
+  const endMyRace = useCallback(() => {
+    finishRace(code, role).catch(() => dialog.toast(t('multiplayer.errGeneric')));
+  }, [code, role, dialog, t]);
+
+  const passOpponentTurn = useCallback(async () => {
+    if (passing) return;
+    setPassing(true);
+    try {
+      await passStalledTurn(code, role);
+    } catch {
+      dialog.toast(t('multiplayer.errGeneric'));
+      setPassing(false);
+    }
+  }, [passing, code, role, dialog, t]);
 
   const deleteRoom = useCallback(async (): Promise<void> => {
     try {
@@ -164,14 +209,14 @@ export default function MultiplayerGameScreen() {
     if (!currentEvent || gameState.activePlayer !== role) return;
 
     const ecart   = Math.abs(currentEvent.year - guessedYear);
-    const points  = calculateScore(ecart);
+    const points  = calculateScore(effectiveEcart(ecart, currentEvent.year));
 
     setSubmitting(true);
     setFeedback({ trueYear: currentEvent.year, points });
     timelineRef.current?.scrollToYear(currentEvent.year);
 
     try {
-      await submitPlacement(code, role, currentEventIndex, guessedYear, ecart <= CORRECT_ECART, points);
+      await submitPlacement(code, role, currentEventIndex, guessedYear, effectiveEcart(ecart, currentEvent.year) <= CORRECT_ECART, points);
     } catch {
       dialog.toast(t('multiplayer.errGeneric'));
       setFeedback(null);
@@ -254,8 +299,8 @@ export default function MultiplayerGameScreen() {
     );
   }
 
-  const myScore  = role === 'host' ? gameState.hostScore  : gameState.guestScore;
-  const oppScore = role === 'host' ? gameState.guestScore : gameState.hostScore;
+  const myScore  = isRace ? race[role].score : role === 'host' ? gameState.hostScore  : gameState.guestScore;
+  const oppScore = isRace ? race[opponentRole].score : role === 'host' ? gameState.guestScore : gameState.hostScore;
 
   // 3) Partie terminée → écran de fin.
   if (status === 'finished') {
@@ -298,7 +343,66 @@ export default function MultiplayerGameScreen() {
     );
   }
 
-  // 4) Partie en cours.
+  // 4) Course : les deux joueurs en même temps, sans tours.
+  if (isRace) {
+    return (
+      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+        {statusBar}
+        <View style={[styles.header, { borderBottomColor: colors.border }]}>
+          <View style={styles.headerRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.turnTxt, { color: colors.text }]}>{t('multiplayer.modeRace')}</Text>
+            </View>
+            <TouchableOpacity
+              style={[styles.quitBtn, { borderColor: colors.border }]}
+              onPress={() => confirmQuit(goHome)}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.quitBtnTxt, { color: colors.text }]}>{t('multiplayer.game.quit')}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+        <OnlineRaceBoard
+          events={gameState.events}
+          mine={race[role]}
+          opp={race[opponentRole]}
+          raceSeconds={RACE_SECONDS}
+          onPlace={placeRace}
+          onFinish={endMyRace}
+        />
+      </SafeAreaView>
+    );
+  }
+
+  // 5) Partie en cours.
+  // Chrono de tour : prévenir le joueur actif, permettre à l'autre de passer un tour bloqué.
+  const myTurnNow = gameState.activePlayer === role;
+  const turnBanner = myTurnNow && idleSec >= TURN_TIMEOUT_SEC - 20 && idleSec < TURN_TIMEOUT_SEC
+    ? (
+      <View style={[styles.turnBanner, { backgroundColor: colors.surface, borderColor: '#D85A30' }]}>
+        <AppIcon name="time-outline" size={16} color="#D85A30" />
+        <Text style={[styles.turnBannerTxt, { color: colors.text }]}>
+          {t('multiplayer.game.hurry', { n: TURN_TIMEOUT_SEC - idleSec })}
+        </Text>
+      </View>
+    )
+    : !myTurnNow && idleSec >= TURN_TIMEOUT_SEC + 5
+      ? (
+        <View style={[styles.turnBanner, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <AppIcon name="hourglass-outline" size={16} color={colors.textDim} />
+          <Text style={[styles.turnBannerTxt, { color: colors.text }]}>{t('multiplayer.game.oppIdle')}</Text>
+          <TouchableOpacity
+            style={[styles.passBtn, { backgroundColor: colors.primary, opacity: passing ? 0.6 : 1 }]}
+            onPress={passOpponentTurn}
+            disabled={passing}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.passBtnTxt}>{t('multiplayer.game.passTurn')}</Text>
+          </TouchableOpacity>
+        </View>
+      )
+      : null;
+
   const isRelative = gameState.kind === 'avantapres' || gameState.kind === 'frise';
   const isImage = gameState.kind === 'img_epoque' || gameState.kind === 'img_quiz';
   const totalTurns = gameState.totalTurns ?? gameState.events.length;
@@ -361,6 +465,8 @@ export default function MultiplayerGameScreen() {
         </View>
       </View>
 
+      {turnBanner}
+
       {isImage ? (
         <OnlineImageBoard
           gameState={gameState}
@@ -388,11 +494,13 @@ export default function MultiplayerGameScreen() {
       {showLastOpp && lastOpp && lastOppEvent && (
         <View style={[styles.lastMove, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Text style={[styles.lastMoveTxt, { color: colors.textDim }]} numberOfLines={2}>
-            {t('multiplayer.game.opponentLast', {
-              guess: formatYear(lastOpp.guessedYear),
-              truth: formatYear(lastOppEvent.year),
-              pts: lastOpp.points,
-            })}
+            {lastOpp.passed
+              ? t('multiplayer.game.oppPassed', { truth: formatYear(lastOppEvent.year) })
+              : t('multiplayer.game.opponentLast', {
+                guess: formatYear(lastOpp.guessedYear),
+                truth: formatYear(lastOppEvent.year),
+                pts: lastOpp.points,
+              })}
           </Text>
         </View>
       )}
@@ -548,6 +656,10 @@ const styles = StyleSheet.create({
 
   loadingTxt: { marginTop: 16, fontSize: 15, fontWeight: '600' },
 
+  turnBanner:    { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginTop: 8, borderWidth: 1, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 12 },
+  turnBannerTxt: { flex: 1, fontSize: 13, fontWeight: '600' },
+  passBtn:       { borderRadius: 8, paddingVertical: 7, paddingHorizontal: 12 },
+  passBtnTxt:    { color: '#fff', fontSize: 12, fontWeight: '800' },
   hiddenCard:    { width: '100%', maxWidth: 520, borderRadius: 14, borderWidth: 1, borderStyle: 'dashed', padding: 22, alignItems: 'center', gap: 8 },
   hiddenCardTxt: { fontSize: 14, fontWeight: '600', textAlign: 'center' },
   confirmBox:  { width: '100%', maxWidth: 520, borderRadius: 12, padding: 14, alignItems: 'center', borderWidth: 1 },

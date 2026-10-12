@@ -7,7 +7,7 @@ import AppIcon from './AppIcon';
 import YearPicker from './YearPicker';
 import { ERAS, formatYear, getEraLabel } from '../constants/game';
 import ExpandableText from './ExpandableText';
-import { calculateScore, formatYearSpan } from '../utils/scoring';
+import { calculateScore, formatYearSpan, effectiveEcart } from '../utils/scoring';
 import { maskYearHints } from '../utils/spoiler';
 import { play as playSound } from '../services/soundService';
 import { hapticResult, hapticTap } from '../utils/modeRuntime';
@@ -53,7 +53,7 @@ export default function EpochRound({
     if (result || disabled || year === null) return;
     hapticTap();
     const ecart = Math.abs(year - card.year);
-    const base = calculateScore(ecart);
+    const base = calculateScore(effectiveEcart(ecart, card.year));
     const points = Math.round(hint ? base * LEGEND_HINT_FACTOR : base);
     const r = { year, ecart, points, hint };
     setResult(r);

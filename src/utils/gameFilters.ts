@@ -4,8 +4,10 @@
  *
  * Une partie filtrée n'entre pas dans les records du mode normal (un Marathon
  * limité à un siècle donne des écarts bien plus faibles) : elle est
- * enregistrée sous `mode:filtre` (« marathon:siecle »). Les statistiques d'un
- * mode la comptent quand même (cf. constants/modes → modeFilterSql).
+ * enregistrée sous `mode:filtre:valeur` (« marathon:thematique:sport »,
+ * « sprint:siecle:1700 »), soit un record par jeu et par filtre exact. Les
+ * statistiques d'un mode la comptent quand même (cf. constants/modes →
+ * modeFilterSql).
  */
 import type { GameFilters } from '../navigation/AppNavigator';
 import { getCategoryLabel, formatYear, END_YEAR } from '../constants/game';
@@ -37,10 +39,25 @@ export function cleanFilters(f?: GameFilters | null): GameFilters {
   return out;
 }
 
-/** Clé d'enregistrement de la partie : le mode seul, ou `mode:filtre`. */
+/** Clé d'enregistrement de la partie : le mode seul, ou `mode:filtre:valeur`. */
 export function sessionModeKey(mode: string, f?: GameFilters | null): string {
   const kind = filterKindOf(f);
-  return kind ? `${mode}:${kind}` : mode;
+  if (!kind || !f) return mode;
+  const value = kind === 'pays' ? f.countryKey : kind === 'thematique' ? f.category : String(f.yearMin ?? f.yearMax ?? '');
+  return `${mode}:${kind}:${value}`;
+}
+
+/** Relit une clé d'enregistrement : mode de base et filtre (clés anciennes comprises). */
+export function parseSessionKey(key: string): { mode: string; filters: GameFilters } {
+  const [mode, kind, value] = key.split(':');
+  const filters: GameFilters = {};
+  if (kind === 'pays' && value) filters.countryKey = value;
+  else if (kind === 'thematique' && value) filters.category = value;
+  else if (kind === 'siecle' && value && /^-?\d+$/.test(value)) {
+    filters.yearMin = Number(value);
+    filters.yearMax = Math.min(END_YEAR, Number(value) + 99);
+  }
+  return { mode, filters };
 }
 
 /** Mode de base d'une clé enregistrée (« marathon:siecle » → « marathon »). */

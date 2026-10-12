@@ -19,6 +19,7 @@ const ROOM_MODE_KEYS: Record<string, string> = {
   classique:  'multiplayer.modeClassic',
   marathon:   'multiplayer.modeClassic',
   expert:     'modes.expert.name',
+  course:     'multiplayer.modeRace',
   thematique: 'home.modeTheme',
   siecle:     'modes.centuryTargeted.name',
   pays:       'modes.countryTargeted.name',

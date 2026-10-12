@@ -4,8 +4,9 @@ rules_version = '2';
 // À copier dans : console Firebase → Firestore Database → Règles → Publier
 // (ou : firebase deploy --only firestore:rules).
 //
-// Collections utilisées : `rooms/{code}` (multijoueur) et `users/{uid}`
-// (sauvegarde des comptes). Tout le reste est refusé.
+// Collections utilisées : `rooms/{code}` (multijoueur), `users/{uid}`
+// (sauvegarde des comptes) et `daily/{jour}_{langue}` (défi du jour commun et
+// son classement). Tout le reste est refusé.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -70,8 +71,61 @@ service cloud.firestore {
         && request.resource.data.gameState.currentTurn == resource.data.gameState.currentTurn + 1
         && request.resource.data.gameState.events == resource.data.gameState.events;
 
+      // Course en ligne : les deux joueurs jouent en même temps, chacun
+      // n'écrit que SA progression (raceHost / raceGuest).
+      allow update: if resource.data.status == 'playing'
+        && resource.data.gameState.kind == 'race'
+        && ((isHost()  && changed().hasOnly(['raceHost', 'status', 'updatedAt']))
+         || (isGuest() && changed().hasOnly(['raceGuest', 'status', 'updatedAt'])))
+        && request.resource.data.status in ['playing', 'finished'];
+
+      // Adversaire absent : après une minute sans aucun coup, l'autre joueur
+      // peut passer son tour (coup à 0 point, la main lui revient).
+      allow update: if resource.data.status == 'playing'
+        && ((isHost()  && resource.data.gameState.activePlayer == 'guest')
+         || (isGuest() && resource.data.gameState.activePlayer == 'host'))
+        && resource.data.updatedAt < request.time - duration.value(60, 's')
+        && changed().hasOnly(['gameState', 'status', 'updatedAt'])
+        && request.resource.data.status in ['playing', 'finished']
+        && request.resource.data.gameState.currentTurn == resource.data.gameState.currentTurn + 1
+        && request.resource.data.gameState.events == resource.data.gameState.events;
+
       // Les deux joueurs suppriment le salon en fin de partie ou en quittant.
       allow delete: if isHost() || isGuest();
+    }
+
+    // Défi du jour commun : publié une fois par le premier joueur du jour,
+    // jamais modifié ensuite.
+    match /daily/{day} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn()
+        && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}_(fr|en|es|zh|tr)$')
+        && request.resource.data.keys().hasOnly(['events', 'createdAt', 'expiresAt'])
+        && request.resource.data.events is list
+        && request.resource.data.events.size() >= 1
+        && request.resource.data.events.size() <= 7
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt <= request.time + duration.value(31, 'd');
+
+      // Classement : un score par joueur, écrit une seule fois, lisible par tous.
+      match /scores/{uid} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['pseudo', 'score', 'events', 'createdAt', 'expiresAt'])
+          && request.resource.data.pseudo is string
+          && request.resource.data.pseudo.size() >= 1
+          && request.resource.data.pseudo.size() <= 24
+          && request.resource.data.events is int
+          && request.resource.data.events >= 1
+          && request.resource.data.events <= 7
+          && request.resource.data.score is int
+          && request.resource.data.score >= 0
+          && request.resource.data.score <= request.resource.data.events * 1000
+          && request.resource.data.expiresAt is timestamp
+          && request.resource.data.expiresAt <= request.time + duration.value(31, 'd');
+      }
     }
 
     // Sauvegarde de la progression : chaque compte relié (Google / e-mail)

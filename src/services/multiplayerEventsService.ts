@@ -17,6 +17,8 @@ const ONLINE_PAIR_ROUNDS = 8;
 const ONLINE_FRISE_CARDS = 12;
 /** Manches du duel classique en ligne : les deux joueurs placent la même carte. */
 const ONLINE_CLASSIC_ROUNDS = 5;
+/** Course en ligne : cartes communes, jouées en même temps (cf. RACE_CARDS). */
+const ONLINE_RACE_CARDS = 15;
 
 export interface MultiplayerEvent {
   id:       string;
@@ -194,6 +196,11 @@ export async function pickMultiplayerEvents(
       cards.push(e);
     }
     return [anchor, ...cards];
+  }
+
+  // Course : les mêmes cartes pour les deux, jouées en même temps.
+  if (gameMode === 'course') {
+    return merged.slice(0, ONLINE_RACE_CARDS).map(toEvent);
   }
 
   // Duel classique / Expert : chaque manche, les deux joueurs placent LA MÊME

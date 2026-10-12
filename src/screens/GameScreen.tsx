@@ -19,7 +19,7 @@ import {
 import {
   calculateScore, applyStreakMultiplier, applyHintPenalty, applySpeedBonus,
   getScoreColor, getScoreLabel, getStreakMultiplier, HintType,
-  STREAK_MAX_ECART, STREAK_BONUS_1, ERROR_ECART, MARATHON_LIVES, EXPERT_MULTIPLIER,
+  STREAK_MAX_ECART, STREAK_BONUS_1, ERROR_ECART, MARATHON_LIVES, EXPERT_MULTIPLIER, effectiveEcart,
 } from '../utils/scoring';
 import {
   fetchTodayChallenge, markTodayChallengeCompleted, loadMoreEventsForCountry,
@@ -33,6 +33,7 @@ import { scheduleCloudBackup } from '../services/cloudSyncService';
 import { updateSrsAfterPlay } from '../services/repetitionService';
 import { isHapticsEnabled, areAnimationsReduced } from '../services/settingsService';
 import { rescheduleDailyReminder } from '../services/notificationService';
+import { submitDailyScore } from '../services/dailyOnlineService';
 import { play as playSound } from '../services/soundService';
 import { getCountryLabelTranslated } from '../utils/country';
 import { useT, useLanguage } from '../i18n/LanguageContext';
@@ -284,6 +285,8 @@ export default function GameScreen({ route, navigation }: Props) {
     const unlockedBadges = await persistSession();
     if (modeKey === 'quotidien' && eventsPlayedRef.current > 0) {
       await markTodayChallengeCompleted(totalScoreRef.current, eventsPlayedRef.current);
+      // Classement commun du jour (si le défi joué est le défi partagé).
+      submitDailyScore(totalScoreRef.current, eventsPlayedRef.current).catch(() => {});
       rescheduleDailyReminder().catch(() => {});
     }
     navigation.replace('Resultat', {
@@ -405,13 +408,15 @@ export default function GameScreen({ route, navigation }: Props) {
     confirmingRef.current = true;
     try {
       const ecartCalc = Math.abs(estimatedYear - currentEvent.year);
+      // Barème adapté à l'époque (l'écart réel reste affiché et enregistré).
+      const ecartEff = effectiveEcart(ecartCalc, currentEvent.year);
       ecartSumRef.current += ecartCalc;
-      const newStreak = ecartCalc <= STREAK_MAX_ECART ? streak + 1 : 0;
+      const newStreak = ecartEff <= STREAK_MAX_ECART ? streak + 1 : 0;
       const newMaxStreak = Math.max(maxStreakRef.current, newStreak);
 
       const elapsedSec = (Date.now() - eventStartRef.current) / 1000;
 
-      let score = calculateScore(ecartCalc);
+      let score = calculateScore(ecartEff);
       score = applyStreakMultiplier(score, newStreak);
       const beforeSpeed = score;
       score = applySpeedBonus(score, elapsedSec);
@@ -426,23 +431,23 @@ export default function GameScreen({ route, navigation }: Props) {
       maxStreakRef.current = newMaxStreak;
 
       // Vies (Marathon / Expert) : un placement à plus de ERROR_ECART ans coûte une vie.
-      const lifeLost = livesLeftRef.current !== null && ecartCalc > ERROR_ECART;
+      const lifeLost = livesLeftRef.current !== null && ecartEff > ERROR_ECART;
       if (lifeLost) {
         livesLeftRef.current = Math.max(0, (livesLeftRef.current ?? 0) - 1);
         setLivesLeft(livesLeftRef.current);
       }
 
-      const nextPerfectStreak = ecartCalc <= 5 ? perfectStreakRef.current + 1 : 0;
+      const nextPerfectStreak = ecartEff <= 5 ? perfectStreakRef.current + 1 : 0;
       perfectStreakRef.current = nextPerfectStreak;
       maxPerfectStreakRef.current = Math.max(maxPerfectStreakRef.current, nextPerfectStreak);
       setPerfectStreak(nextPerfectStreak);
       if (ecartCalc === 0) perfectInSessionRef.current += 1;
 
-      triggerHaptic(ecartCalc);
-      playRevealSound(ecartCalc);
+      triggerHaptic(ecartEff);
+      playRevealSound(ecartEff);
 
       if (!animsReduced) {
-        if (ecartCalc === 0) {
+        if (ecartEff === 0) {
           setConfettiIntensity('high');
           setConfettiTrigger(true);
           setTimeout(() => setConfettiTrigger(false), 3000);
@@ -455,11 +460,11 @@ export default function GameScreen({ route, navigation }: Props) {
 
       setRoundScore(score);
       setRoundEcart(ecartCalc);
-      setRoundLabel(getScoreLabel(ecartCalc));
+      setRoundLabel(getScoreLabel(ecartEff));
       setRoundElapsedSec(elapsedSec);
       setRoundSpeedBonus(speedBonusApplied);
       setRoundLifeLost(lifeLost);
-      setLinkColor(getScoreColor(ecartCalc));
+      setLinkColor(getScoreColor(ecartEff));
       setStreak(newStreak);
       setMaxStreak(newMaxStreak);
       setTotalScore(newTotal);

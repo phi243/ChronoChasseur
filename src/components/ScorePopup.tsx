@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Text, Animated, TouchableOpacity, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
-import { getStreakMultiplier, formatYearSpan, ERROR_ECART, STREAK_BONUS_1, type HintType } from '../utils/scoring';
+import { getStreakMultiplier, formatYearSpan, ERROR_ECART, STREAK_BONUS_1, eraTolerance, type HintType } from '../utils/scoring';
 import { formatYear } from '../constants/game';
 import { useT } from '../i18n/LanguageContext';
 import { areAnimationsReduced } from '../services/settingsService';
@@ -137,13 +137,18 @@ export default function ScorePopup({
             </View>
           </View>
           {!compact && <Text style={[styles.compareHint, { color: colors.textDim }]}>{t('game.compareHint')}</Text>}
+          {eraTolerance(trueYear) > 1 && ecart > 0 && (
+            <Text style={[styles.compareHint, { color: colors.textDim }]}>
+              {t('game.eraTolerance', { n: eraTolerance(trueYear).toLocaleString() })}
+            </Text>
+          )}
 
           <View style={styles.details}>
             {lifeLost && (
               <View style={[styles.detailBadge, styles.detailBadgeMalus, styles.pillRow]}>
                 <AppIcon name="heart-dislike" size={14} color="#712B13" />
                 <Text style={[styles.detailBadgeTxt, { color: '#712B13', flexShrink: 1 }]}>
-                  {t('game.lifeLost', { n: ERROR_ECART })}
+                  {t('game.lifeLost', { n: Math.round(ERROR_ECART * eraTolerance(trueYear)) })}
                   {livesLeft !== null ? ` · ${livesLeft > 0 ? t('game.livesLeft', { n: livesLeft }) : t('game.noLivesLeft')}` : ''}
                 </Text>
               </View>

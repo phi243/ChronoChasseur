@@ -4,9 +4,13 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
-import { getTopScores, getModeStats, HighScoreEntry, ModeStats } from '../services/highScoreService';
+import { getTopScores, getModeStats, getCustomRecords, HighScoreEntry, ModeStats, CustomRecord } from '../services/highScoreService';
+import { modeInfo } from '../constants/modes';
+import { parseSessionKey, withFilterLabel } from '../utils/gameFilters';
 import { useT, useLanguage } from '../i18n/LanguageContext';
 import EmptyState from '../components/EmptyState';
+import { getDailyBoard, myUid, DailyBoard } from '../services/dailyOnlineService';
+import { getLanguagePref } from '../services/settingsService';
 
 /** Couleurs du podium (or, argent, bronze). */
 const RANK_COLORS: Record<number, string> = { 1: '#C9A227', 2: '#9AA3AE', 3: '#B07A4A' };
@@ -20,6 +24,8 @@ const MODE_KEYS: { key: string; tabKey: string; color: string }[] = [
   { key: 'avantapres', tabKey: 'modes.avantApres.name',   color: '#B03A6B' },
   { key: 'img_epoque', tabKey: 'modes.imgEpoch.name',     color: '#1F7A8C' },
   { key: 'img_quiz',   tabKey: 'modes.imgQuiz.name',      color: '#9A4F96' },
+  // Records « À la carte » : un par jeu et par filtre (thème, siècle, pays).
+  { key: 'custom',     tabKey: 'play.custom',             color: '#085041' },
 ];
 
 const LOCALE_FOR_LANG: Record<string, string> = {
@@ -49,12 +55,33 @@ export default function LeaderboardScreen() {
 
   const [activeMode, setActiveMode] = useState<string>('marathon');
   const [scores, setScores] = useState<HighScoreEntry[]>([]);
+  const [custom, setCustom] = useState<CustomRecord[]>([]);
   const [stats, setStats] = useState<ModeStats | null>(null);
   const [loading, setLoading] = useState(true);
+  /** Onglet Quotidien : mes scores, ou le classement commun du jour. */
+  const [dailyView, setDailyView] = useState<'mine' | 'world'>('mine');
+  const [board, setBoard] = useState<DailyBoard | null | 'loading'>('loading');
+
+  const loadBoard = async () => {
+    setBoard('loading');
+    try {
+      setBoard(await getDailyBoard(getLanguagePref()));
+    } catch {
+      setBoard(null);
+    }
+  };
+  useEffect(() => {
+    if (activeMode === 'quotidien' && dailyView === 'world') loadBoard();
+  }, [activeMode, dailyView]);
 
   const refresh = async (mode: string) => {
     setLoading(true);
     try {
+      if (mode === 'custom') {
+        setCustom(await getCustomRecords());
+        setStats(null);
+        return;
+      }
       const [s, st] = await Promise.all([
         getTopScores(mode, 10),
         getModeStats(mode),
@@ -96,6 +123,82 @@ export default function LeaderboardScreen() {
     );
   };
 
+  const renderCustom = ({ item, index }: { item: CustomRecord; index: number }) => {
+    const { mode, filters } = parseSessionKey(item.key);
+    const info = modeInfo(mode);
+    const podium = RANK_COLORS[index + 1];
+    return (
+      <View style={[styles.row, { backgroundColor: colors.surface, borderColor: colors.border, borderLeftColor: info.color, borderLeftWidth: 4 }]}>
+        <View style={[styles.rankCircle, podium ? { backgroundColor: podium, borderColor: podium } : { borderColor: colors.border }]}>
+          <Text style={[styles.rankTxt, { color: podium ? '#fff' : colors.textDim }]}>{index + 1}</Text>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.customTitle, { color: colors.text }]} numberOfLines={1}>
+            {withFilterLabel(t(info.labelKey), filters, t)}
+          </Text>
+          <Text style={[styles.rowSub, { color: colors.textDim }]}>
+            {t('leaderboard.customSub', { n: item.games })}
+            {item.bestStreak > 0 ? ` · ${t('leaderboard.streakShort', { n: item.bestStreak })}` : ''}
+            {item.lastDate ? ` · ${formatDate(item.lastDate, locale)}` : ''}
+          </Text>
+        </View>
+        <Text style={[styles.score, { color: info.color }]}>{item.best.toLocaleString(locale)}</Text>
+      </View>
+    );
+  };
+
+  const uid = myUid();
+  const renderBoard = () => {
+    if (board === 'loading') {
+      return <View style={styles.loader}><ActivityIndicator color={colors.primary} /></View>;
+    }
+    if (!board) {
+      return <EmptyState icon="cloud-offline-outline" title={t('leaderboard.dailyOfflineTitle')} description={t('leaderboard.dailyOfflineDesc')} />;
+    }
+    if (board.top.length === 0) {
+      return <EmptyState icon="calendar-outline" title={t('leaderboard.dailyEmptyTitle')} description={t('leaderboard.dailyEmptyDesc')} />;
+    }
+    const meInTop = board.top.some((r) => r.uid === uid);
+    return (
+      <FlatList
+        data={board.top}
+        keyExtractor={(r) => r.uid}
+        renderItem={({ item, index }) => {
+          const podium = RANK_COLORS[index + 1];
+          const isMe = item.uid === uid;
+          return (
+            <View style={[styles.row, {
+              backgroundColor: colors.surface,
+              borderColor: isMe ? '#534AB7' : colors.border,
+              borderWidth: isMe ? 2 : 1,
+            }]}>
+              <View style={[styles.rankCircle, podium ? { backgroundColor: podium, borderColor: podium } : { borderColor: colors.border }]}>
+                <Text style={[styles.rankTxt, { color: podium ? '#fff' : colors.textDim }]}>{index + 1}</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.customTitle, { color: colors.text }]} numberOfLines={1}>
+                  {item.pseudo}{isMe ? ` ${t('multiplayer.youTag')}` : ''}
+                </Text>
+                <Text style={[styles.rowSub, { color: colors.textDim }]}>{t('leaderboard.dailyCards', { n: item.events })}</Text>
+              </View>
+              <Text style={[styles.score, { color: '#534AB7' }]}>{item.score.toLocaleString(locale)}</Text>
+            </View>
+          );
+        }}
+        ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+        contentContainerStyle={styles.list}
+        ListHeaderComponent={(
+          <Text style={[styles.boardHead, { color: colors.textDim }]}>
+            {board.me
+              ? t('leaderboard.dailyMyRank', { rank: board.me.rank, total: board.total })
+              : t('leaderboard.dailyNotPlayed', { total: board.total })}
+            {board.me && !meInTop ? ` · ${board.me.score.toLocaleString(locale)} pts` : ''}
+          </Text>
+        )}
+      />
+    );
+  };
+
   return (
     <View style={[styles.safe, { backgroundColor: colors.background }]}>
       <StatusBar barStyle="light-content" backgroundColor={colors.primary} />
@@ -125,6 +228,33 @@ export default function LeaderboardScreen() {
         })}
       </View>
 
+      {activeMode === 'quotidien' && (
+        <View style={[styles.segment, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+          {(['mine', 'world'] as const).map((v) => {
+            const on = dailyView === v;
+            return (
+              <TouchableOpacity
+                key={v}
+                style={[styles.segmentBtn, on && { backgroundColor: '#534AB7' }]}
+                onPress={() => setDailyView(v)}
+                activeOpacity={0.8}
+              >
+                <Text style={{ color: on ? '#fff' : colors.text, fontWeight: on ? '700' : '500', fontSize: 13 }}>
+                  {v === 'mine' ? t('leaderboard.dailyMine') : t('leaderboard.dailyWorld')}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
+
+      {activeMode === 'quotidien' && dailyView === 'world' ? (
+        <>
+          <Text style={[styles.sectionTitle, { color: colors.textDim }]}>{t('leaderboard.dailyWorldTitle')}</Text>
+          {renderBoard()}
+        </>
+      ) : (
+      <>
       {stats && (
         <View style={[styles.statsCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <View style={styles.statCol}>
@@ -146,9 +276,23 @@ export default function LeaderboardScreen() {
         </View>
       )}
 
-      <Text style={[styles.sectionTitle, { color: colors.textDim }]}>{t('leaderboard.top10')}</Text>
+      <Text style={[styles.sectionTitle, { color: colors.textDim }]}>
+        {activeMode === 'custom' ? t('leaderboard.customTitle') : t('leaderboard.top10')}
+      </Text>
 
-      {loading ? (
+      {activeMode === 'custom' && !loading ? (
+        custom.length === 0 ? (
+          <EmptyState icon="options-outline" title={t('leaderboard.customEmptyTitle')} description={t('leaderboard.customEmptyDesc')} />
+        ) : (
+          <FlatList
+            data={custom}
+            keyExtractor={(c) => c.key}
+            renderItem={renderCustom}
+            ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+            contentContainerStyle={styles.list}
+          />
+        )
+      ) : loading ? (
         <View style={styles.loader}>
           <ActivityIndicator color={colors.primary} />
         </View>
@@ -167,6 +311,8 @@ export default function LeaderboardScreen() {
           ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
           contentContainerStyle={styles.list}
         />
+      )}
+      </>
       )}
     </View>
   );
@@ -200,6 +346,10 @@ const styles = StyleSheet.create({
   rankCircle: { width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   rankTxt: { fontSize: 15, fontWeight: '800' },
   score:   { fontSize: 16, fontWeight: '800' },
+  customTitle: { fontSize: 15, fontWeight: '800' },
+  segment: { flexDirection: 'row', marginHorizontal: 16, marginTop: 12, borderRadius: 999, borderWidth: 1, padding: 3 },
+  segmentBtn: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 999 },
+  boardHead: { fontSize: 13, fontWeight: '600', marginBottom: 10 },
   rowSub:  { fontSize: 11, marginTop: 2 },
 
   loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },

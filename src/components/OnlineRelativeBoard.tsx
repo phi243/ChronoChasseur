@@ -101,7 +101,7 @@ export default function OnlineRelativeBoard({
           <View style={[styles.banner, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <AppIcon name={oppLast.correct ? 'checkmark-circle' : 'close-circle'} size={16} color={oppLast.correct ? '#2E8B3E' : '#C0392B'} />
             <Text style={[styles.bannerTxt, { color: colors.textDim }]}>
-              {oppLast.correct ? t('duo.oppRight', { n: oppLast.points }) : t('duo.oppWrong')}
+              {oppLast.passed ? t('multiplayer.game.turnPassed') : oppLast.correct ? t('duo.oppRight', { n: oppLast.points }) : t('duo.oppWrong')}
             </Text>
           </View>
         )}
@@ -147,7 +147,9 @@ export default function OnlineRelativeBoard({
   const reveal = revealMove && revealIndex >= 0 ? {
     ok: revealMove.correct,
     index: revealIndex,
-    headline: revealMove.by === role
+    headline: revealMove.passed
+      ? t('multiplayer.game.turnPassed')
+      : revealMove.by === role
       ? (revealMove.correct ? t('frise.right', { n: revealMove.points }) : t('frise.wrong', { year: formatYear(revealCard!.year) }))
       : (revealMove.correct ? t('duo.oppPlacedRight', { n: revealMove.points }) : t('duo.oppPlacedWrong', { year: formatYear(revealCard!.year) })),
     action: revealMove.by === role ? { label: t('gallery.continue'), onPress: () => { setShownMove(null); setSending(false); } } : undefined,

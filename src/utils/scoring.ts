@@ -13,6 +13,26 @@ export function calculateScore(ecart: number): number {
   return 50;
 }
 
+/**
+ * Tolérance selon l'époque : 50 ans d'écart pour un événement de l'Égypte
+ * ancienne ne valent pas 50 ans d'écart au XXᵉ siècle (on connaît moins
+ * précisément ces dates, et la frise y est plus serrée). Le barème (points,
+ * série, vies, appréciation) utilise l'écart divisé par ce facteur ; l'écart
+ * réel reste affiché tel quel.
+ */
+export function eraTolerance(year: number): number {
+  if (year < -1000) return 4;
+  if (year < 0) return 3;
+  if (year < 1000) return 2;
+  if (year < 1500) return 1.5;
+  return 1;
+}
+
+/** Écart « au barème » : écart réel divisé par la tolérance de l'époque. */
+export function effectiveEcart(ecart: number, year: number): number {
+  return Math.round(ecart / eraTolerance(year));
+}
+
 /** Écart maximal (en années) pour qu'un placement prolonge la série. */
 export const STREAK_MAX_ECART = 20;
 /** Série à partir de laquelle le bonus ×1.5 s'applique. */

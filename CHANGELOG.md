@@ -1,5 +1,16 @@
 # Journal des versions — Chrono-Chasseur
 
+## 1.12.0 (build 44)
+
+- **Défi du jour : un classement en ligne**. Tous les joueurs d'une même langue reçoivent les mêmes 7 cartes ; le score s'inscrit une fois au classement du jour (Classements → Quotidien → « Aujourd'hui, en ligne »), avec son rang. Sans connexion, le défi reste local, comme avant.
+- **Course en ligne** (nouveau mode, et « Sprint » à la carte en ligne) : 90 s, les mêmes cartes pour les deux joueurs, en même temps, chacun à son rythme. La progression et le score de l'adversaire s'affichent en direct.
+- **Fini les parties en ligne bloquées** : quand l'adversaire ne joue plus depuis une minute, on peut passer son tour (0 point pour lui). Le joueur actif est prévenu 20 s avant.
+- **Points ajustés à l'époque** : pour les événements anciens, la précision attendue est moins stricte (×1,5 avant 1500, ×2 avant l'an 1000, ×3 avant notre ère, ×4 avant -1000). La fenêtre de résultat le signale.
+- **Records À la carte** : chaque combinaison jeu + filtre (« Marathon · Sport », « Sprint · XVIIIe siècle »…) a son propre record, visible dans un nouvel onglet des Classements.
+- **Catégories plus justes** : la Politique a désormais ses propres mots-clés (élections, traités, constitutions…) au lieu d'être la catégorie par défaut, et le type d'événement donné par Wikidata (bataille, séisme, élection…) prime sur les mots du texte.
+- **À la carte et Avec des amis** : les étapes se suivent dans la même fenêtre (plus d'écran d'accueil entraperçu entre les deux), avec une flèche pour revenir en arrière.
+- **Plus fluide** : le téléchargement des événements laisse respirer l'interface (moins d'à-coups pendant la mise à jour).
+
 ## 1.11.0 (build 43)
 
 - **Nouveau tutoriel guidé**, en 8 chapitres à faire dans l'ordre que l'on veut :

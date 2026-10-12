@@ -229,6 +229,7 @@ export default function HomeScreen() {
     color: MODE_INFO[g].color,
     title: t(MODE_INFO[g].labelKey),
     desc: t(GAME_DESC[g]),
+    step: true,
     onPress: () => { setCustomGame(g); setSheet('customFilter'); },
   }));
   // Étape 2 : les événements (tous, un thème, un siècle ou un pays).
@@ -250,7 +251,7 @@ export default function HomeScreen() {
     }
   };
   const friendsOptions: SheetOption[] = [
-    { key: 'duel', icon: 'phone-portrait-outline', color: MODE_INFO.duel.color, title: t('play.friendsLocal'), desc: t('modes.duel.desc'), onPress: () => setSheet('duo') },
+    { key: 'duel', icon: 'phone-portrait-outline', color: MODE_INFO.duel.color, title: t('play.friendsLocal'), desc: t('modes.duel.desc'), step: true, onPress: () => setSheet('duo') },
     { key: 'online', icon: 'globe-outline', color: '#A04D1F', title: t('play.friendsOnline'), desc: t('home.multiplayerSub'), onPress: () => navigation.navigate('MultijoueurAccueil') },
   ];
 
@@ -666,19 +667,14 @@ export default function HomeScreen() {
       </View>
       </TutorialTarget>
 
+      {/* À la carte : une seule fenêtre, deux étapes (le jeu, puis les événements). */}
       <OptionSheet
-        visible={sheet === 'custom'}
-        title={t('play.custom')}
-        subtitle={t('duo.chooseMode')}
-        options={customOptions}
+        visible={sheet === 'custom' || (sheet === 'customFilter' && !!customGame)}
+        title={sheet === 'customFilter' && customGame ? t(MODE_INFO[customGame].labelKey) : t('play.custom')}
+        subtitle={sheet === 'customFilter' ? t('custom.chooseFilter') : t('duo.chooseMode')}
+        options={sheet === 'customFilter' ? customFilterOptions : customOptions}
         onClose={() => setSheet(null)}
-      />
-      <OptionSheet
-        visible={sheet === 'customFilter' && !!customGame}
-        title={customGame ? t(MODE_INFO[customGame].labelKey) : ''}
-        subtitle={t('custom.chooseFilter')}
-        options={customFilterOptions}
-        onClose={() => setSheet(null)}
+        onBack={sheet === 'customFilter' ? () => setSheet('custom') : undefined}
       />
       <PlayChoiceModal
         visible={customPlayAll && !!customGame}
@@ -697,19 +693,14 @@ export default function HomeScreen() {
         options={galleryOptions}
         onClose={() => setImgMode(null)}
       />
+      {/* Avec des amis : une seule fenêtre, deux étapes (où jouer, puis le jeu sur ce téléphone). */}
       <OptionSheet
-        visible={sheet === 'duo'}
-        title={t('play.friendsLocal')}
-        subtitle={t('duo.chooseMode')}
-        options={duoOptions}
+        visible={sheet === 'friends' || sheet === 'duo'}
+        title={sheet === 'duo' ? t('play.friendsLocal') : t('play.friends')}
+        subtitle={sheet === 'duo' ? t('duo.chooseMode') : t('play.friendsSub')}
+        options={sheet === 'duo' ? duoOptions : friendsOptions}
         onClose={() => setSheet(null)}
-      />
-      <OptionSheet
-        visible={sheet === 'friends'}
-        title={t('play.friends')}
-        subtitle={t('play.friendsSub')}
-        options={friendsOptions}
-        onClose={() => setSheet(null)}
+        onBack={sheet === 'duo' ? () => setSheet('friends') : undefined}
       />
     </SafeAreaView>
   );

@@ -82,6 +82,39 @@ export async function getModeStats(mode: string): Promise<ModeStats> {
   };
 }
 
+/** Record d'une combinaison « jeu + filtre » (parties À la carte). */
+export interface CustomRecord {
+  key: string;
+  best: number;
+  games: number;
+  bestStreak: number;
+  lastDate: string;
+}
+
+/**
+ * Records « À la carte » : meilleure partie de chaque combinaison jeu + filtre
+ * (clés `mode:filtre:valeur`, cf. utils/gameFilters), de la meilleure à la moins bonne.
+ */
+export async function getCustomRecords(limit = 40): Promise<CustomRecord[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{ mode: string; best: number | null; games: number | null; streak: number | null; last: string | null }>(
+    `SELECT mode, MAX(score) AS best, COUNT(*) AS games, MAX(streak_max) AS streak, MAX(date) AS last
+       FROM sessions
+      WHERE mode LIKE '%:%'
+      GROUP BY mode
+      ORDER BY best DESC
+      LIMIT ?`,
+    [limit],
+  );
+  return rows.map((r) => ({
+    key: r.mode,
+    best: r.best ?? 0,
+    games: r.games ?? 0,
+    bestStreak: r.streak ?? 0,
+    lastDate: r.last ?? '',
+  }));
+}
+
 /**
  * Stats globales (tous modes confondus).
  */

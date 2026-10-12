@@ -28,12 +28,14 @@ export function launchLocal(navigation: Nav, game: CustomGame, filters?: GameFil
 }
 
 /**
- * Salon en ligne. Le jeu en ligne se joue au tour par tour : Marathon, Sprint
- * et Entraînement libre deviennent le duel « Classique ». L'erreur éventuelle
- * est gérée par l'appelant.
+ * Salon en ligne. Sprint devient la Course (les deux joueurs en même temps,
+ * 90 s) ; Marathon et Entraînement libre deviennent le duel « Classique »
+ * (au tour par tour). L'erreur éventuelle est gérée par l'appelant.
  */
 export async function launchOnline(navigation: Nav, game: CustomGame, filters?: GameFilters): Promise<void> {
-  const roomMode = game === 'avantapres' || game === 'frise' || game === 'expert' ? game : 'classique';
+  const roomMode = game === 'avantapres' || game === 'frise' || game === 'expert'
+    ? game
+    : game === 'sprint' ? 'course' : 'classique';
   const pseudo = await getOrCreatePseudo();
   const res = await createRoom(pseudo, getLanguagePref(), roomMode, cleanFilters(filters));
   navigation.navigate('MultijoueurLobby', { code: res.code, role: 'host' });
@@ -44,5 +46,6 @@ export function onlineDescFor(game: string, t: (k: string, p?: any) => string): 
   if (game === 'avantapres') return t('duo.avantApresDesc');
   if (game === 'frise') return t('duo.friseDesc');
   if (game === 'expert') return t('duo.expertOnlineDesc');
+  if (game === 'sprint') return t('duo.raceOnlineDesc');
   return t('duo.classicOnlineDesc');
 }

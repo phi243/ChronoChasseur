@@ -1,8 +1,10 @@
+import { InteractionManager } from 'react-native';
 import { getDatabase } from '../database/init';
 import { END_YEAR } from '../constants/game';
 import { extractCountry } from '../utils/country';
 import { getLanguagePref } from './settingsService';
 import { localDateString } from '../utils/date';
+import { shareDailyChallenge } from './dailyOnlineService';
 import { MONTHS } from '../utils/spoiler';
 
 /**
@@ -76,6 +78,11 @@ export interface WikiEvent {
   lang: WikiLang;
 }
 
+/** Rend la main à l'interface (touchers, animations) pendant un long traitement. */
+const yieldToUi = () => new Promise<void>((r) => setTimeout(r, 0));
+/** Attend la fin des animations / gestes en cours avant un gros travail en arrière-plan. */
+const afterInteractions = () => new Promise<void>((r) => { InteractionManager.runAfterInteractions(() => r()); });
+
 /**
  * Mots-clés de catégorie (multilingue : FR + EN + ES + TR + ZH), comparés sur
  * un texte en minuscules, sans accents (« ş » → « s », « ı » reste « ı »).
@@ -100,7 +107,7 @@ const CATEGORY_KEYWORDS: [string, string[]][] = [
     'invasion', 'invade', 'military coup', 'massacre', 'genocide', 'bombardment',
     'rebellion', 'revolt', 'uprising',
     'atomic bomb', 'armistice', 'peace treaty', 'surrender', 'revolution', 'troops',
-    'military', 'aircraft carrier',
+    'military', 'aircraft carrier', 'army', 'armies',
     'guerra', 'batalla', 'conflicto armado', 'asedio', 'invasion', 'invad',
     'golpe de estado', 'masacre', 'genocidio', 'bombardeo', 'bomba atomica',
     'rebelion', 'revuelta', 'levantamiento', 'sublevacion',
@@ -257,7 +264,90 @@ const CATEGORY_KEYWORDS: [string, string[]][] = [
     '工业', '工厂', '工会', '罢工',
     '經濟', '貿易', '市場', '貨幣', '銀行', '通貨膨脹', '工業', '工廠', '工會', '罷工',
   ]],
+  ['politique', [
+    // Sans ces mots, « élu président » n'avait aucun indice et un détail du
+    // texte (« ancien footballeur ») emportait la catégorie.
+    'election', 'elu$', 'elue$', 'president', 'premier ministre', 'gouvernement',
+    'parlement', 'assemblee nationale', 'senat', 'constitution', 'referendum',
+    // Pas « roi », « empereur » : ces titres reviennent dans les récits de bataille.
+    'independance', 'traite$', 'couronnement', 'sacre$', 'abdique', 'abdication',
+    'proclame', 'republique',
+    'annexion', 'annexe', 'dynastie', 'ministre', 'depute',
+    'elected', 'election', 'president', 'prime minister', 'government', 'parliament',
+    'senate', 'constitution', 'referendum', 'independence', 'treaty', 'crowned',
+    'coronation', 'abdicate', 'republic', 'annex',
+    'dynasty', 'minister',
+    'eleccion', 'elegido', 'presidente', 'primer ministro', 'gobierno', 'parlamento',
+    'senado', 'constitucion', 'independencia', 'tratado', 'coronado', 'abdica',
+    'republica', 'dinastia', 'ministro',
+    'seçim', 'seçildi', 'cumhurbaşkanı', 'başbakan', 'hükümet', 'meclis', 'anayasa',
+    'referandum', 'bağımsızlık', 'antlaşma', 'cumhuriyet', 'hanedan', 'bakan',
+    '选举', '当选', '总统', '首相', '总理', '政府', '议会', '宪法', '公投', '独立',
+    '条约', '加冕', '退位', '共和国', '王朝',
+    '選舉', '當選', '總統', '議會', '憲法', '條約', '獨立',
+  ]],
 ];
+
+/**
+ * Nature de l'article principal dans Wikidata (propriété « nature de
+ * l'élément », P31) → catégorie. Identifiants vérifiés un à un ; un indice
+ * Wikidata pèse plus que quelques mots-clés.
+ */
+const WIKIDATA_TYPE_CATEGORY: Record<string, string> = {
+  // Guerres
+  Q178561: 'guerres', Q198: 'guerres', Q188055: 'guerres', Q645883: 'guerres',
+  Q1261499: 'guerres', Q8465: 'guerres', Q350604: 'guerres', Q124734: 'guerres',
+  Q10931: 'guerres', Q45382: 'guerres', Q3199915: 'guerres', Q831663: 'guerres',
+  Q2001676: 'guerres',
+  // Catastrophes, accidents, attentats
+  Q2223653: 'desastre', Q217327: 'desastre', Q7944: 'desastre', Q8065: 'desastre',
+  Q3839081: 'desastre', Q744913: 'desastre', Q168983: 'desastre', Q8068: 'desastre',
+  Q8070: 'desastre', Q7692360: 'desastre', Q12184: 'desastre', Q44512: 'desastre',
+  Q1078765: 'desastre', Q21480300: 'desastre', Q179057: 'desastre', Q852190: 'desastre',
+  Q19354904: 'desastre', // attentat contre un avion de ligne
+  // Politique
+  Q40231: 'politique', Q131569: 'politique', Q43109: 'politique', Q3882219: 'politique',
+  // Exploration
+  Q2133344: 'exploration', Q5916: 'exploration', Q2401485: 'exploration',
+  // Art et culture
+  Q11424: 'art', Q7725634: 'art', Q482994: 'art', Q105543609: 'art', Q1004: 'art',
+  Q24856: 'art', Q3305213: 'art', Q838948: 'art', Q47461344: 'art', Q860861: 'art',
+  Q8261: 'art', Q1344: 'art', Q17537576: 'art',
+  // Sport
+  Q27020041: 'sport', Q16510064: 'sport', Q13406554: 'sport', Q5389: 'sport',
+  Q1478437: 'sport', Q1344963: 'sport', Q1079023: 'sport',
+  // Religion
+  Q16970: 'religion', Q2977: 'religion', Q44613: 'religion', Q51645: 'religion',
+  Q2061186: 'religion',
+};
+
+/** Poids d'un indice Wikidata (une phrase avec deux mots-clés en vaut 6). */
+const WIKIDATA_WEIGHT = 7;
+
+/**
+ * Catégories Wikidata d'un lot d'articles (une seule requête SPARQL par jour
+ * téléchargé). Hors connexion, lente ou en erreur : carte vide, on garde les
+ * mots-clés.
+ */
+async function fetchWikidataCategories(qids: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const valid = [...new Set(qids.filter((q) => /^Q\d+$/.test(q)))];
+  if (valid.length === 0) return out;
+  const query = `SELECT ?item ?type WHERE { VALUES ?item { ${valid.map((q) => `wd:${q}`).join(' ')} } ?item wdt:P31 ?type . }`;
+  try {
+    const res = await withTimeout(fetch(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(query)}`, {
+      headers: { 'User-Agent': USER_AGENT, 'Api-User-Agent': USER_AGENT, Accept: 'application/sparql-results+json' },
+    }).then((r) => (r.ok ? r.json() : null)).catch(() => null), 6000, null);
+    const rows: any[] = res?.results?.bindings ?? [];
+    for (const row of rows) {
+      const item = String(row?.item?.value ?? '').split('/').pop() ?? '';
+      const type = String(row?.type?.value ?? '').split('/').pop() ?? '';
+      const cat = WIKIDATA_TYPE_CATEGORY[type];
+      if (item && cat && !out.has(item)) out.set(item, cat);
+    }
+  } catch {}
+  return out;
+}
 
 /** Minuscules sans accents, apostrophes unifiées. */
 function foldForCategory(s: string): string {
@@ -363,13 +453,13 @@ const CATEGORY_MIN_SCORE = 3;
  * l'extrait (« siège du diocèse », « attaque terroriste »…) ne l'emporte plus
  * sur la phrase elle-même. Indice trop faible : « politique ».
  */
-export function mapCategory(main: string, context = ''): string {
+export function mapCategory(main: string, context = '', wikidataCategory?: string): string {
   const mainHits = categoryHits(main);
   const ctxHits = context ? categoryHits(context.substring(0, CATEGORY_CONTEXT_CHARS)) : [];
   let best = 'politique';
   let bestScore = CATEGORY_MIN_SCORE - 1;
   CATEGORY_KEYS.forEach((key, i) => {
-    const score = mainHits[i] * 3 + (ctxHits[i] ?? 0);
+    const score = mainHits[i] * 3 + (ctxHits[i] ?? 0) + (key === wikidataCategory ? WIKIDATA_WEIGHT : 0);
     if (score > bestScore) { best = key; bestScore = score; }
   });
   return best;
@@ -686,8 +776,14 @@ async function fetchEventsForDateAndLang(
 
     const out: WikiEvent[] = [];
     let secondaryFetches = 0;
+    // Nature des articles principaux (bataille, séisme, élection…) : un seul appel.
+    const wikidataCats = await fetchWikidataCategories(
+      allEvents.map((e: any) => String(pickMainPage(e)?.wikibase_item ?? '')),
+    );
 
     for (let i = 0; i < allEvents.length; i++) {
+      // Plus de cent événements par jour : l'app reste fluide pendant le tri.
+      if (i % 8 === 7) await yieldToUi();
       const evt = allEvents[i];
       const year: number | undefined = typeof evt?.year === 'number' ? evt.year : undefined;
       if (year === undefined) continue;
@@ -714,7 +810,8 @@ async function fetchEventsForDateAndLang(
       let truncated = desc;
       if (truncated.length > 3000) truncated = truncated.substring(0, 3000) + '…';
 
-      const category = mapCategory(`${title} ${text}`, splitEventDesc(truncated).extract);
+      const qid = String(pickMainPage(evt)?.wikibase_item ?? '');
+      const category = mapCategory(`${title} ${text}`, splitEventDesc(truncated).extract, wikidataCats.get(qid));
       const finalTitle = enrichTitle(title, truncated);
       const finalDesc = truncated;
 
@@ -775,8 +872,9 @@ async function storeWikiEvents(events: WikiEvent[]): Promise<void> {
  * v4 : titres « Liste de… » remplacés, catégories recalculées, « Le, » réparé.
  * v5 : « tempête » ne fait plus une catastrophe, « de a été » réparé.
  * v6 : « en mai et, » réparé, révoltes rangées en Guerres.
+ * v7 : mots-clés « Politique » (élection, traité, couronnement…).
  */
-const CLEANUP_VERSION = '6';
+const CLEANUP_VERSION = '7';
 const CLEANUP_SETTING_KEY = 'wiki_cleanup_version';
 
 let _cleanupPromise: Promise<void> | null = null;
@@ -927,6 +1025,7 @@ async function fillEventsForLang(
 
   let fetched = 0;
   for (const dateStr of dates) {
+    await afterInteractions();
     const [month, day] = dateStr.split('-').map(Number);
     const events = await fetchEventsForDateAndLang(month, day, lang);
     await storeWikiEvents(events);
@@ -996,6 +1095,7 @@ async function topUpEvents(lang: WikiLang, maxDates: number): Promise<number> {
   const db = await getDatabase();
   let added = 0;
   for (const dateStr of await pickUnfetchedDates(lang, maxDates)) {
+    await afterInteractions();
     const [month, day] = dateStr.split('-').map(Number);
     const events = await fetchEventsForDateAndLang(month, day, lang);
     if (events.length === 0) continue; // hors connexion ou réponse vide : on réessaiera
@@ -1067,6 +1167,7 @@ export async function forceFetchMoreForLang(
 
   let added = 0;
   for (const dateStr of dates) {
+    await afterInteractions();
     const [month, day] = dateStr.split('-').map(Number);
     const events = await fetchEventsForDateAndLang(month, day, lang);
     await storeWikiEvents(events);
@@ -1123,6 +1224,7 @@ export async function loadMoreEventsForCountry(
       dateStr = `${month}-${day}`;
     }
 
+    await afterInteractions();
     const [month, day] = dateStr.split('-').map(Number);
     const events = await fetchEventsForDateAndLang(month, day, lang);
     await storeWikiEvents(events);
@@ -1290,9 +1392,14 @@ export async function fetchTodayChallenge(
     }
   }
 
+  // Défi commun : si un autre joueur a déjà publié celui du jour, on joue le
+  // même (classement partagé) ; sinon on publie le nôtre. Hors ligne : local.
+  const shared = await withTimeout(shareDailyChallenge(today, lang, result), 6000, null);
+  const final = shared ?? result;
+
   await db.withTransactionAsync(async () => {
-    for (let i = 0; i < result.length; i++) {
-      const ev = result[i];
+    for (let i = 0; i < final.length; i++) {
+      const ev = final[i];
       await db.runAsync(
         `INSERT OR REPLACE INTO daily_events
           (id, title, desc, year, category, difficulty, source, date, lang)
@@ -1303,7 +1410,7 @@ export async function fetchTodayChallenge(
     }
   });
 
-  return result;
+  return final;
 }
 
 export async function hasPlayedTodayChallenge(): Promise<boolean> {
