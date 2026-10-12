@@ -1,5 +1,10 @@
 # Journal des versions — Chrono-Chasseur
 
+## 1.10.4 (build 41)
+
+- **Quelle époque ? : « Lire la suite » sur la carte de l'événement**. Le texte complet (énoncé et article Wikipédia) s'ouvre dans la fenêtre de lecture, dates masquées pendant la partie.
+- **« Lire la suite » fiable partout** : sur Android, un texte coupé n'était repéré que s'il était très long, si bien que le lien manquait parfois, par exemple sur l'écran de réponse de la Galerie. Le texte est désormais mesuré en entier.
+
 ## 1.10.3 (build 40)
 
 - **Avant ou après ? : chaque bonne réponse rend du temps**.

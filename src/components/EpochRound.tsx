@@ -102,7 +102,8 @@ export default function EpochRound({
         <View style={[styles.eventCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Text style={[styles.eventLbl, { color }]}>{t('gallery.eventLabel').toUpperCase()}</Text>
           <ExpandableText
-            text={maskYearHints(event, card.year)}
+            text={maskYearHints(card.text, card.year)}
+            title={t('gallery.eventLabel')}
             lines={compact ? 2 : 3}
             style={[styles.eventTxt, { color: colors.text }]}
             accent={color}

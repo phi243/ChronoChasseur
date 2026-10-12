@@ -28,20 +28,27 @@ export default function ExpandableText({
   const { colors } = useTheme();
   const t = useT();
   const { height } = useWindowDimensions();
-  const [truncated, setTruncated] = useState(false);
+  const [fullLines, setFullLines] = useState(0);
   const [open, setOpen] = useState(false);
   const color = accent ?? colors.primary;
   if (!text) return null;
+  // Sur Android, un texte limité à N lignes ne signale que les lignes visibles :
+  // on mesure donc une copie invisible, non limitée, de même largeur.
   // Repli si la mesure n'est pas disponible : estimation par la longueur.
-  const showLink = truncated || text.length > lines * 55;
+  const showLink = fullLines > lines || text.length > lines * 55;
 
   return (
     <View>
       <Text
-        style={style}
-        numberOfLines={lines}
-        onTextLayout={(e) => setTruncated(e.nativeEvent.lines.length > lines)}
+        style={[style, styles.measure]}
+        onTextLayout={(e) => setFullLines(e.nativeEvent.lines.length)}
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
+        pointerEvents="none"
       >
+        {text}
+      </Text>
+      <Text style={style} numberOfLines={lines}>
         {text}
       </Text>
       {showLink && (
@@ -78,6 +85,7 @@ export default function ExpandableText({
 }
 
 const styles = StyleSheet.create({
+  measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
   link: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 2, marginTop: 4, paddingVertical: 2 },
   linkTxt: { fontSize: 13, fontWeight: '700' },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', alignItems: 'center', padding: 20 },
