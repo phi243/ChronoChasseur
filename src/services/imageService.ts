@@ -16,9 +16,14 @@
  *     catégorie de l'événement, des mots-clés et les catégories Commons) :
  *     masquées tant que le joueur ne les active pas dans les Réglages.
  *
- * Hors connexion sans alourdir l'app : on prépare une réserve d'environ
- * 60 images jamais jouées (≈ 5 Mo), et on n'en conserve jamais plus de 160 par
- * langue (≈ 13 Mo) : les plus jouées sont supprimées en premier.
+ * En ligne, chaque partie puise dans tout Wikipédia : de nouveaux jours de
+ * l'année sont explorés au lancement et les images s'affichent directement
+ * depuis Commons (`drawImagesForPlay`).
+ *
+ * Hors connexion seulement, sans alourdir l'app : on garde une réserve
+ * d'environ 60 images jamais jouées (≈ 5 Mo), jamais plus de 160 par langue
+ * (≈ 13 Mo) : les plus jouées sont supprimées en premier. Les parties en ligne
+ * prennent d'abord des images non téléchargées pour préserver cette réserve.
  *
  * Leurres de « Que montre l'image ? » : chaque fiche connaît la nature de son
  * sujet (Wikidata : « humain » + métier, « sonde spatiale », « cathédrale »…)
@@ -30,7 +35,8 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { getDatabase } from '../database/init';
 import { END_YEAR, ERAS } from '../constants/game';
 import {
-  USER_AGENT, feedUrl, mapCategory, pickMainPage, cleanText, isDateLikeTitle, type WikiLang,
+  USER_AGENT, feedUrl, mapCategory, pickMainPage, cleanText, isDateLikeTitle, isWikipediaReachable, withTimeout,
+  type WikiLang,
 } from './wikiEventsService';
 import { showsSensitiveImages } from './settingsService';
 
@@ -46,6 +52,8 @@ const DATES_PER_RUN = 4;
 const DOWNLOADS_PER_RUN = 30;
 const THUMB_WIDTH = 500;
 const IMG_DIR = `${FileSystem.documentDirectory ?? ''}gallery/`;
+/** Images de la partie en cours (en ligne) : cache temporaire, vidé à chaque partie. */
+const LIVE_DIR = `${FileSystem.cacheDirectory ?? ''}gallery-live/`;
 
 export interface GalleryCard {
   id: string;
@@ -218,16 +226,17 @@ async function fetchCommonsInfo(files: string[]): Promise<Map<string, CommonsInf
 /** Nature de chaque sujet (Wikidata) : classe (P31) et, pour une personne, son métier (P106). */
 async function fetchWikidataKinds(qids: string[]): Promise<Map<string, { klass: string; occ: string }>> {
   const out = new Map<string, { klass: string; occ: string }>();
-  for (let i = 0; i < qids.length; i += 50) {
-    const batch = qids.slice(i, i + 50);
-    if (batch.length === 0) continue;
+  const batches: string[][] = [];
+  for (let i = 0; i < qids.length; i += 60) batches.push(qids.slice(i, i + 60));
+  // Lots en parallèle (une partie entière d'un coup), trois à la fois.
+  const run = async (batch: string[]) => {
     const query = `SELECT ?item ?class ?occ WHERE { VALUES ?item { ${batch.map((q) => `wd:${q}`).join(' ')} }
       OPTIONAL { ?item wdt:P31 ?class } OPTIONAL { ?item wdt:P106 ?occ } }`;
     try {
       const res = await fetch(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(query)}`, {
         headers: { 'User-Agent': USER_AGENT, Accept: 'application/sparql-results+json' },
       });
-      if (!res.ok) continue;
+      if (!res.ok) return;
       const data = await res.json();
       for (const b of data?.results?.bindings ?? []) {
         const q = String(b.item?.value ?? '').split('/').pop() ?? '';
@@ -242,7 +251,8 @@ async function fetchWikidataKinds(qids: string[]): Promise<Map<string, { klass: 
     } catch {
       // Wikidata indisponible : la description seule servira à choisir les leurres
     }
-  }
+  };
+  for (let i = 0; i < batches.length; i += 3) await Promise.all(batches.slice(i, i + 3).map(run));
   return out;
 }
 
@@ -288,14 +298,14 @@ async function backfillKinds(lang: WikiLang): Promise<void> {
 }
 
 /** Ajoute à la réserve les images de quelques dates encore jamais explorées. */
-async function collectCards(lang: WikiLang): Promise<number> {
+async function collectCards(lang: WikiLang, nDates = DATES_PER_RUN): Promise<number> {
   const db = await getDatabase();
   const done = new Set(
     (await db.getAllAsync<{ date: string }>('SELECT date FROM image_fetched_dates WHERE lang = ?', [lang]))
       .map((r) => r.date),
   );
   const dates: { m: number; d: number; key: string }[] = [];
-  for (let tries = 0; tries < 200 && dates.length < DATES_PER_RUN; tries++) {
+  for (let tries = 0; tries < 200 && dates.length < nDates; tries++) {
     const m = 1 + Math.floor(Math.random() * 12);
     const d = 1 + Math.floor(Math.random() * new Date(2000, m, 0).getDate());
     const key = `${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
@@ -303,9 +313,9 @@ async function collectCards(lang: WikiLang): Promise<number> {
     dates.push({ m, d, key });
   }
   let added = 0;
-  for (const { m, d, key } of dates) {
+  await Promise.all(dates.map(async ({ m, d, key }) => {
     let cands: Candidate[] = [];
-    try { cands = await fetchCandidatesForDate(lang, m, d); } catch { continue; }
+    try { cands = await fetchCandidatesForDate(lang, m, d); } catch { return; }
     if (cands.length > 0) {
       const infos = await fetchCommonsInfo(cands.map((c) => c.file));
       const kinds = await fetchWikidataKinds([...new Set(cands.map((c) => c.qid).filter(Boolean))]);
@@ -326,7 +336,7 @@ async function collectCards(lang: WikiLang): Promise<number> {
       }
     }
     await db.runAsync('INSERT OR IGNORE INTO image_fetched_dates (date, lang) VALUES (?, ?)', [key, lang]);
-  }
+  }));
   return added;
 }
 
@@ -479,16 +489,17 @@ function rowToCard(r: any): GalleryCard {
 }
 
 /**
- * Images d'une partie : d'abord celles disponibles hors connexion et les
- * moins jouées ; `allowRemote` complète avec des images en ligne (multijoueur).
+ * Images d'une partie, les moins jouées d'abord. `online` : toutes les fiches
+ * connues, en commençant par celles qui ne sont pas téléchargées (la réserve
+ * hors connexion reste intacte) ; sinon uniquement les fichiers présents.
  */
-export async function drawImageCards(lang: WikiLang, count: number, allowRemote = false): Promise<GalleryCard[]> {
+export async function drawImageCards(lang: WikiLang, count: number, online = false): Promise<GalleryCard[]> {
   const db = await getDatabase();
   const rows = await db.getAllAsync<any>(
     `SELECT * FROM image_cards
-      WHERE lang = ? ${allowRemote ? '' : 'AND local_path IS NOT NULL'} ${sensitiveClause()}
-      ORDER BY (local_path IS NULL) ASC, played_count ASC, RANDOM() LIMIT ?`,
-    [lang, count * 2],
+      WHERE lang = ? ${online ? '' : 'AND local_path IS NOT NULL'} ${sensitiveClause()}
+      ORDER BY played_count ASC, (local_path IS NULL) ${online ? 'DESC' : 'ASC'}, RANDOM() LIMIT ?`,
+    [lang, count * 3],
   );
   // Pas deux fois la même année ni le même sujet dans une partie.
   const out: GalleryCard[] = [];
@@ -501,6 +512,58 @@ export async function drawImageCards(lang: WikiLang, count: number, allowRemote 
     if (out.length >= count) break;
   }
   return out;
+}
+
+/** Fiches jamais jouées et pas encore téléchargées (ce que les parties en ligne piochent). */
+async function countFreshRemote(lang: WikiLang): Promise<number> {
+  const db = await getDatabase();
+  const r = await db.getFirstAsync<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM image_cards
+      WHERE lang = ? AND played_count = 0 AND local_path IS NULL ${sensitiveClause()}`,
+    [lang],
+  );
+  return r?.n ?? 0;
+}
+
+/**
+ * Télécharge les images en ligne d'une partie dans un cache temporaire (avec
+ * l'identifiant de l'app, exigé par Wikimedia) : affichage immédiat pendant
+ * la partie. En cas d'échec, l'image reste chargée depuis Internet.
+ */
+async function cacheLiveImages(cards: GalleryCard[]): Promise<GalleryCard[]> {
+  if (!FileSystem.cacheDirectory) return cards;
+  await FileSystem.deleteAsync(LIVE_DIR, { idempotent: true }).catch(() => {});
+  await FileSystem.makeDirectoryAsync(LIVE_DIR, { intermediates: true }).catch(() => {});
+  const out = [...cards];
+  const queue = out.map((c, i) => ({ c, i })).filter(({ c }) => c.uri.startsWith('http'));
+  const worker = async () => {
+    for (let job = queue.shift(); job; job = queue.shift()) {
+      const dest = `${LIVE_DIR}${hash(job.c.id)}.jpg`;
+      try {
+        const res = await FileSystem.downloadAsync(job.c.uri, dest, { headers: { 'User-Agent': USER_AGENT } });
+        if (res.status === 200) out[job.i] = { ...job.c, uri: dest };
+      } catch {}
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  return out;
+}
+
+/**
+ * Images d'une partie (seul, à deux ou en ligne).
+ * En ligne : on pioche dans toutes les fiches connues, jamais jouées d'abord,
+ * et de nouveaux jours de l'année sont explorés sur Wikipédia à chaque partie
+ * (on attend seulement s'il ne reste presque plus de fiches neuves).
+ * Hors connexion : la réserve téléchargée.
+ */
+export async function drawImagesForPlay(lang: WikiLang, count: number): Promise<GalleryCard[]> {
+  const online = await isWikipediaReachable(lang);
+  if (online) {
+    const explore = collectCards(lang, 3).catch(() => 0);
+    if ((await countFreshRemote(lang)) < count * 2) await withTimeout(explore, 8000, 0);
+  }
+  const cards = await drawImageCards(lang, count, online);
+  return online ? withTimeout(cacheLiveImages(cards), 15000, cards) : cards;
 }
 
 export async function markImagesPlayed(ids: string[]): Promise<void> {
@@ -531,6 +594,24 @@ function tokens(text: string, lang: WikiLang): Set<string> {
   }
   return new Set(t.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !STOP.has(w)));
 }
+/** Nombre de mots d'un intitulé (caractères pour le chinois). */
+function wordCount(s: string, lang: WikiLang): number {
+  return lang === 'zh' ? Math.ceil(s.length / 2) : s.trim().split(/\s+/).length;
+}
+const HAS_NUMBER = /\d{2,}/;
+
+/**
+ * Intitulé affiché d'une proposition : sans la précision entre parenthèses de
+ * Wikipédia (« François Ier (roi de France) »), qui distinguerait une seule
+ * proposition des autres. Gardée seulement si deux propositions deviendraient
+ * identiques.
+ */
+export function quizLabels(subjects: string[]): string[] {
+  const short = subjects.map((s) => s.replace(/\s*[(（][^()（）]*[)）]\s*$/, '').trim() || s);
+  const dup = (i: number) => short.some((x, j) => j !== i && x.toLowerCase() === short[i].toLowerCase());
+  return short.map((x, i) => (dup(i) ? subjects[i] : x));
+}
+
 function similarity(a: Set<string>, b: Set<string>): number {
   if (a.size === 0 || b.size === 0) return 0;
   let inter = 0;
@@ -555,6 +636,12 @@ export async function pickDistractors(card: GalleryCard, lang: WikiLang, n = 3):
   const myKlass = me?.klass ?? '';
   const myOcc = me?.occupation ?? '';
   const truthEra = eraOfYear(card.year);
+  // Forme de la bonne réponse : les leurres doivent lui ressembler (longueur,
+  // présence d'un nombre), sinon l'intrus se repère sans regarder l'image.
+  const [mySubject] = quizLabels([card.subject]);
+  const myWords = wordCount(mySubject, lang);
+  const myHasNumber = HAS_NUMBER.test(mySubject);
+  const myBareSubject = tokens(mySubject.replace(/\d+/g, ' '), lang);
 
   const pool = await db.getAllAsync<{ subject: string; year: number; category: string; description: string | null; klass: string | null; occupation: string | null }>(
     `SELECT subject, year, category, description, klass, occupation FROM image_cards
@@ -566,6 +653,8 @@ export async function pickDistractors(card: GalleryCard, lang: WikiLang, n = 3):
   for (const r of pool) {
     const k = r.subject.trim().toLowerCase();
     if (!k || seen.has(k) || r.subject.length > 90 || isDateLikeTitle(r.subject)) continue;
+    // Même intitulé à l'année près (masquée en jeu) : impossible à départager.
+    if (similarity(myBareSubject, tokens(quizLabels([r.subject])[0].replace(/\d+/g, ' '), lang)) >= 0.7) continue;
     seen.add(k);
     const sameKlass = !!myKlass && r.klass === myKlass;
     // Jamais une personne face à un lieu ou un objet (et inversement) : trop facile.
@@ -573,7 +662,10 @@ export async function pickDistractors(card: GalleryCard, lang: WikiLang, n = 3):
     const sameOcc = !!myOcc && r.occupation === myOcc;
     // Nature inconnue (fiche pas encore enrichie) : moins sûre, passe après les autres.
     const unknownKind = !!myKlass && !r.klass;
-    const score = (humanMismatch ? -6 : 0) + (unknownKind ? -1.5 : 0)
+    const [label] = quizLabels([r.subject]);
+    const shapeGap = Math.min(2, 0.5 * Math.abs(wordCount(label, lang) - myWords))
+      + (HAS_NUMBER.test(label) !== myHasNumber ? 1.5 : 0);
+    const score = (humanMismatch ? -6 : 0) + (unknownKind ? -1.5 : 0) - shapeGap
       + (sameOcc ? 4 : 0)
       + (sameKlass ? 3 : 0)
       + 4 * similarity(myTokens, tokens(r.description ?? '', lang))
@@ -632,13 +724,261 @@ export async function clearImageStorage(): Promise<void> {
 
 export interface QuizData { choices: SubjectChoice[]; answer: number; eraChoices: string[] }
 
-/** Propositions d'une manche de « Que montre l'image ? » (la bonne réponse mélangée aux leurres). */
-export async function prepareQuiz(card: GalleryCard, lang: WikiLang): Promise<QuizData> {
-  const distractors = await pickDistractors(card, lang, 3);
+function assembleQuiz(card: GalleryCard, distractors: SubjectChoice[]): QuizData {
   const choices = [{ subject: card.subject, year: card.year }, ...distractors].sort(() => Math.random() - 0.5);
   return {
     choices,
     answer: choices.findIndex((c) => c.subject === card.subject),
     eraChoices: pickEraChoices(card.year),
   };
+}
+
+/** Propositions d'une manche de « Que montre l'image ? » (la bonne réponse mélangée aux leurres). */
+export async function prepareQuiz(card: GalleryCard, lang: WikiLang): Promise<QuizData> {
+  return assembleQuiz(card, await pickDistractors(card, lang, 3));
+}
+
+// ===== Leurres en ligne : articles « semblables » de Wikipédia =====
+
+interface Similar { title: string; qid: string; description: string }
+
+const LIST_TITLE_RE = /^(liste|list|lista|listesi|列表|portail|portal)\b/i;
+const normTitle = (s: string) => quizLabels([s])[0].toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/[-\u2010\u2013_]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** Articles que Wikipédia juge proches du sujet (recherche « morelike »), du plus proche au moins proche. */
+async function fetchSimilarArticles(lang: WikiLang, title: string): Promise<Similar[]> {
+  const url = `https://${lang}.wikipedia.org/w/api.php?action=query&format=json&formatversion=2`
+    + `&generator=search&gsrsearch=${encodeURIComponent(`morelike:${title}`)}&gsrnamespace=0&gsrlimit=30`
+    + '&prop=pageprops|description&ppprop=wikibase_item';
+  let pages: any[] = [];
+  // Recherche coûteuse côté Wikipédia : parfois refusée quand le serveur est chargé, on réessaie une fois.
+  for (let attempt = 0; attempt < 2 && pages.length === 0; attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, 700));
+    const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT, 'Api-User-Agent': USER_AGENT } });
+    if (!res.ok) continue;
+    const data = await res.json();
+    pages = data?.query?.pages ?? [];
+  }
+  return pages
+    .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+    .map((p) => ({
+      title: cleanText(String(p.title ?? '')),
+      qid: /^Q\d+$/.test(String(p.pageprops?.wikibase_item ?? '')) ? String(p.pageprops.wikibase_item) : '',
+      description: cleanText(String(p.description ?? '')),
+    }))
+    .filter((p) => p.title);
+}
+
+/**
+ * Leurres de toutes les images d'une partie, choisis en ligne parmi les
+ * articles proches (un film face à d'autres films du même genre, un roi face
+ * à d'autres souverains…), puis triés par nature Wikidata : jamais une
+ * personne face à un lieu, et rien qui pourrait aussi correspondre à l'image
+ * sans être de même nature (l'acteur d'un film, par exemple).
+ */
+/** `fn` sur chaque élément, au plus `size` à la fois, résultats dans l'ordre. */
+async function inPool<T, R>(items: T[], size: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const lane = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(size, items.length) }, lane));
+  return out;
+}
+
+/** Identifiant Wikidata et description des articles demandés (une seule requête), par titre demandé. */
+async function fetchArticleInfo(lang: WikiLang, titles: string[]): Promise<Map<string, Similar>> {
+  const out = new Map<string, Similar>();
+  const want = [...new Set(titles)].slice(0, 50);
+  if (want.length === 0) return out;
+  const url = `https://${lang}.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&redirects=1`
+    + `&titles=${encodeURIComponent(want.join('|'))}&prop=pageprops|description&ppprop=wikibase_item`;
+  const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT, 'Api-User-Agent': USER_AGENT } });
+  if (!res.ok) return out;
+  const data = await res.json();
+  // Titre demandé → titre final (normalisation puis redirection).
+  const hop = new Map<string, string>();
+  for (const n of [...(data?.query?.normalized ?? []), ...(data?.query?.redirects ?? [])]) hop.set(String(n.from), String(n.to));
+  const byTitle = new Map<string, any>();
+  for (const p of data?.query?.pages ?? []) byTitle.set(String(p.title), p);
+  for (const t of want) {
+    let final = t;
+    for (let k = 0; k < 3 && hop.has(final); k++) final = hop.get(final)!;
+    const p = byTitle.get(final);
+    if (!p) continue;
+    out.set(t, {
+      title: final,
+      qid: /^Q\d+$/.test(String(p.pageprops?.wikibase_item ?? '')) ? String(p.pageprops.wikibase_item) : '',
+      description: cleanText(String(p.description ?? '')),
+    });
+  }
+  return out;
+}
+
+/** Natures, natures parentes, métiers et auteurs (compositeur, peintre, écrivain, réalisateur, architecte). */
+interface KindSets { classes: Set<string>; parents: Set<string>; occ: Set<string>; creators: Set<string> }
+
+/**
+ * Toutes les natures Wikidata de chaque élément (un sujet en a souvent
+ * plusieurs : « train de luxe » et « train international »), leurs natures
+ * parentes directes et les métiers des personnes.
+ */
+async function fetchKindSets(qids: string[]): Promise<Map<string, KindSets>> {
+  const out = new Map<string, KindSets>();
+  const batches: string[][] = [];
+  for (let i = 0; i < qids.length; i += 60) batches.push(qids.slice(i, i + 60));
+  const run = async (batch: string[]) => {
+    const query = `SELECT ?item ?class ?parent ?occ ?creator WHERE { VALUES ?item { ${batch.map((q) => `wd:${q}`).join(' ')} }
+      { ?item wdt:P31 ?class } UNION { ?item wdt:P31/wdt:P279 ?parent } UNION { ?item wdt:P106 ?occ }
+      UNION { ?item wdt:P170|wdt:P86|wdt:P50|wdt:P57|wdt:P84 ?creator } }`;
+    try {
+      const res = await fetch(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(query)}`, {
+        headers: { 'User-Agent': USER_AGENT, Accept: 'application/sparql-results+json' },
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const id = (v: any) => String(v?.value ?? '').split('/').pop() ?? '';
+      for (const b of data?.results?.bindings ?? []) {
+        const q = id(b.item);
+        const cur = out.get(q) ?? { classes: new Set<string>(), parents: new Set<string>(), occ: new Set<string>(), creators: new Set<string>() };
+        if (b.class) cur.classes.add(id(b.class));
+        if (b.parent) cur.parents.add(id(b.parent));
+        if (b.occ) cur.occ.add(id(b.occ));
+        if (b.creator) cur.creators.add(id(b.creator));
+        out.set(q, cur);
+      }
+    } catch {
+      // Wikidata indisponible : la description servira seule
+    }
+  };
+  for (let i = 0; i < batches.length; i += 3) await Promise.all(batches.slice(i, i + 3).map(run));
+  return out;
+}
+
+const overlaps = (a: Set<string>, b: Set<string>) => { for (const x of a) if (b.has(x)) return true; return false; };
+
+/**
+ * Proximité de nature entre la bonne réponse et un candidat :
+ * 3 = une nature en commun, 2 = natures parentes communes,
+ * 1 = descriptions proches, 0 = rien de commun, -1 = personne face à non-personne.
+ */
+function kindLevel(a: KindSets | undefined, b: KindSets | undefined, descSim: number): number {
+  if (a && b && a.classes.size > 0 && b.classes.size > 0) {
+    if (a.classes.has('Q5') !== b.classes.has('Q5')) return -1;
+    if (overlaps(a.classes, b.classes)) return 3;
+    if (overlaps(a.parents, b.parents) || overlaps(a.classes, b.parents) || overlaps(a.parents, b.classes)) return 2;
+  }
+  return descSim >= 0.2 ? 1 : 0;
+}
+
+/**
+ * Leurres de toutes les images d'une partie, choisis en ligne parmi les
+ * articles que Wikipédia juge proches (un western face à d'autres westerns,
+ * un train face à d'autres trains), puis filtrés par nature Wikidata : jamais
+ * une personne face à un lieu, et rien de nature différente qui pourrait aussi
+ * correspondre à l'image (l'acteur d'un film, la compagnie d'un train).
+ */
+async function onlineDistractors(cards: GalleryCard[], lang: WikiLang): Promise<SubjectChoice[][]> {
+  const db = await getDatabase();
+  const stored = await Promise.all(cards.map((c) => db.getFirstAsync<{ description: string | null; qid: string | null }>(
+    'SELECT description, qid FROM image_cards WHERE id = ?', [c.id],
+  )));
+  const [selves, lists] = await Promise.all([
+    fetchArticleInfo(lang, cards.map((c) => c.subject)).catch(() => new Map<string, Similar>()),
+    inPool(cards, 4, (c) => fetchSimilarArticles(lang, c.subject).catch(() => [] as Similar[])),
+  ]);
+  // Fiches anciennes sans identifiant Wikidata : on prend celui de l'article.
+  const metas = cards.map((c, i) => {
+    const live = selves.get(c.subject);
+    const qid = stored[i]?.qid && /^Q\d+$/.test(stored[i]!.qid!) ? stored[i]!.qid! : live?.qid ?? '';
+    return { qid, description: stored[i]?.description || live?.description || '' };
+  });
+  const qids = new Set<string>();
+  lists.forEach((l) => l.forEach((r) => { if (r.qid) qids.add(r.qid); }));
+  metas.forEach((m) => { if (m?.qid && /^Q\d+$/.test(m.qid)) qids.add(m.qid); });
+  // Wikidata lent ou saturé : on garde les articles proches, triés sans leur nature.
+  const kinds = await withTimeout(fetchKindSets([...qids]), 5000, new Map<string, KindSets>());
+
+  return cards.map((card, i) => {
+    const meta = metas[i];
+    const mine = meta?.qid ? kinds.get(meta.qid) : undefined;
+    const myTokens = tokens(meta?.description ?? '', lang);
+    const [myLabel] = quizLabels([card.subject]);
+    const me = normTitle(card.subject);
+    const myWords = wordCount(myLabel, lang);
+    // Intitulé sans nombres : les années sont masquées pendant le jeu.
+    const bare = (s: string) => tokens(quizLabels([s])[0].replace(/\d+/g, ' '), lang);
+    const myBare = bare(card.subject);
+    // Mots « de catégorie » (bataille, cathédrale, symphonie) : dans la description de la
+    // bonne réponse ou dans beaucoup d'articles proches. Les autres mots de son nom sont
+    // distinctifs (« Joconde ») : un candidat qui les reprend (une copie de la Joconde) est écarté.
+    // Comparaison sur le radical : « Église » / « Églises », « catholique » / « catholicisme ».
+    const stem = (w: string) => (lang === 'zh' ? w : w.slice(0, 6));
+    const descStems = new Set([...myTokens].map(stem));
+    const freq = new Map<string, number>();
+    lists[i].forEach((r) => new Set([...bare(r.title)].map(stem)).forEach((w) => freq.set(w, (freq.get(w) ?? 0) + 1)));
+    const generic = (w: string) => descStems.has(stem(w)) || (freq.get(stem(w)) ?? 0) >= lists[i].length * 0.4;
+    const myDistinct = [...myBare].filter((w) => (lang === 'zh' || w.length >= 4) && !generic(w)).map(stem);
+    const myHasNumber = HAS_NUMBER.test(myLabel);
+    const seen = new Set([me]);
+    const scored: { subject: string; level: number; score: number }[] = [];
+    lists[i].forEach((r, rank) => {
+      const n = normTitle(r.title);
+      if (!n || seen.has(n) || n.includes(me) || me.includes(n)) return;
+      if (r.title.length > 90 || isDateLikeTitle(r.title) || LIST_TITLE_RE.test(r.title)) return;
+      seen.add(n);
+      const theirs = kinds.get(r.qid);
+      const descSim = similarity(myTokens, tokens(r.description, lang));
+      const level = mine ? kindLevel(mine, theirs, descSim) : (descSim >= 0.2 ? 1 : 0);
+      // Rien de commun : seulement parmi les articles les plus proches, et en dernier
+      // (sujets abstraits : « Drainage agricole » face à « Zone humide »).
+      if (level < 0 || (level === 0 && rank >= 12)) return;
+      // Presque le même intitulé une fois l'année masquée (« réforme des retraites de ???? »
+      // contre « projet de réforme des retraites de ???? ») : impossible à départager, écarté.
+      const theirBare = bare(r.title);
+      if (similarity(myBare, theirBare) >= 0.7) return;
+      const theirStems = new Set([...theirBare].map(stem));
+      if (myDistinct.some((w) => theirStems.has(w))) return;
+      // Personnes : pas de proche portant le même nom (Pierre Curie pour Marie Curie),
+      // qui pourrait figurer sur la même image.
+      if (mine?.classes.has('Q5')) {
+        const theirWords = tokens(quizLabels([r.title])[0], lang);
+        const myWordsSet = tokens(myLabel, lang);
+        let shared = false;
+        theirWords.forEach((w) => { if ((lang === 'zh' || w.length >= 4) && myWordsSet.has(w)) shared = true; });
+        if (shared) return;
+      }
+      // Même auteur (deux œuvres de Mozart face à un portrait de Mozart) : impossible à départager.
+      if (mine && theirs && overlaps(mine.creators, theirs.creators)) return;
+      const sameOcc = !!mine && !!theirs && overlaps(mine.occ, theirs.occ);
+      const [label] = quizLabels([r.title]);
+      const shapeGap = Math.min(2, 0.5 * Math.abs(wordCount(label, lang) - myWords))
+        + (HAS_NUMBER.test(label) !== myHasNumber ? 1.5 : 0);
+      const score = (sameOcc ? 3 : 0) + 3 * descSim + 2 * (1 - rank / 30) - shapeGap + Math.random() * 0.5;
+      scored.push({ subject: r.title, level, score });
+    });
+    scored.sort((a, b) => b.level - a.level || b.score - a.score);
+    return scored.slice(0, 3).map((x) => ({ subject: x.subject, year: card.year }));
+  });
+}
+
+/**
+ * Propositions de toutes les images d'une partie. En ligne : leurres proches
+ * pris dans tout Wikipédia ; complétés (ou remplacés hors connexion) par la
+ * réserve de fiches du téléphone.
+ */
+export async function prepareQuizzes(cards: GalleryCard[], lang: WikiLang): Promise<QuizData[]> {
+  const online = await withTimeout(onlineDistractors(cards, lang).catch(() => null), 9000, null);
+  return Promise.all(cards.map(async (card, i) => {
+    const near = online?.[i] ?? [];
+    if (near.length >= 3) return assembleQuiz(card, near);
+    const taken = new Set([card.subject, ...near.map((d) => d.subject)].map(normTitle));
+    const local = (await pickDistractors(card, lang, 6)).filter((d) => !taken.has(normTitle(d.subject)));
+    return assembleQuiz(card, [...near, ...local].slice(0, 3));
+  }));
 }

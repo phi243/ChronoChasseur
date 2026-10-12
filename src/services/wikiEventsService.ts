@@ -35,6 +35,31 @@ export function feedUrl(lang: WikiLang, month: number, day: number): string {
   return `https://api.wikimedia.org/feed/v1/wikipedia/${lang}/onthisday/all/${mm}/${dd}`;
 }
 
+/** Attend `p` au plus `ms` millisecondes (le travail continue ensuite en arrière-plan). */
+export function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise((resolve) => {
+    const tm = setTimeout(() => resolve(fallback), ms);
+    p.then((v) => { clearTimeout(tm); resolve(v); }, () => { clearTimeout(tm); resolve(fallback); });
+  });
+}
+
+/** Wikipédia répond-il ? (test léger, abandonné au bout de quelques secondes) */
+export async function isWikipediaReachable(lang: WikiLang, ms = 3500): Promise<boolean> {
+  const ctrl = new AbortController();
+  const tm = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const res = await fetch(`${queryUrl(lang)}?action=query&meta=siteinfo&format=json`, {
+      headers: { 'User-Agent': USER_AGENT, 'Api-User-Agent': USER_AGENT },
+      signal: ctrl.signal,
+    });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(tm);
+  }
+}
+
 function queryUrl(lang: WikiLang): string {
   return `https://${lang}.wikipedia.org/w/api.php`;
 }
@@ -628,35 +653,7 @@ async function fillEventsForLang(
 
   const needed = targetCount - current;
   const daysToFetch = Math.max(1, Math.ceil(needed / 8));
-
-  const fetchedRows = await db.getAllAsync<{ date: string }>(
-    'SELECT date FROM fetched_dates_lang WHERE lang = ?',
-    [lang],
-  );
-  const fetchedSet = new Set(fetchedRows.map((r) => r.date));
-
-  if (lang === 'fr') {
-    try {
-      const legacy = await db.getAllAsync<{ date: string }>(
-        'SELECT date FROM fetched_dates',
-      );
-      for (const row of legacy) fetchedSet.add(row.date);
-    } catch {}
-  }
-
-  let attempts = 0;
-  const maxAttempts = daysToFetch * 10;
-  const dates = new Set<string>();
-  while (dates.size < daysToFetch && attempts < maxAttempts) {
-    const month = Math.floor(Math.random() * 12) + 1;
-    const maxDay = daysInMonthAnyYear(month);
-    const day = Math.floor(Math.random() * maxDay) + 1;
-    const dateStr = `${month}-${day}`;
-    if (!fetchedSet.has(dateStr)) {
-      dates.add(dateStr);
-    }
-    attempts++;
-  }
+  const dates = await pickUnfetchedDates(lang, daysToFetch);
 
   let fetched = 0;
   for (const dateStr of dates) {
@@ -671,6 +668,88 @@ async function fillEventsForLang(
     onProgress?.(current + fetched);
     await new Promise((r) => setTimeout(r, 300));
   }
+}
+
+/** Jours de l'année (« M-J ») jamais explorés dans cette langue, au hasard. */
+async function pickUnfetchedDates(lang: WikiLang, n: number): Promise<Set<string>> {
+  const db = await getDatabase();
+  const fetchedRows = await db.getAllAsync<{ date: string }>(
+    'SELECT date FROM fetched_dates_lang WHERE lang = ?',
+    [lang],
+  );
+  const fetchedSet = new Set(fetchedRows.map((r) => r.date));
+  if (lang === 'fr') {
+    try {
+      const legacy = await db.getAllAsync<{ date: string }>('SELECT date FROM fetched_dates');
+      for (const row of legacy) fetchedSet.add(row.date);
+    } catch {}
+  }
+  const free: string[] = [];
+  for (let month = 1; month <= 12; month++) {
+    for (let day = 1; day <= daysInMonthAnyYear(month); day++) {
+      const key = `${month}-${day}`;
+      if (!fetchedSet.has(key)) free.push(key);
+    }
+  }
+  for (let i = free.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [free[i], free[j]] = [free[j], free[i]];
+  }
+  return new Set(free.slice(0, n));
+}
+
+/**
+ * Événements Wikipédia jamais joués gardés en réserve, par langue. Ils servent
+ * hors connexion ; en ligne, chaque partie en ajoute de nouveaux (voir
+ * `freshenEvents`). Les événements déjà joués restent (Encyclopédie, Révision).
+ */
+const UNPLAYED_RESERVE = 2500;
+
+export async function countUnplayedEvents(lang: WikiLang): Promise<number> {
+  const db = await getDatabase();
+  const r = await db.getFirstAsync<{ c: number }>(
+    `SELECT COUNT(*) AS c FROM wiki_events w
+      WHERE w.lang = ?
+        AND NOT EXISTS (SELECT 1 FROM event_history h WHERE h.event_source = 'wiki' AND h.event_id = w.id)`,
+    [lang],
+  );
+  return r?.c ?? 0;
+}
+
+/**
+ * Va chercher sur Wikipédia quelques jours de l'année encore jamais explorés,
+ * pour que les parties en ligne puisent dans tout le contenu « Ce jour-là »
+ * et pas seulement dans ce qui est déjà sur le téléphone.
+ */
+async function topUpEvents(lang: WikiLang, maxDates: number): Promise<number> {
+  if ((await countUnplayedEvents(lang)) >= UNPLAYED_RESERVE) return 0;
+  const db = await getDatabase();
+  let added = 0;
+  for (const dateStr of await pickUnfetchedDates(lang, maxDates)) {
+    const [month, day] = dateStr.split('-').map(Number);
+    const events = await fetchEventsForDateAndLang(month, day, lang);
+    if (events.length === 0) continue; // hors connexion ou réponse vide : on réessaiera
+    await storeWikiEvents(events);
+    await db.runAsync('INSERT OR IGNORE INTO fetched_dates_lang (date, lang) VALUES (?, ?)', [dateStr, lang]);
+    added += events.length;
+  }
+  return added;
+}
+
+let lastFreshen = 0;
+
+/**
+ * À chaque partie (au plus une fois par minute), en arrière-plan : de nouveaux
+ * événements arrivent de Wikipédia si le téléphone est en ligne. Sans effet
+ * hors connexion.
+ */
+export function freshenEvents(lang: WikiLang = getLanguagePref() as WikiLang, maxDates = 2): void {
+  const now = Date.now();
+  if (now - lastFreshen < 60_000 || _inFlight.has(lang)) return;
+  lastFreshen = now;
+  const p = topUpEvents(lang, maxDates).then(() => {}).catch(() => {})
+    .finally(() => { _inFlight.delete(lang); });
+  _inFlight.set(lang, p);
 }
 
 export async function forceFetchMore(

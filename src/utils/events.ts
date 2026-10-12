@@ -5,7 +5,7 @@ import { getEraDistribution, getLanguagePref } from '../services/settingsService
 import { ERAS } from '../constants/game';
 import { precisionOnlySql } from '../constants/modes';
 import { extractCountry } from './country';
-import type { WikiLang } from '../services/wikiEventsService';
+import { freshenEvents, type WikiLang } from '../services/wikiEventsService';
 
 /**
  * Tirage des événements pour les modes de jeu — L8.
@@ -52,6 +52,25 @@ interface EventFilter {
 }
 
 const DEFAULT_EXCLUDE_RECENT = 50;
+
+/**
+ * Condition SQL « jamais joué » pour chaque table. Les événements jamais
+ * rencontrés passent d'abord : les parties ne tournent pas en rond sur les
+ * mêmes cartes (la Révision, elle, fait revenir les événements déjà vus).
+ */
+const UNPLAYED_SQL = {
+  events: `NOT EXISTS (SELECT 1 FROM event_history h WHERE h.event_source = 'local' AND h.event_id = CAST(events.id AS TEXT))`,
+  wiki_events: `NOT EXISTS (SELECT 1 FROM event_history h WHERE h.event_source = 'wiki' AND h.event_id = wiki_events.id)`,
+} as const;
+
+function andWhere(where: string, cond: string): string {
+  return where ? `${where} AND ${cond}` : `WHERE ${cond}`;
+}
+
+async function countWhere(db: SQLiteDatabase, table: 'events' | 'wiki_events', where: string, params: (string | number)[]): Promise<number> {
+  const r = await db.getFirstAsync<{ c: number }>(`SELECT COUNT(*) as c FROM ${table} ${where}`, params);
+  return r?.c ?? 0;
+}
 
 /**
  * Récupère les couples (event_source, event_id) des N dernières parties.
@@ -107,6 +126,7 @@ export async function getRandomEvent(filter?: EventFilter): Promise<EventData | 
   const exclude = filter?.excludeRecent ?? DEFAULT_EXCLUDE_RECENT;
   const recent = await getRecentEventKeys(db, exclude);
   const lang: WikiLang = filter?.lang ?? (getLanguagePref() as WikiLang);
+  freshenEvents(lang);
 
   // ===== Mode Révision (SM-2) =====
   if (filter?.revisionOnly) {
@@ -213,12 +233,19 @@ export async function getRandomEvent(filter?: EventFilter): Promise<EventData | 
     return fallback ? { ...fallback, source: fallback.source_url, _source: 'local' } : null;
   }
 
-  const useLocal = Math.random() < (lc / total);
-  if (useLocal || wc === 0) {
-    const row = await pickRandomFiltered(db, 'events', localWhere, localParamsAll, recent, 'local');
+  // Jamais joués d'abord ; s'il n'en reste aucun, tirage habituel (hors récents).
+  const localFresh = andWhere(localWhere, UNPLAYED_SQL.events);
+  const wikiFresh = andWhere(wikiWhere, UNPLAYED_SQL.wiki_events);
+  const lu = await countWhere(db, 'events', localFresh, localParamsAll);
+  const wu = await countWhere(db, 'wiki_events', wikiFresh, wikiParamsAll);
+  const fresh = lu + wu > 0;
+  const [lw, ww] = fresh ? [lu, wu] : [lc, wc];
+  const useLocal = Math.random() < (lw / (lw + ww));
+  if (useLocal || ww === 0) {
+    const row = await pickRandomFiltered(db, 'events', fresh ? localFresh : localWhere, localParamsAll, recent, 'local');
     return row ? { ...row, source: row.source_url, _source: 'local' as const } : null;
   } else {
-    const row = await pickRandomFiltered(db, 'wiki_events', wikiWhere, wikiParamsAll, recent, 'wiki');
+    const row = await pickRandomFiltered(db, 'wiki_events', fresh ? wikiFresh : wikiWhere, wikiParamsAll, recent, 'wiki');
     return row ? { ...row, _source: 'wiki' as const } : null;
   }
 }
@@ -330,16 +357,20 @@ export async function getEventPool(opts: {
   const lang = opts.lang ?? (getLanguagePref() as WikiLang);
   const yMin = opts.yearMin ?? -100000;
   const yMax = opts.yearMax ?? 100000;
+  freshenEvents(lang);
   const limit = Math.max(opts.count * 3, 30);
   const rows = await db.getAllAsync<any>(
-    `SELECT * FROM (
+    `SELECT u.* FROM (
        SELECT CAST(id AS TEXT) AS id, title, desc, year, category, difficulty,
               source_url AS source, 'local' AS _source
          FROM events WHERE year BETWEEN ? AND ?
        UNION ALL
        SELECT id, title, desc, year, category, difficulty, source, 'wiki' AS _source
          FROM wiki_events WHERE lang = ? AND year BETWEEN ? AND ?
-     ) ORDER BY RANDOM() LIMIT ?`,
+     ) u
+     ORDER BY EXISTS (SELECT 1 FROM event_history h WHERE h.event_source = u._source AND h.event_id = u.id) ASC,
+              RANDOM()
+     LIMIT ?`,
     [yMin, yMax, lang, yMin, yMax, limit],
   );
   const recent = await getRecentEventKeys(db, 60);

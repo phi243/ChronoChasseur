@@ -12,7 +12,7 @@ import EpochRound, { type EpochResult } from '../components/EpochRound';
 import QuizRound, { type QuizResult } from '../components/QuizRound';
 import { modeInfo } from '../constants/modes';
 import {
-  drawImageCards, prepareQuiz, markImagesPlayed, ensureImages,
+  drawImagesForPlay, prepareQuizzes, markImagesPlayed, ensureImages,
   type GalleryCard, type QuizData,
 } from '../services/imageService';
 import { recordEventHistory } from '../utils/events';
@@ -60,9 +60,9 @@ export default function ImageGameScreen({ route, navigation }: Props) {
   useEffect(() => {
     (async () => {
       const want = duo ? DUO_ROUNDS : SOLO_ROUNDS;
-      let drawn = await drawImageCards(lang, want);
+      let drawn = await drawImagesForPlay(lang, want);
       if (duo && drawn.length % 2 === 1) drawn = drawn.slice(0, -1);
-      if (mode === 'img_quiz') setQuiz(await Promise.all(drawn.map((c) => prepareQuiz(c, lang))));
+      if (mode === 'img_quiz') setQuiz(await prepareQuizzes(drawn, lang));
       setCards(drawn);
       setLoading(false);
     })().catch(() => setLoading(false));
@@ -137,6 +137,7 @@ export default function ImageGameScreen({ route, navigation }: Props) {
     return (
       <SafeAreaView style={[styles.safe, styles.center, { backgroundColor: colors.background }]}>
         <ActivityIndicator size="large" color={info.color} />
+        <Text style={[styles.emptyBody, { color: colors.textDim, marginTop: 14 }]}>{t('gallery.searching')}</Text>
       </SafeAreaView>
     );
   }

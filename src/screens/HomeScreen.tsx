@@ -8,7 +8,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Constants from 'expo-constants';
 import { getBestScore } from '../database/sessions';
 import {
-  countAvailableEvents, countPlayableEvents, ensureEnoughEventsForLang, hasPlayedTodayChallenge,
+  countAvailableEvents, countPlayableEvents, ensureEnoughEventsForLang, freshenEvents, hasPlayedTodayChallenge,
 } from '../services/wikiEventsService';
 import { useTheme } from '../theme/ThemeContext';
 import { getTotalExperience, getLevel, getTitleKey, getXPForLevel } from '../services/levelService';
@@ -28,9 +28,9 @@ import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { WikiLang } from '../services/wikiEventsService';
 import { describeAccount } from '../services/accountService';
 import { subscribeAuth, initFirebase } from '../services/firebaseClient';
-import { MODE_INFO, GALLERY_COLOR, type ImageMode } from '../constants/modes';
-import { ensureImages, countReadyImages, READY_TARGET } from '../services/imageService';
-import { showsSensitiveImages, getLanguagePref } from '../services/settingsService';
+import { MODE_INFO, type ImageMode } from '../constants/modes';
+import { ensureImages } from '../services/imageService';
+import { getLanguagePref } from '../services/settingsService';
 import { createRoom, getOrCreatePseudo, multiplayerErrorKey } from '../services/multiplayerService';
 import { getEraLabel } from '../constants/game';
 import AppIcon, { IconBadge, type IconName } from '../components/AppIcon';
@@ -81,8 +81,6 @@ export default function HomeScreen() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [sheet, setSheet] = useState<'custom' | 'friends' | 'duo' | null>(null);
   // Galerie : réserve d'images hors connexion et mode choisi.
-  const [imgReady, setImgReady] = useState<number | null>(null);
-  const [imgLoading, setImgLoading] = useState(false);
   const [imgMode, setImgMode] = useState<ImageMode | null>(null);
   const [isGuest, setIsGuest] = useState(describeAccount().isGuest);
 
@@ -140,6 +138,9 @@ export default function HomeScreen() {
           setLoadingMore(false);
           countPlayableEvents(lang).then(setPlayableCount).catch(() => {});
         });
+    } else {
+      // En ligne : de nouveaux jours de l'année arrivent de Wikipédia (sans effet hors connexion).
+      freshenEvents(lang, 4);
     }
   }, [language]);
 
@@ -148,17 +149,12 @@ export default function HomeScreen() {
     setIsGuest(describeAccount().isGuest);
   }, [refresh]));
 
-  // Galerie : on prépare la réserve d'images seulement quand le joueur ouvre l'onglet.
+  // Galerie : en ligne, les parties puisent directement dans Wikipédia ; on
+  // complète seulement, en silence, la petite réserve pour jouer hors connexion
+  // (son contenu se gère dans les Réglages).
   useEffect(() => {
     if (tab !== 'gallery') return;
-    let alive = true;
-    const lang = language as WikiLang;
-    countReadyImages(lang).then((n) => { if (alive) setImgReady(n); }).catch(() => {});
-    setImgLoading(true);
-    ensureImages(lang, (n) => { if (alive) setImgReady(n); })
-      .catch(() => {})
-      .finally(() => { if (alive) setImgLoading(false); });
-    return () => { alive = false; };
+    ensureImages(language as WikiLang).catch(() => {});
   }, [tab, language]);
 
   const playImagesOnline = async (mode: ImageMode) => {
@@ -354,9 +350,6 @@ export default function HomeScreen() {
   };
 
   const renderGallery = () => {
-    const ready = imgReady ?? 0;
-    const pct = Math.min(1, ready / READY_TARGET);
-    const canPlay = ready >= 4;
     const modes: { key: ImageMode; sub: string }[] = [
       { key: 'img_epoque', sub: t('gallery.epochDesc') },
       { key: 'img_quiz', sub: t('gallery.quizDesc') },
@@ -366,29 +359,14 @@ export default function HomeScreen() {
         <Text style={[styles.tabTitle, { color: colors.text }]}>{t('tabs.gallery')}</Text>
         <Text style={[styles.tabIntro, { color: colors.textDim }]}>{t('gallery.intro')}</Text>
 
-        {/* Réserve hors connexion */}
-        <View style={[styles.levelCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={styles.galleryStatus}>
-            <AppIcon name={imgLoading ? 'cloud-download-outline' : 'images-outline'} size={18} color={GALLERY_COLOR} />
-            <Text style={[styles.rowTitle, { color: colors.text, fontSize: 14, flex: 1 }]}>
-              {t('gallery.readyCount', { n: ready })}
-            </Text>
-            {imgLoading && <Text style={[styles.rowSub, { color: GALLERY_COLOR, marginTop: 0 }]}>{t('gallery.preparing')}</Text>}
-          </View>
-          <ProgressBar pct={pct} color={GALLERY_COLOR} />
-          <Text style={[styles.rowSub, { color: colors.textDim }]}>
-            {!canPlay && !imgLoading ? t('gallery.needConnection') : t('gallery.offlineNote')}
-          </Text>
-        </View>
-
         {/* Les deux jeux */}
         {modes.map((m) => {
           const info = MODE_INFO[m.key];
           return (
             <TouchableOpacity
               key={m.key}
-              style={[styles.galleryCard, { backgroundColor: colors.surface, borderColor: colors.border, borderLeftColor: info.color, opacity: canPlay ? 1 : 0.55 }]}
-              onPress={() => (canPlay ? setImgMode(m.key) : dialog.show({ icon: 'images-outline', title: t(info.labelKey), message: t('gallery.notEnoughBody') }))}
+              style={[styles.galleryCard, { backgroundColor: colors.surface, borderColor: colors.border, borderLeftColor: info.color }]}
+              onPress={() => setImgMode(m.key)}
               activeOpacity={0.8}
               accessibilityRole="button"
             >
@@ -404,15 +382,6 @@ export default function HomeScreen() {
             </TouchableOpacity>
           );
         })}
-
-        <RowCard icon="stats-chart-outline" color={GALLERY_COLOR} title={t('gallery.statsTitle')} sub={t('gallery.statsSub')} onPress={() => navigation.navigate('Stats', { family: 'images' })} />
-        <RowCard
-          icon={showsSensitiveImages() ? 'eye-outline' : 'eye-off-outline'}
-          color={colors.textDim}
-          title={t('gallery.settingsRow')}
-          sub={showsSensitiveImages() ? t('gallery.sensitiveShown') : t('gallery.sensitiveHidden')}
-          onPress={() => navigation.navigate('Reglages')}
-        />
       </>
     );
   };
@@ -641,7 +610,6 @@ const styles = StyleSheet.create({
   quickTitle: { fontSize: 15, fontWeight: '800', marginTop: 2 },
   quickSub: { fontSize: 12, lineHeight: 16 },
   best: { fontSize: 11, fontWeight: '700', marginTop: 'auto' },
-  galleryStatus: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   galleryCard: { borderRadius: 16, borderWidth: 1, borderLeftWidth: 5, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
 
   rowCard: { borderRadius: 14, borderWidth: 1, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },

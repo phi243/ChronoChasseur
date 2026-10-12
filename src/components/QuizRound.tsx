@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, useWindowDimensions } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
@@ -9,7 +9,7 @@ import { ERAS, formatYear, getEraLabel } from '../constants/game';
 import { maskYearHints } from '../utils/spoiler';
 import { play as playSound } from '../services/soundService';
 import { hapticResult, hapticTap } from '../utils/modeRuntime';
-import { eraOfYear, type GalleryCard, type SubjectChoice } from '../services/imageService';
+import { eraOfYear, quizLabels, type GalleryCard, type SubjectChoice } from '../services/imageService';
 
 export const SUBJECT_POINTS = 100;
 export const ERA_POINTS = 50;
@@ -43,6 +43,7 @@ export default function QuizRound({
   const [choice, setChoice] = useState<number | null>(null);
   const [era, setEra] = useState<number | null>(null);
   const truthEra = eraOfYear(card.year);
+  const labels = useMemo(() => quizLabels(choices.map((c) => c.subject)), [choices]);
   const done = choice !== null && era !== null;
 
   const pickSubject = (i: number) => {
@@ -92,7 +93,7 @@ export default function QuizRound({
           accessibilityRole="button"
         >
           <Text style={[styles.optionLetter, { color }]}>{String.fromCharCode(65 + i)}</Text>
-          <Text style={[styles.optionTxt, { color: colors.text }]} numberOfLines={2}>{maskYearHints(c.subject, c.year)}</Text>
+          <Text style={[styles.optionTxt, { color: colors.text }]} numberOfLines={2}>{maskYearHints(labels[i], c.year)}</Text>
           {choice !== null && i === answer && <AppIcon name="checkmark-circle" size={20} color="#2E8B3E" />}
           {choice !== null && i === choice && i !== answer && <AppIcon name="close-circle" size={20} color="#C0392B" />}
         </TouchableOpacity>

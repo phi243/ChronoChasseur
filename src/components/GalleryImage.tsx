@@ -8,6 +8,10 @@ import { useDialog } from './AppDialog';
 import AppIcon from './AppIcon';
 import { maskYearHints } from '../utils/spoiler';
 import type { GalleryCard } from '../services/imageService';
+import { USER_AGENT } from '../services/wikiEventsService';
+
+/** Wikimedia refuse les images demandées sans identifiant d'application. */
+const sourceOf = (uri: string) => (uri.startsWith('http') ? { uri, headers: { 'User-Agent': USER_AGENT } } : { uri });
 
 /**
  * Image d'archive de la Galerie :
@@ -65,7 +69,7 @@ export default function GalleryImage({
       >
         {!failed ? (
           <Image
-            source={{ uri: card.uri }}
+            source={sourceOf(card.uri)}
             style={[StyleSheet.absoluteFill, { opacity: dim ? 0.45 : 1 }]}
             resizeMode="contain"
             onLoadEnd={() => setLoading(false)}
@@ -93,7 +97,7 @@ export default function GalleryImage({
 
       <Modal visible={full} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setFull(false)}>
         <TouchableOpacity style={styles.fullBackdrop} activeOpacity={1} onPress={() => setFull(false)}>
-          <Image source={{ uri: card.uri }} style={styles.fullImage} resizeMode="contain" />
+          <Image source={sourceOf(card.uri)} style={styles.fullImage} resizeMode="contain" />
           <View style={styles.closeHint}>
             <AppIcon name="close" size={22} color="#fff" />
           </View>

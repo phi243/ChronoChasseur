@@ -1,5 +1,24 @@
 # Journal des versions — Chrono-Chasseur
 
+## 1.10.2 (build 39)
+
+- **En ligne, les parties puisent dans tout Wikipédia** : ce qui est téléchargé sur le téléphone ne sert plus qu'à jouer hors connexion.
+  - Galerie : à chaque partie, l'app explore de nouveaux jours de l'année sur Wikipédia et affiche les images directement depuis Wikimedia Commons. Elle choisit d'abord des images jamais jouées et non téléchargées, pour garder intacte la réserve hors connexion.
+  - Jeux de frise : à chaque partie en ligne, de nouveaux événements arrivent de Wikipédia en arrière-plan. Les événements **jamais joués passent en premier** dans tous les modes, donc les cartes ne reviennent plus en boucle. La Révision continue de faire revenir les événements déjà vus.
+  - Hors connexion, l'app garde une réserve d'événements et d'images jamais joués.
+- **Onglet Galerie allégé** :
+  - le nombre d'images disponibles n'apparaît plus, comme pour les jeux de frise ; il reste visible dans les Réglages ;
+  - le raccourci vers les statistiques est retiré, puisqu'elles sont déjà dans l'onglet Progrès ;
+  - le réglage des images sensibles est seulement dans les Réglages.
+- **Que montre l'image ? : l'intrus ne se repère plus à sa forme** :
+  - en ligne, les fausses réponses viennent de tout Wikipédia, parmi les articles proches du sujet : pour un western, d'autres westerns ; pour un roi, d'autres souverains. Wikidata vérifie qu'elles sont de même nature, ce qui écarte aussi les propositions ambiguës, comme l'acteur d'un film quand l'image montre l'affiche ;
+  - aucune proposition impossible à départager : rien du même auteur que la bonne réponse (deux œuvres de Mozart face à un portrait de Mozart), aucune copie ni variante portant le même nom (une autre « Joconde »), aucun intitulé identique à l'année près, et aucun proche portant le même nom (Pierre Curie pour Marie Curie) ;
+  - la question devient « Quel sujet cette image illustre-t-elle ? » : Wikipédia illustre parfois un sujet avec une image liée (le portrait du compositeur pour une symphonie) ;
+  - les précisions de Wikipédia entre parenthèses, par exemple « (roi de France) », sont retirées des propositions ;
+  - les fausses réponses ressemblent à la bonne par la longueur et par la présence d'un nombre ;
+  - les dates restent masquées.
+- Les images en ligne s'affichent correctement : Wikimedia exige l'identifiant de l'application. Cela concerne aussi les parties d'images à deux en ligne.
+
 ## 1.10.1 (build 38)
 
 - **Quelle époque ?** : il suffit de **toucher la frise** pour placer le repère, sans le faire glisser depuis l'autre bout.

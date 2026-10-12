@@ -176,6 +176,7 @@ export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
   await db.execAsync(`
     CREATE INDEX IF NOT EXISTS idx_wiki_events_lang ON wiki_events (lang);
     CREATE INDEX IF NOT EXISTS idx_wiki_events_year_lang ON wiki_events (year, lang);
+    CREATE INDEX IF NOT EXISTS idx_event_history_event ON event_history (event_source, event_id);
   `);
 
   console.log('Base de données prête (L8)');

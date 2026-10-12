@@ -34,7 +34,7 @@ Les événements supplémentaires sont téléchargés depuis **Wikipédia / Wiki
 
 Les textes proviennent de Wikipédia et sont sous licence **CC BY-SA 4.0**.
 
-Les jeux de la **Galerie** utilisent des images de **Wikimedia Commons** (contenus libres). Elles sont téléchargées depuis Wikimedia, qui reçoit alors l'adresse IP de l'appareil, puis gardées **sur le téléphone** (160 au plus par langue, une dizaine de mégaoctets au maximum) pour jouer hors connexion. L'auteur et la licence de chaque image sont affichés dans le jeu (bouton « i »). Pour proposer des réponses vraisemblables, l'app consulte aussi Wikidata (nature du sujet de l'image), sans y envoyer aucune donnée personnelle. Les images de guerres, catastrophes et violences sont masquées par défaut ; on peut les afficher dans les Réglages.
+Les jeux de la **Galerie** utilisent des images de **Wikimedia Commons** (contenus libres). En ligne, elles sont affichées directement depuis Wikimedia, qui reçoit alors l'adresse IP de l'appareil ; une petite réserve est gardée **sur le téléphone** (160 au plus par langue, une dizaine de mégaoctets au maximum) pour jouer hors connexion. L'auteur et la licence de chaque image sont affichés dans le jeu (bouton « i »). Pour proposer des réponses vraisemblables, l'app consulte aussi la recherche de Wikipédia (articles proches du sujet) et Wikidata (nature du sujet), sans y envoyer aucune donnée personnelle. Les images de guerres, catastrophes et violences sont masquées par défaut ; on peut les afficher dans les Réglages.
 
 ## 5. Notifications
 
