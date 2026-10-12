@@ -37,6 +37,14 @@ type Props = NativeStackScreenProps<RootStackParamList, 'AvantApres'>;
 
 const GAME_SECONDS = 60;
 const WRONG_PENALTY = 5;
+/**
+ * Temps rendu par une bonne réponse : 30 s si elle a pris 30 s ou moins,
+ * 15 s au-delà. Le chrono ne dépasse jamais sa valeur de départ : aux
+ * niveaux serrés on réfléchit plus longtemps, et le temps baisse peu à peu.
+ */
+const FAST_ANSWER_SECONDS = 30;
+const BONUS_FAST = 30;
+const BONUS_SLOW = 15;
 const LEVELS = PAIR_LEVELS;
 const LEVEL_EVERY = 4;
 
@@ -68,6 +76,9 @@ export default function AvantApresScreen({ route, navigation }: Props) {
   const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Réponse affichée : le chrono s'arrête jusqu'à « Suivant ». */
   const revealedRef = useRef(false);
+  /** Secondes passées sur la paire en cours (hors pause et hors lecture de la réponse). */
+  const pairSecondsRef = useRef(0);
+  const [timeBonus, setTimeBonus] = useState<number | null>(null);
   const stats = useRef({ score: 0, answered: 0, correct: 0 });
 
   const level = Math.min(LEVELS.length - 1, Math.floor(streak / LEVEL_EVERY));
@@ -108,6 +119,8 @@ export default function AvantApresScreen({ route, navigation }: Props) {
     setPair(pickPair(p, min, max, usedRef.current));
     setChosen(null);
     setLastPoints(null);
+    setTimeBonus(null);
+    pairSecondsRef.current = 0;
   }, [stage]);
 
   useEffect(() => {
@@ -145,7 +158,10 @@ export default function AvantApresScreen({ route, navigation }: Props) {
   useEffect(() => {
     if (isStage || !started) return;
     const id = setInterval(() => {
-      if (!pausedRef.current && !endingRef.current && !revealedRef.current) setTimeLeft((v) => Math.max(0, v - 1));
+      if (!pausedRef.current && !endingRef.current && !revealedRef.current) {
+        pairSecondsRef.current += 1;
+        setTimeLeft((v) => Math.max(0, v - 1));
+      }
     }, 1000);
     return () => clearInterval(id);
   }, [isStage, started]);
@@ -179,7 +195,15 @@ export default function AvantApresScreen({ route, navigation }: Props) {
     setScore(stats.current.score);
     setAnswered(stats.current.answered);
     setCorrectCount(stats.current.correct);
-    if (!ok && !isStage) setTimeLeft((v) => Math.max(0, v - WRONG_PENALTY));
+    if (!isStage) {
+      if (ok) {
+        const bonus = pairSecondsRef.current <= FAST_ANSWER_SECONDS ? BONUS_FAST : BONUS_SLOW;
+        setTimeLeft((v) => Math.min(GAME_SECONDS, v + bonus));
+        setTimeBonus(bonus);
+      } else {
+        setTimeLeft((v) => Math.max(0, v - WRONG_PENALTY));
+      }
+    }
 
     // Historique (encyclopédie, activité) : écart 0 si juste, sinon l'écart réel.
     for (const ev of [a, b]) {
@@ -231,7 +255,7 @@ export default function AvantApresScreen({ route, navigation }: Props) {
     const urgent = timeLeft <= 10;
     return (
       <View style={[styles.timer, { backgroundColor: urgent ? '#C0392B' : '#1B2A44' }]}>
-        <Text style={styles.timerTxt}>{`0:${String(Math.max(0, timeLeft)).padStart(2, '0')}`}</Text>
+        <Text style={styles.timerTxt}>{`${Math.floor(Math.max(0, timeLeft) / 60)}:${String(Math.max(0, timeLeft) % 60).padStart(2, '0')}`}</Text>
       </View>
     );
   }, [isStage, answered, chosen, stage, timeLeft, colors.text]);
@@ -294,6 +318,11 @@ export default function AvantApresScreen({ route, navigation }: Props) {
                   ? t('avantApres.right', { n: lastPoints ?? 0 })
                   : t('avantApres.wrong', { gap: Math.abs(pair[0].year - pair[1].year) })}
               </Text>
+              {!isStage && (
+                <Text style={[styles.timeNote, { color: colors.textDim }]}>
+                  {wasRight && timeBonus ? t('avantApres.timeBack', { n: timeBonus }) : t('avantApres.timeLost', { n: WRONG_PENALTY })}
+                </Text>
+              )}
               <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: color }]} onPress={() => goNext()}>
                 <Text style={styles.primaryTxt}>
                   {isStage && answered >= stage!.count ? t('avantApres.seeResult') : t('common.next')}
@@ -338,6 +367,7 @@ const styles = StyleSheet.create({
   footer: { minHeight: 92, alignItems: 'center', justifyContent: 'center', gap: 8 },
   feedback: { fontSize: 15, fontWeight: '700', textAlign: 'center' },
   streakRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  timeNote: { fontSize: 13, fontWeight: '700', textAlign: 'center', marginTop: -4 },
   streakTxt: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
   primaryBtn: { borderRadius: 12, paddingVertical: 13, paddingHorizontal: 36, alignItems: 'center', minWidth: 200 },
   primaryTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },

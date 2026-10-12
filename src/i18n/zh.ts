@@ -71,7 +71,7 @@ const zh = {
     },
     avantApres: {
       name: '谁先谁后？',
-      desc: '60 秒：哪个先发生？',
+      desc: '每答对一题就能找回时间：哪件事先发生？',
     },
     campaign: {
       name: '战役',
@@ -1016,6 +1016,8 @@ const zh = {
     quitFree: '结束游戏？当前分数会被保存。',
     emptyTitle: '事件不足',
     emptyBody: '这个时期还需要更多事件。请在主页让应用下载更多内容后再试。',
+    timeBack: '计时 +{{n}} 秒',
+    timeLost: '计时 −{{n}} 秒',
   },
   frise: {
     instruction: '放在哪里？',
@@ -1160,9 +1162,8 @@ const zh = {
     oppPlacedWrong: '对手：放错了，发生在 {{year}}',
   },
   gallery: {
-    tapTimelineHint: '点击时间轴放置标记，或在上方选择一个时代。',
     intro: '为档案图片定年或认出它们：照片、油画、版画、古迹。',
-    epochDesc: '一张图片，没有任何提示：把它所呈现的事件放到时间轴上。油画、照片、服饰、建筑……都是线索。',
+    epochDesc: '一张图片及其对应的事件，不显示日期：找出年份。画作、照片、服饰……都是线索。',
     quizDesc: '四个选项，只有一个正确。答对时代还有额外奖励。',
     howToPlay: '你想怎么玩？',
     playSolo: '单人',
@@ -1171,8 +1172,8 @@ const zh = {
     playOnlineDesc: '创建房间并邀请好友：每人 5 张图片。',
     onlineEpochDesc: '10 张图片定年，轮流每人各一张。',
     onlineQuizDesc: '10 张图片识别，轮流每人各一张。',
-    epochQuestion: '这张图片相关的事件发生在何时？',
-    legendHint: '提示：图片说明（−30%）',
+    epochQuestion: '是哪一年？',
+    legendHint: '提示：时代（−30%）',
     hintUsedNote: '使用了提示：得分 −30%。',
     validateYear: '确认：{{year}}',
     quizQuestion: '这张图片配图的是哪个条目？',
@@ -1201,6 +1202,11 @@ const zh = {
     viewSource: '查看来源',
     zoomA11y: '放大图片',
     imageUnavailable: '图片不可用',
+    eventLabel: '事件',
+    pickStart: '先选一个百年，再逐步细化。',
+    pickDecade: '十年',
+    pickYear: '年份',
+    eraHintValue: '时代：{{era}}',
   },
 };
 

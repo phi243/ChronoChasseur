@@ -79,7 +79,7 @@ const fr = {
     },
     avantApres: {
       name: 'Avant ou après ?',
-      desc: '60 secondes : lequel s\'est passé en premier ?',
+      desc: 'Chaque bonne réponse rend du temps : lequel s\'est passé en premier ?',
     },
     campaign: {
       name: 'Campagne',
@@ -1024,6 +1024,8 @@ const fr = {
     quitFree: 'Arrêter la partie ? Ton score actuel sera enregistré.',
     emptyTitle: 'Pas assez d\'événements',
     emptyBody: 'Il faut encore quelques événements pour cette période. Laisse l\'app en télécharger depuis l\'accueil, puis réessaie.',
+    timeBack: '+{{n}} s au chrono',
+    timeLost: '−{{n}} s au chrono',
   },
   frise: {
     instruction: 'Où la placer ?',
@@ -1168,9 +1170,8 @@ const fr = {
     oppPlacedWrong: 'Adversaire : raté, c\'était en {{year}}',
   },
   gallery: {
-    tapTimelineHint: 'Touche la frise pour placer ton repère, ou choisis une époque ci-dessus.',
     intro: 'Des images d\'archives à dater ou à reconnaître : photos, tableaux, gravures, monuments.',
-    epochDesc: 'Une image, aucun indice : place sur la frise l\'événement qu\'elle illustre. Peinture, photo, vêtements, monument… tout compte.',
+    epochDesc: 'Une image et l\'événement qu\'elle illustre, sans date : retrouve l\'année. Peinture, photo, vêtements… tout compte.',
     quizDesc: 'Quatre propositions, une seule est la bonne. Bonus si tu trouves aussi l\'époque.',
     howToPlay: 'Comment veux-tu jouer ?',
     playSolo: 'Seul',
@@ -1179,8 +1180,8 @@ const fr = {
     playOnlineDesc: 'Crée un salon et invite un ami : 5 images chacun.',
     onlineEpochDesc: '10 images à dater, chacun la sienne à tour de rôle.',
     onlineQuizDesc: '10 images à reconnaître, chacun la sienne à tour de rôle.',
-    epochQuestion: 'Quand s\'est passé l\'événement lié à cette image ?',
-    legendHint: 'Indice : légende (−30 %)',
+    epochQuestion: 'En quelle année ?',
+    legendHint: 'Indice : l\'époque (−30 %)',
     hintUsedNote: 'Indice utilisé : −30 % de points.',
     validateYear: 'Valider : {{year}}',
     quizQuestion: 'Quel sujet cette image illustre-t-elle ?',
@@ -1209,6 +1210,11 @@ const fr = {
     viewSource: 'Voir la source',
     zoomA11y: 'Agrandir l\'image',
     imageUnavailable: 'Image indisponible',
+    eventLabel: 'Événement',
+    pickStart: 'Choisis une centaine, puis affine.',
+    pickDecade: 'Dizaine',
+    pickYear: 'Année',
+    eraHintValue: 'Époque : {{era}}',
   },
 };
 

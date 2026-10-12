@@ -71,7 +71,7 @@ const tr = {
     },
     avantApres: {
       name: 'Önce mi, sonra mı?',
-      desc: '60 saniye: hangisi önce oldu?',
+      desc: 'Her doğru cevap süre kazandırır: hangisi önce oldu?',
     },
     campaign: {
       name: 'Sefer',
@@ -1016,6 +1016,8 @@ const tr = {
     quitFree: 'Oyun bitirilsin mi? Mevcut skorun kaydedilir.',
     emptyTitle: 'Yeterli olay yok',
     emptyBody: 'Bu dönem için birkaç olay daha gerekiyor. Uygulamanın ana ekrandan indirmesine izin ver ve tekrar dene.',
+    timeBack: 'Süreye +{{n}} sn',
+    timeLost: 'Süreden −{{n}} sn',
   },
   frise: {
     instruction: 'Nereye gider?',
@@ -1160,9 +1162,8 @@ const tr = {
     oppPlacedWrong: 'Rakip: kaçtı, {{year}} yılındaydı',
   },
   gallery: {
-    tapTimelineHint: 'İşaretini koymak için çizelgeye dokun ya da yukarıdan bir dönem seç.',
     intro: 'Tarihlendirilecek ya da tanınacak arşiv görselleri: fotoğraflar, tablolar, gravürler, anıtlar.',
-    epochDesc: 'Bir görsel, hiç ipucu yok: anlattığı olayı çizelgeye yerleştir. Tablo, fotoğraf, kıyafet, anıt… her şey önemli.',
+    epochDesc: 'Bir görsel ve resimlediği olay, tarih olmadan: yılı bul. Tablo, fotoğraf, kıyafetler… her şey ipucu.',
     quizDesc: 'Dört seçenek, yalnızca biri doğru. Dönemi de bilirsen bonus.',
     howToPlay: 'Nasıl oynamak istersin?',
     playSolo: 'Tek başına',
@@ -1171,8 +1172,8 @@ const tr = {
     playOnlineDesc: 'Bir oda oluştur ve bir arkadaşını davet et: herkese 5 görsel.',
     onlineEpochDesc: 'Tarihlendirilecek 10 görsel, sırayla herkese kendi görseli.',
     onlineQuizDesc: 'Tanınacak 10 görsel, sırayla herkese kendi görseli.',
-    epochQuestion: 'Bu görselle ilgili olay ne zaman oldu?',
-    legendHint: 'İpucu: açıklama (−%30)',
+    epochQuestion: 'Hangi yıl?',
+    legendHint: 'İpucu: dönem (−%30)',
     hintUsedNote: 'İpucu kullanıldı: puanın %30\'u düşüldü.',
     validateYear: 'Onayla: {{year}}',
     quizQuestion: 'Bu görsel hangi konuyu resimliyor?',
@@ -1201,6 +1202,11 @@ const tr = {
     viewSource: 'Kaynağı gör',
     zoomA11y: 'Görseli büyüt',
     imageUnavailable: 'Görsel kullanılamıyor',
+    eventLabel: 'Olay',
+    pickStart: 'Önce bir yüzyıl seç, sonra daralt.',
+    pickDecade: 'On yıl',
+    pickYear: 'Yıl',
+    eraHintValue: 'Dönem: {{era}}',
   },
 };
 

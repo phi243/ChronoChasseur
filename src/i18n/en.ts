@@ -73,7 +73,7 @@ const en = {
     },
     avantApres: {
       name: 'Before or after?',
-      desc: '60 seconds: which one happened first?',
+      desc: 'Every right answer gives time back: which came first?',
     },
     campaign: {
       name: 'Campaign',
@@ -1018,6 +1018,8 @@ const en = {
     quitFree: 'Stop the game? Your current score will be saved.',
     emptyTitle: 'Not enough events',
     emptyBody: 'A few more events are needed for this period. Let the app download some from the home screen, then try again.',
+    timeBack: '+{{n}} s on the clock',
+    timeLost: '−{{n}} s on the clock',
   },
   frise: {
     instruction: 'Where does it go?',
@@ -1162,9 +1164,8 @@ const en = {
     oppPlacedWrong: 'Opponent: missed, it was in {{year}}',
   },
   gallery: {
-    tapTimelineHint: 'Tap the timeline to place your marker, or pick an era above.',
     intro: 'Archive images to date or recognize: photos, paintings, engravings, monuments.',
-    epochDesc: 'One image, no clues: place the event it illustrates on the timeline. Painting, photo, clothing, monument… everything counts.',
+    epochDesc: 'An image and the event it illustrates, without the date: find the year. Painting, photo, clothing… everything counts.',
     quizDesc: 'Four options, only one is right. Bonus if you also get the era.',
     howToPlay: 'How do you want to play?',
     playSolo: 'Solo',
@@ -1173,8 +1174,8 @@ const en = {
     playOnlineDesc: 'Create a room and invite a friend: 5 images each.',
     onlineEpochDesc: '10 images to date, each player gets their own, taking turns.',
     onlineQuizDesc: '10 images to recognize, each player gets their own, taking turns.',
-    epochQuestion: 'When did the event linked to this image happen?',
-    legendHint: 'Hint: caption (−30%)',
+    epochQuestion: 'Which year?',
+    legendHint: 'Hint: the era (−30%)',
     hintUsedNote: 'Hint used: −30% points.',
     validateYear: 'Confirm: {{year}}',
     quizQuestion: 'Which subject does this image illustrate?',
@@ -1203,6 +1204,11 @@ const en = {
     viewSource: 'View source',
     zoomA11y: 'Enlarge image',
     imageUnavailable: 'Image unavailable',
+    eventLabel: 'Event',
+    pickStart: 'Pick a century, then narrow it down.',
+    pickDecade: 'Decade',
+    pickYear: 'Year',
+    eraHintValue: 'Era: {{era}}',
   },
 };
 

@@ -1,5 +1,15 @@
 # Journal des versions — Chrono-Chasseur
 
+## 1.10.3 (build 40)
+
+- **Avant ou après ? : chaque bonne réponse rend du temps**.
+  - Une bonne réponse donnée en 30 secondes ou moins rend 30 secondes ; au-delà, elle en rend 15.
+  - Le chrono ne dépasse jamais une minute. Aux niveaux serrés, on réfléchit plus longtemps, donc le temps baisse peu à peu, tout en laissant le temps de lire les cartes.
+  - Une erreur coûte toujours 5 secondes.
+  - Le temps rendu ou perdu s'affiche avec la réponse.
+- **Quelle époque ? : plus de frise, un sélecteur d'année en trois touchers** : la centaine (rangée colorée selon l'époque), puis la dizaine, puis l'année. On peut valider dès la centaine ou la dizaine (le milieu est retenu), et toucher l'année pour la saisir au clavier.
+- **Quelle époque ? : l'événement est affiché** sous l'image, dates masquées. Un portrait seul ne disait pas s'il s'agissait d'une naissance, d'une mort ou d'une invention. L'indice (−30 %) donne désormais l'époque.
+
 ## 1.10.2 (build 39)
 
 - **En ligne, les parties puisent dans tout Wikipédia** : ce qui est téléchargé sur le téléphone ne sert plus qu'à jouer hors connexion.

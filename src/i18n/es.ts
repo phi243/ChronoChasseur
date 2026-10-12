@@ -71,7 +71,7 @@ const es = {
     },
     avantApres: {
       name: '¿Antes o después?',
-      desc: '60 segundos: ¿cuál ocurrió primero?',
+      desc: 'Cada acierto te devuelve tiempo: ¿cuál ocurrió primero?',
     },
     campaign: {
       name: 'Campaña',
@@ -1016,6 +1016,8 @@ const es = {
     quitFree: '¿Terminar la partida? Tu puntuación actual se guardará.',
     emptyTitle: 'No hay suficientes eventos',
     emptyBody: 'Faltan algunos eventos para este periodo. Deja que la app descargue más desde el inicio y vuelve a intentarlo.',
+    timeBack: '+{{n}} s al reloj',
+    timeLost: '−{{n}} s al reloj',
   },
   frise: {
     instruction: '¿Dónde va?',
@@ -1160,9 +1162,8 @@ const es = {
     oppPlacedWrong: 'Rival: fallo, fue en {{year}}',
   },
   gallery: {
-    tapTimelineHint: 'Toca la línea para colocar tu marca, o elige una época arriba.',
     intro: 'Imágenes de archivo para fechar o reconocer: fotos, cuadros, grabados, monumentos.',
-    epochDesc: 'Una imagen, ninguna pista: coloca en la línea el hecho que ilustra. Pintura, foto, ropa, monumento… todo cuenta.',
+    epochDesc: 'Una imagen y el acontecimiento que ilustra, sin fecha: encuentra el año. Pintura, foto, ropa… todo cuenta.',
     quizDesc: 'Cuatro opciones, solo una es correcta. Bonus si aciertas también la época.',
     howToPlay: '¿Cómo quieres jugar?',
     playSolo: 'Solo',
@@ -1171,8 +1172,8 @@ const es = {
     playOnlineDesc: 'Crea una sala e invita a un amigo: 5 imágenes cada uno.',
     onlineEpochDesc: '10 imágenes por fechar, cada uno la suya por turnos.',
     onlineQuizDesc: '10 imágenes por reconocer, cada uno la suya por turnos.',
-    epochQuestion: '¿Cuándo ocurrió el hecho ligado a esta imagen?',
-    legendHint: 'Pista: leyenda (−30 %)',
+    epochQuestion: '¿En qué año?',
+    legendHint: 'Pista: la época (−30 %)',
     hintUsedNote: 'Pista usada: −30 % de puntos.',
     validateYear: 'Confirmar: {{year}}',
     quizQuestion: '¿Qué tema ilustra esta imagen?',
@@ -1201,6 +1202,11 @@ const es = {
     viewSource: 'Ver la fuente',
     zoomA11y: 'Ampliar la imagen',
     imageUnavailable: 'Imagen no disponible',
+    eventLabel: 'Acontecimiento',
+    pickStart: 'Elige una centena y luego afina.',
+    pickDecade: 'Década',
+    pickYear: 'Año',
+    eraHintValue: 'Época: {{era}}',
   },
 };
 
