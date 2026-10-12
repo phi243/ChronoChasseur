@@ -3,6 +3,7 @@ import { END_YEAR } from '../constants/game';
 import { extractCountry } from '../utils/country';
 import { getLanguagePref } from './settingsService';
 import { localDateString } from '../utils/date';
+import { MONTHS } from '../utils/spoiler';
 
 /**
  * Service Wikipedia "On this day" — L16 (Sécurité Anti-Spoiler Renforcée)
@@ -76,137 +77,309 @@ export interface WikiEvent {
 }
 
 /**
- * Mapping enrichi de catégorie (multilingue : FR + EN + ES + TR + ZH).
+ * Mots-clés de catégorie (multilingue : FR + EN + ES + TR + ZH), comparés sur
+ * un texte en minuscules, sans accents (« ş » → « s », « ı » reste « ı »).
+ *
+ * Convention :
+ *   - par défaut, le mot-clé doit commencer un mot (« guerre » trouve
+ *     « guerres », pas « aguerri ») : c'est un radical ;
+ *   - suffixé par `$`, il doit être un mot entier (pluriel « s » toléré) :
+ *     « war$ » (pas « Edward »), « sel$ » (pas « Selçuk »), « bombe$ »…
+ *   - en chinois, simple recherche de sous-chaîne (pas d'espaces entre mots).
+ *
+ * L'ordre des catégories départage les égalités de score.
  */
-export function mapCategory(text: string): string {
-  const t = text
+const CATEGORY_KEYWORDS: [string, string[]][] = [
+  ['guerres', [
+    'guerre', 'bataille', 'conflit arme', 'siege de', "siege d'", 'assiege',
+    'invasion', 'envahi', "coup d'etat", 'putsch', 'massacre', 'genocide',
+    'bombardement', 'bombe atomique', 'armistice', 'traite de paix', 'capitul',
+    'insurrection', 'revolution', 'armee', 'troupes', 'militaire', 'porte-avions',
+    'offensive', 'reconque', 'revolte', 'soulevement', 'rebellion',
+    'war$', 'warfare', 'wartime', 'battle', 'armed conflict', 'siege of', 'besieg',
+    'invasion', 'invade', 'military coup', 'massacre', 'genocide', 'bombardment',
+    'rebellion', 'revolt', 'uprising',
+    'atomic bomb', 'armistice', 'peace treaty', 'surrender', 'revolution', 'troops',
+    'military', 'aircraft carrier',
+    'guerra', 'batalla', 'conflicto armado', 'asedio', 'invasion', 'invad',
+    'golpe de estado', 'masacre', 'genocidio', 'bombardeo', 'bomba atomica',
+    'rebelion', 'revuelta', 'levantamiento', 'sublevacion',
+    'armisticio', 'tratado de paz', 'revolucion', 'tropas', 'ejercito', 'militar',
+    'savaş', 'muharebe', 'kuşatma', 'işgal', 'devrim', 'darbe', 'katliam',
+    'soykırım', 'soykirim', 'ateşkes', 'barış antlaşması', 'atom bombası',
+    'ordu$', 'ordusu', 'orduları', 'asker', 'isyan', 'ayaklanma',
+    '战争', '战役', '武装冲突', '围攻', '入侵', '革命', '政变', '屠杀', '种族灭绝',
+    '轰炸', '原子弹', '停战', '和平条约', '军队', '大战', '战斗', '作战', '二战',
+    '攻占', '占领', '起义', '叛乱', '暴动',
+    // Le flux chinois mélange caractères simplifiés et traditionnels.
+    '戰爭', '戰役', '大戰', '戰鬥', '作戰', '二戰', '武裝衝突', '圍攻', '政變',
+    '屠殺', '種族滅絕', '轟炸', '原子彈', '停戰', '和平條約', '軍隊', '攻佔', '佔領',
+    '起義',
+  ]],
+  ['desastre', [
+    // Catastrophes naturelles, accidents et attentats (pas des guerres).
+    'seisme', 'tremblement de terre', 'tsunami', 'eruption', 'volcan',
+    'ouragan', 'cyclone', 'inondation', 'incendie', 'naufrage', 'catastrophe',
+    'epidemie', 'pandemie', 'famine', 'peste', 'accident', "s'ecrase", 'explos',
+    'attentat', 'terroris', "prise d'otages", 'detournement', 'bombe$',
+    'fusillade', 'tuerie', 'voiture-belier', 'bousculade', 'collision', 'grisou',
+    'avalanche', 'eboulement', 'glissement de terrain', 'effondr',
+    // « tempête » seule désigne aussi une opération militaire (« opération Tempête »).
+    'grande tempete', 'pleine tempete', 'violente tempete', 'tempete tropicale',
+    'tempete de neige', 'great storm', 'tropical storm', 'snowstorm',
+    'earthquake', 'tsunami', 'volcano', 'hurricane', 'typhoon', 'flood',
+    'fire$', 'wildfire', 'shipwreck', 'sinks', 'sank', 'disaster', 'epidemic',
+    'pandemic', 'plague', 'famine', 'accident', 'crash$', 'crashed',
+    'derail', 'explosion', 'explode', 'terroris', 'hijack', 'hostage', 'bomb$',
+    'bombing$', 'suicide bomb', 'car bomb', 'shooting$', 'truck attack',
+    'car attack', 'ramming', 'knife attack', 'stampede', 'collision', 'collide',
+    'avalanche', 'landslide', 'rockslide', 'blizzard', 'collapse',
+    'terremoto', 'sismo', 'huracan', 'inundacion', 'incendio', 'naufragio',
+    'catastrofe', 'epidemia', 'pandemia', 'hambruna', 'accidente', 'se estrella',
+    'atentado', 'secuestr', 'rehenes', 'bomba$', 'coche bomba', 'tiroteo',
+    'colision', 'avalancha', 'derrumbe', 'estampida',
+    'deprem', 'volkan', 'kasırga', 'sel$', 'sele$', 'seli$', 'selde$',
+    'sel felaketi', 'su baskını', 'yangın', 'felaket', 'facia', 'çığ$', 'heyelan',
+    'salgın', 'kıtlık', 'kaza$', 'kazası', 'kazasında', 'patlama', 'patladı',
+    'terör', 'bombalı', 'intihar saldırı', 'silahlı saldırı', 'rehine', 'kaçırıl',
+    'çarpış', 'izdiham', 'uçağı düştü', 'uçak düştü', 'saldırı',
+    '地震', '海啸', '火山', '飓风', '台风', '洪水', '火灾', '灾难', '瘟疫', '饥荒',
+    '空难', '事故', '爆炸', '沉没', '恐怖', '劫机', '人质', '炸弹', '坠毁', '枪击',
+    '雪崩', '踩踏',
+    '海嘯', '颶風', '颱風', '火災', '災難', '飢荒', '空難', '沉沒', '劫機', '人質',
+    '炸彈', '墜毀', '槍擊',
+  ]],
+  ['science', [
+    'decouv', 'invent', 'physicien', 'chimiste', 'mathemat', 'astronom',
+    'biolog', 'medecin', 'medical', 'vaccin', 'theorie', 'brevet', 'satellite',
+    'fusee', 'ordinateur', 'internet', 'science', 'scientifi', 'technolog',
+    'informatique', 'telescope', 'premier vol', 'telephon', 'transplant', 'greffe',
+    'avion', 'aviation',
+    'discover', 'invent', 'physicist', 'chemist', 'mathemat', 'astronom',
+    'biolog', 'medicine', 'medical', 'vaccin', 'theory', 'patent', 'satellite',
+    'rocket', 'computer', 'technolog', 'scien', 'telescope', 'first flight',
+    'telephon', 'transplant', 'airliner', 'aviation',
+    'descubr', 'invent', 'fisico', 'quimico', 'matematic', 'astronom', 'biolog',
+    'medicina', 'vacuna', 'teoria', 'patente', 'satelite', 'cohete', 'ordenador',
+    'computadora', 'tecnolog', 'cientific', 'ciencia', 'primer vuelo', 'telefon',
+    'trasplante',
+    'icat', 'fizikçi', 'kimyager', 'matematik', 'astronom', 'biyolog', 'doktor',
+    'aşı$', 'aşısı', 'teori', 'patent', 'uydu', 'roket', 'bilgisayar',
+    'teknoloji', 'bilim', 'ilk uçuş', 'telefon', 'nakli', 'uçak',
+    '发现', '发明', '物理', '化学', '数学', '天文', '生物', '医学', '疫苗',
+    '理论', '专利', '卫星', '火箭', '电脑', '互联网', '科学', '技术', '首飞',
+    '發現', '發明', '醫學', '理論', '專利', '衛星', '電腦', '網際網路', '技術',
+    '飞机', '飛機',
+  ]],
+  ['religion', [
+    'eglise', 'pape', 'pontif', 'concile', 'religi', 'cathedrale', 'eveque',
+    'archeveque', 'eveche', 'diocese', 'abbaye', 'monastere', 'chartreuse',
+    'prieure', 'couvent', 'moine', 'canonis', 'islam', 'mahomet', 'mosquee',
+    'temple', 'bouddh', 'protestant', 'catholique', 'reforme protestante',
+    'inquisition', 'croisade', 'jesuite', 'synagogue',
+    'church', 'pope', 'papal', 'bishop', 'archbishop', 'diocese', 'abbey',
+    'monaster', 'monk', 'priory', 'convent', 'canoniz', 'religio', 'cathedral',
+    'islam', 'muhammad', 'mosque', 'temple', 'buddh', 'protestant', 'catholic',
+    'reformation', 'inquisition', 'crusade', 'jesuit',
+    'iglesia', 'papa$', 'obispo', 'arzobispo', 'diocesis', 'abadia',
+    'monasterio', 'monje', 'convento', 'religio', 'catedral', 'mezquita',
+    'templo', 'budis', 'protestante', 'catolic', 'cruzada', 'inquisicion',
+    'concilio', 'sinagoga',
+    'kilise', 'papa', 'piskopos', 'din$', 'dini$', 'katedral', 'manastır',
+    'cami$', 'camii', 'tapınak', 'budist', 'protestan', 'katolik', 'haçlı',
+    'sinagog',
+    '教堂', '教皇', '教宗', '宗教', '主教', '修道院', '伊斯兰', '清真寺',
+    '教會', '伊斯蘭', '寺廟', '十字軍',
+    '寺庙', '佛教', '新教', '天主教', '十字军',
+  ]],
+  ['art', [
+    'peintre', 'peinture', 'tableau', 'sculpt', 'roman$', 'romancier', 'poesie',
+    'poete', 'poeme', 'compositeur', 'musique', 'musicien', 'opera', 'symphon',
+    'film', 'realisat', 'cinema', 'theatre', 'litterat', 'philosophe', 'ecrivain',
+    'chanson', 'album', 'television', 'serie televisee', 'jeu video', 'dessin anime',
+    'manga', 'court-metrage', 'long-metrage', 'chanteu', 'concert', 'musee',
+    'episode',
+    'painter', 'painting', 'sculpt', 'novel', 'poet', 'poem', 'composer', 'music',
+    'opera', 'symphon', 'film', 'cinema', 'theater', 'theatre', 'literat',
+    'philosoph', 'writer', 'song$', 'album', 'video game', 'television series',
+    'tv series', 'animated', 'singer', 'concert', 'museum',
+    'pintor', 'pintura', 'escult', 'novela', 'poesia', 'poeta', 'poema',
+    'compositor', 'musica', 'pelicula', 'cine$', 'teatro', 'literat', 'filosof',
+    'escritor', 'cancion', 'cantante', 'concierto', 'museo',
+    'ressam', 'resim', 'heykel', 'roman$', 'romanı', 'şiir', 'şair', 'besteci',
+    'müzik', 'sinema', 'tiyatro', 'edebiyat', 'filozof', 'yazar', 'şarkıcı',
+    'konser', 'müze',
+    '画家', '绘画', '雕塑', '小说', '诗', '作曲家', '音乐',
+    '歌剧', '电影', '导演', '戏剧', '文学', '哲学', '电视', '动画', '电子游戏',
+    '畫家', '繪畫', '小說', '音樂', '歌劇', '電影', '導演', '戲劇', '文學', '名畫',
+    '電視', '動畫', '電子遊戲', '歌手', '音乐会', '音樂會', '博物馆', '博物館',
+  ]],
+  ['sport', [
+    'olympi', 'jeux olympiques', 'championnat', 'champion', 'coupe du monde',
+    'tournoi', 'football', 'rugby', 'tennis', 'cyclisme', 'tour de france',
+    "medaille d'or", 'finale$', 'record du monde', 'nba$', 'basket',
+    'olympic', 'championship', 'world cup', 'tournament', 'football', 'soccer',
+    'rugby', 'tennis', 'cycling', 'gold medal', 'world record', 'grand prix',
+    'olimpi', 'campeon', 'copa del mundo', 'copa mundial', 'torneo', 'futbol',
+    'medalla de oro', 'record mundial', 'baloncesto',
+    'olimpiyat', 'şampiyon', 'dünya kupası', 'futbol', 'tenis', 'altın madalya',
+    '奥运', '冠军', '世界杯', '锦标赛', '足球', '橄榄球', '网球', '金牌',
+    '奧運', '冠軍', '世界盃', '錦標賽', '網球',
+  ]],
+  ['exploration', [
+    'explor', 'expedition', 'traversee', 'navigateur', 'circumnavig', 'voyage$',
+    'pole nord', 'pole sud', 'everest', 'lune$', 'alunissage', 'planete mars',
+    'astronaute', 'cosmonaute', 'spationaute', 'navette spatiale', 'spatial',
+    'premiere ascension',
+    'exploration', 'expedition', 'navigator', 'voyage$', 'discoverer', 'space probe',
+    'north pole', 'south pole', 'everest', 'moon$', 'moon landing', 'to mars',
+    'on mars', 'astronaut', 'cosmonaut', 'spaceflight', 'space shuttle', 'spacecraft',
+    'first ascent',
+    'exploracion', 'expedicion', 'navegante', 'polo norte', 'polo sur', 'luna$',
+    'marte$', 'astronauta', 'transbordador espacial', 'nave espacial', 'espacial',
+    'kâşif', 'keşif', 'denizci', 'yolculuk', 'kuzey kutbu', 'güney kutbu',
+    "ay'a", 'ay yüzey', 'astronot', 'kozmonot', 'uzay',
+    '探险', '远征', '航海', '航行', '北极', '南极', '登月', '宇航员', '航天',
+    '探测器', '阿波罗', '探險', '遠征', '北極', '南極', '太空', '探測器', '阿波羅',
+    '航天飞机', '太空梭',
+  ]],
+  ['economie', [
+    'economi', 'commerce', 'bourse', 'krach', 'monnaie', 'banque', 'inflation',
+    'industri', 'usine', 'syndicat', 'greve', 'capitalis',
+    'econom', 'trade$', 'stock market', 'stock exchange', 'currency', 'bank',
+    'inflation', 'industri', 'factory', 'trade union', 'labor union',
+    'general strike',
+    'economi', 'comercio', 'mercado', 'bolsa', 'moneda', 'banco', 'inflacion',
+    'industri', 'fabrica', 'sindicato', 'huelga',
+    'ekonomi', 'ticaret', 'borsa', 'para birimi', 'banka', 'enflasyon',
+    'fabrika', 'sendika', 'grev', 'sanayi',
+    '经济', '贸易', '市场', '股市', '崩盘', '货币', '银行', '通货膨胀',
+    '工业', '工厂', '工会', '罢工',
+    '經濟', '貿易', '市場', '貨幣', '銀行', '通貨膨脹', '工業', '工廠', '工會', '罷工',
+  ]],
+];
+
+/** Minuscules sans accents, apostrophes unifiées. */
+function foldForCategory(s: string): string {
+  return s
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[’ʼ´`]/g, "'");
+}
 
-  const has = (keywords: string[]) => keywords.some((k) => t.includes(k));
+const CJK_RE = /[\u3400-\u9fff]/;
+const NON_WORD_RE = /[^\p{L}\p{N}]/u;
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-  if (has([
-    'guerre', 'bataille', 'conflit', 'siege', 'invasion', 'revolution',
-    "coup d'etat", 'massacre', 'genocide', 'attentat', 'bombarde',
-    'armistice', 'traite de paix',
-    'war', 'battle', 'conflict', 'siege', 'invasion', 'revolution',
-    'coup', 'massacre', 'genocide', 'bomb', 'attack', 'armistice', 'peace treaty',
-    'guerra', 'batalla', 'conflicto', 'asedio', 'invasion', 'revolucion',
-    'golpe de estado', 'masacre', 'genocidio', 'atentado', 'bomba',
-    'armisticio', 'tratado de paz',
-    'savas', 'savaş', 'muharebe', 'kusatma', 'kuşatma', 'isgal', 'işgal',
-    'devrim', 'darbe', 'katliam', 'soykirim', 'soykırım', 'saldiri', 'saldırı',
-    'bombala', 'ateskes', 'ateşkes', 'baris antlasmasi', 'barış antlaşması',
-    '战争', '战役', '冲突', '围攻', '入侵', '革命', '政变', '屠杀', '种族灭绝',
-    '袭击', '轰炸', '停战', '和平条约',
-  ])) return 'guerres';
+/**
+ * Index des mots-clés, construit une seule fois. Chaque mot-clé a un numéro
+ * (pour ne le compter qu'une fois) et sa catégorie :
+ *   - radical d'un seul mot → PREFIX_INDEX ; mot entier → EXACT_INDEX ;
+ *   - plusieurs mots (« coup d'etat ») → expression régulière ;
+ *   - chinois → simple sous-chaîne.
+ * Le nettoyage repasse sur toute la base : on parcourt les mots du texte
+ * (quelques dizaines) plutôt que les mots-clés (près d'un millier).
+ */
+type KeywordRef = { id: number; cat: number };
+const CATEGORY_KEYS = CATEGORY_KEYWORDS.map(([key]) => key);
+const PREFIX_INDEX = new Map<string, KeywordRef[]>();
+const EXACT_INDEX = new Map<string, KeywordRef[]>();
+const PHRASE_KEYWORDS: (KeywordRef & { word: string; re: RegExp })[] = [];
+const CJK_KEYWORDS: (KeywordRef & { word: string })[] = [];
+let PREFIX_MIN = Infinity;
+let PREFIX_MAX = 0;
+{
+  let id = 0;
+  CATEGORY_KEYWORDS.forEach(([, list], cat) => {
+    const unique = new Set(list.map((w) => {
+      const exact = w.endsWith('$');
+      return (exact ? '$' : '') + foldForCategory(exact ? w.slice(0, -1) : w);
+    }));
+    for (const w of unique) {
+      const ref = { id: id++, cat };
+      const exact = w.startsWith('$');
+      const word = exact ? w.slice(1) : w;
+      if (CJK_RE.test(word)) {
+        CJK_KEYWORDS.push({ ...ref, word });
+      } else if (NON_WORD_RE.test(word)) {
+        const tail = exact ? '(?:s|es)?(?![\\p{L}\\p{N}])' : '';
+        PHRASE_KEYWORDS.push({ ...ref, word, re: new RegExp(`(?:^|[^\\p{L}\\p{N}])${escapeRe(word)}${tail}`, 'u') });
+      } else {
+        const index = exact ? EXACT_INDEX : PREFIX_INDEX;
+        index.set(word, [...(index.get(word) ?? []), ref]);
+        if (!exact) {
+          PREFIX_MIN = Math.min(PREFIX_MIN, word.length);
+          PREFIX_MAX = Math.max(PREFIX_MAX, word.length);
+        }
+      }
+    }
+  });
+}
 
-  if (has([
-    'seisme', 'tremblement de terre', 'tsunami', 'eruption', 'volcan',
-    'ouragan', 'cyclone', 'inondation', 'incendie', 'naufrage',
-    'catastrophe', 'epidemie', 'pandemie', 'famine',
-    'earthquake', 'eruption', 'volcano', 'hurricane', 'flood',
-    'fire', 'shipwreck', 'disaster', 'epidemic', 'pandemic',
-    'terremoto', 'tsunami', 'erupcion', 'volcan', 'huracan', 'inundacion',
-    'incendio', 'naufragio', 'catastrofe', 'epidemia', 'pandemia', 'hambruna',
-    'deprem', 'tsunami', 'volkan', 'kasirga', 'kasırga', 'sel', 'yangin', 'yangın',
-    'felaket', 'salgin', 'salgın', 'kitlik', 'kıtlık',
-    '地震', '海啸', '火山', '飓风', '洪水', '火灾', '灾难', '瘟疫', '饥荒',
-  ])) return 'desastre';
+/** Nombre de mots-clés distincts de chaque catégorie présents dans le texte. */
+function categoryHits(text: string): number[] {
+  const t = foldForCategory(text);
+  const hits = CATEGORY_KEYS.map(() => 0);
+  const seen = new Set<number>();
+  const mark = (refs: KeywordRef[] | undefined) => {
+    if (!refs) return;
+    for (const r of refs) {
+      if (!seen.has(r.id)) { seen.add(r.id); hits[r.cat]++; }
+    }
+  };
+  for (const tok of new Set(t.split(/[^\p{L}\p{N}]+/u))) {
+    if (!tok) continue;
+    // Mot entier, pluriel « s » / « es » toléré.
+    mark(EXACT_INDEX.get(tok));
+    if (tok.endsWith('s')) mark(EXACT_INDEX.get(tok.slice(0, -1)));
+    if (tok.endsWith('es')) mark(EXACT_INDEX.get(tok.slice(0, -2)));
+    // Radical : chaque début du mot.
+    const max = Math.min(tok.length, PREFIX_MAX);
+    for (let len = PREFIX_MIN; len <= max; len++) mark(PREFIX_INDEX.get(tok.slice(0, len)));
+  }
+  for (const k of PHRASE_KEYWORDS) {
+    if (!seen.has(k.id) && t.includes(k.word) && k.re.test(t)) { seen.add(k.id); hits[k.cat]++; }
+  }
+  if (CJK_RE.test(t)) {
+    for (const k of CJK_KEYWORDS) {
+      if (!seen.has(k.id) && t.includes(k.word)) { seen.add(k.id); hits[k.cat]++; }
+    }
+  }
+  return hits;
+}
 
-  if (has([
-    'decouvert', 'invent', 'physicien', 'chimiste', 'mathemat',
-    'astronom', 'biolog', 'medec', 'vaccin', 'theorie', 'brevet',
-    'satellite', 'fusee', 'ordinateur', 'internet', 'science',
-    'technologie', 'informatique',
-    'discover', 'invent', 'physicist', 'chemist', 'mathemat',
-    'astronom', 'biolog', 'medic', 'vaccine', 'theory', 'patent',
-    'satellite', 'rocket', 'computer', 'technology',
-    'descubri', 'invent', 'fisico', 'quimico', 'matematic',
-    'astronom', 'biolog', 'medic', 'vacuna', 'teoria', 'patente',
-    'satelite', 'cohete', 'ordenador', 'tecnologia',
-    'kesif', 'keşif', 'icat', 'fizikci', 'fizikçi', 'kimyager',
-    'matematik', 'astronom', 'biyolog', 'doktor', 'asi', 'aşı',
-    'teori', 'patent', 'uydu', 'roket', 'bilgisayar', 'teknoloji',
-    '发现', '发明', '物理', '化学', '数学', '天文', '生物', '医学', '疫苗',
-    '理论', '专利', '卫星', '火箭', '电脑', '互联网', '科学', '技术',
-  ])) return 'science';
+/** Part de l'extrait d'article prise en compte (un long extrait dérive du sujet). */
+const CATEGORY_CONTEXT_CHARS = 500;
+/**
+ * Score minimal : un mot-clé de la phrase (poids 3) suffit ; l'extrait seul
+ * doit en réunir trois (une page de pays ou de ville parle de tout).
+ */
+const CATEGORY_MIN_SCORE = 3;
 
-  if (has([
-    'eglise', 'pape', 'concile', 'religion', 'cathedrale',
-    'monastere', 'islam', 'mahomet', 'mosquee', 'temple', 'bouddh',
-    'protestant', 'catholique', 'reforme', 'inquisition', 'croisade',
-    'church', 'pope', 'religion', 'cathedral', 'monastery',
-    'islam', 'muhammad', 'mosque', 'temple', 'buddh',
-    'protestant', 'catholic', 'reformation', 'inquisition', 'crusade',
-    'iglesia', 'papa', 'religion', 'catedral', 'monasterio',
-    'mezquita', 'templo', 'budis', 'protestante', 'catolic', 'cruzada',
-    'kilise', 'papa', 'din', 'katedral', 'manastir', 'manastır',
-    'cami', 'tapinak', 'tapınak', 'budist', 'protestan', 'katolik',
-    'hacli', 'haçlı',
-    '教堂', '教皇', '宗教', '大教堂', '修道院', '伊斯兰', '清真寺',
-    '寺庙', '佛教', '新教', '天主教', '宗教改革', '十字军',
-  ])) return 'religion';
+/**
+ * Catégorie d'un événement. `main` = titre + phrase de l'événement (poids 3),
+ * `context` = extrait d'article ajouté (poids 1, début seulement) : un mot de
+ * l'extrait (« siège du diocèse », « attaque terroriste »…) ne l'emporte plus
+ * sur la phrase elle-même. Indice trop faible : « politique ».
+ */
+export function mapCategory(main: string, context = ''): string {
+  const mainHits = categoryHits(main);
+  const ctxHits = context ? categoryHits(context.substring(0, CATEGORY_CONTEXT_CHARS)) : [];
+  let best = 'politique';
+  let bestScore = CATEGORY_MIN_SCORE - 1;
+  CATEGORY_KEYS.forEach((key, i) => {
+    const score = mainHits[i] * 3 + (ctxHits[i] ?? 0);
+    if (score > bestScore) { best = key; bestScore = score; }
+  });
+  return best;
+}
 
-  if (has([
-    'peintre', 'peinture', 'tableau', 'sculpture', 'roman',
-    'poesie', 'poete', 'compositeur', 'musique', 'opera',
-    'symphonie', 'film', 'realisateur', 'cinema', 'theatre',
-    'litterature', 'philosophe',
-    'painter', 'painting', 'sculpture', 'novel', 'poetry', 'poet',
-    'composer', 'music', 'opera', 'symphony', 'film', 'director',
-    'cinema', 'theater', 'theatre', 'literature', 'philosopher',
-    'pintor', 'pintura', 'escultura', 'novela', 'poesia', 'poeta',
-    'compositor', 'musica', 'pelicula', 'cine', 'teatro', 'literatura',
-    'filosofo',
-    'ressam', 'resim', 'heykel', 'roman', 'siir', 'şiir',
-    'sair', 'şair', 'besteci', 'muzik', 'müzik', 'sinema', 'tiyatro',
-    'edebiyat', 'filozof',
-    '画家', '绘画', '雕塑', '小说', '诗', '诗人', '作曲家', '音乐',
-    '歌剧', '电影', '导演', '戏剧', '文学', '哲学',
-  ])) return 'art';
-
-  if (has([
-    'olympi', 'jeux olympiques', 'champion', 'coupe du monde',
-    'tournoi', 'football', 'rugby', 'tennis', 'cyclisme',
-    "medaille d'or", 'finale', 'record du monde',
-    'olympic', 'championship', 'world cup', 'tournament', 'football',
-    'soccer', 'rugby', 'tennis', 'cycling', 'gold medal', 'world record',
-    'olimpic', 'campeon', 'copa del mundo', 'torneo', 'futbol', 'medalla de oro',
-    'olimpiyat', 'sampiyon', 'şampiyon', 'dunya kupasi', 'dünya kupası',
-    'futbol', 'tenis', 'altin madalya', 'altın madalya',
-    '奥运', '冠军', '世界杯', '锦标赛', '足球', '橄榄球', '网球', '金牌',
-  ])) return 'sport';
-
-  if (has([
-    'explor', 'expedition', 'traversee', 'navigateur', 'circumnavig',
-    'voyage', 'continent', 'pole nord', 'pole sud', 'mont everest',
-    'lune', 'mars',
-    'exploration', 'expedition', 'navigator', 'voyage', 'discoverer',
-    'continent', 'north pole', 'south pole', 'everest', 'moon landing',
-    'exploracion', 'expedicion', 'navegante', 'viaje', 'continente',
-    'polo norte', 'polo sur', 'luna', 'marte',
-    'kasif', 'keşif', 'sefer', 'denizci', 'yolculuk', 'kita', 'kıta',
-    'kuzey kutbu', 'guney kutbu', 'güney kutbu', 'ay',
-    '探险', '远征', '航海', '航行', '探险家', '大陆', '北极', '南极', '登月',
-  ])) return 'exploration';
-
-  if (has([
-    'economie', 'commerce', 'marche', 'krach', 'monnaie',
-    'banque', 'inflation', 'industriel', 'usine', 'syndicat',
-    'greve', 'capital',
-    'economy', 'trade', 'market', 'crash', 'currency', 'bank',
-    'inflation', 'industrial', 'factory', 'union', 'strike',
-    'economia', 'comercio', 'mercado', 'crack', 'moneda', 'banco',
-    'inflacion', 'industrial', 'fabrica', 'sindicato', 'huelga',
-    'ekonomi', 'ticaret', 'pazar', 'borsa', 'para birimi', 'banka',
-    'enflasyon', 'fabrika', 'sendika', 'grev',
-    '经济', '贸易', '市场', '崩盘', '货币', '银行', '通货膨胀',
-    '工业', '工厂', '工会', '罢工',
-  ])) return 'economie';
-
-  return 'politique';
+/** Sépare une description stockée en phrase de l'événement / extrait d'article. */
+function splitEventDesc(desc: string): { sentence: string; extract: string } {
+  const idx = desc.indexOf('\n\n');
+  if (idx < 0) return { sentence: desc, extract: '' };
+  return { sentence: desc.substring(0, idx), extract: desc.substring(idx + 2) };
 }
 
 function estimateDifficulty(year: number): number {
@@ -224,6 +397,42 @@ export function cleanText(raw: string): string {
   t = t.replace(/[.,;:\s]+$/, '');
   if (t.length > 0) t = t.charAt(0).toUpperCase() + t.slice(1);
   return t;
+}
+
+/**
+ * Article ou préposition qui introduisait une date en tête de phrase
+ * (« Le 23 juin 1985, », « En mai 1968, », « On June 23, », « El 23 de junio… »).
+ */
+const ORPHAN_DATE_LEAD =
+  "le|la|les|en|au|aux|du|dès le|dès|vers|depuis le|depuis|durant|courant|début|fin|" +
+  "jusqu'en|jusqu'au|à partir du|à partir de|" +
+  'on|in|by|since|during|from|until|as of|' +
+  'el|desde el|desde|hacia|hasta el|a partir del';
+
+const ORPHAN_LEAD_RE = new RegExp(
+  `(^|[.!?…]\\s+|\\n\\s*)(?:(?:${ORPHAN_DATE_LEAD})\\s*)?[,;:]\\s*(\\S)`, 'giu');
+const ORPHAN_INNER_RE = /\s+(?:le|du|au|el|del)(?=\s*[,;.])/giu;
+// Préposition suivie directement d'un verbe (« Le siège d'Algésiras de a été… »,
+// reste de « de 1342 à 1344 »). « en » et « et » sont exclus : « il en a », « et a été ».
+const ORPHAN_BEFORE_VERB_RE =
+  /\s+(?:de|du|dès|depuis|vers|from|since|in|desde)(?=\s+(?:a|ont|est|sont|fut|furent|était|avait|was|were|is|has|had|fue|fueron|es)\s)/gu;
+// Mois suivi d'une conjonction orpheline (« en mai et, est… », reste de
+// « en mai et juin 1358, »). « et, » seul peut être correct : on exige le mois.
+const ORPHAN_MONTH_CONJ_RE = new RegExp(`(^|[^\\p{L}])(${MONTHS})\\s+(?:et|and|y)(?=\\s*[,;.])`, 'giu');
+
+/**
+ * Répare un texte dont la date a été retirée sans son introducteur : l'ancien
+ * filtre anti-spoiler (avant 1.7.0) transformait « Le 23 juin 1985, une
+ * bombe… » en « Le, une bombe… ». Ces textes sont encore en base : on retire
+ * le mot orphelin et la virgule (« Une bombe… »).
+ */
+export function repairOrphanDateWords(text: string): string {
+  if (!text) return text;
+  return text
+    .replace(ORPHAN_LEAD_RE, (_all, lead: string, next: string) => lead + next.toUpperCase())
+    .replace(ORPHAN_INNER_RE, '')
+    .replace(ORPHAN_BEFORE_VERB_RE, '')
+    .replace(ORPHAN_MONTH_CONJ_RE, '$1$2');
 }
 
 function makeShortTitle(text: string, lang: WikiLang): string {
@@ -376,9 +585,48 @@ export function isDateLikeTitle(title: string | null | undefined): boolean {
     || /^siglo\s+[IVXLC]+$/i.test(t);
 }
 
+/**
+ * Page de liste ou de chronologie (« Liste des évêques d'Uzès », « List of
+ * …», « Lista de … », « … listesi », « …列表 », « Chronologie de … »). Elle
+ * ne décrit pas l'événement : ni son titre ni son résumé ne font une carte.
+ */
+export function isListTitle(title: string | null | undefined): boolean {
+  if (!title) return false;
+  const t = title.replace(/_/g, ' ').trim();
+  return /^(?:listes?|chronologie)\s+(?:des?\s|du\s|d['’])/iu.test(t)
+    || /^(?:lists?|timeline)\s+of\s/i.test(t)
+    || /^(?:listas?|cronolog[ií]a)\s+(?:de|del)\s/iu.test(t)
+    || /^anexo\s*:/i.test(t)
+    || /\b(?:listesi|zaman çizelgesi)$/iu.test(t)
+    || /(?:列表|一覽|一览|年表)$/u.test(t);
+}
+
+/** Description Wikidata d'une page de liste (« page de liste de Wikimédia »…). */
+const LIST_DESCRIPTION_RE = /page de liste|list article|art[ií]culo de lista|liste maddesi|列表条目|列表條目/i;
+
+function isListPage(p: any): boolean {
+  return isListTitle(p?.normalizedtitle ?? p?.title)
+    || (typeof p?.description === 'string' && LIST_DESCRIPTION_RE.test(p.description));
+}
+
+/**
+ * Page principale d'un événement : le premier lien qui n'est ni une date
+ * ni une page de liste. Aucun → null (le titre est alors tiré du texte).
+ */
 export function pickMainPage(evt: any): any | null {
   const pages = Array.isArray(evt?.pages) ? evt.pages : [];
-  return pages.find((p: any) => !isDateLikeTitle(p?.normalizedtitle ?? p?.title)) ?? null;
+  return pages.find((p: any) =>
+    !isDateLikeTitle(p?.normalizedtitle ?? p?.title) && !isListPage(p)) ?? null;
+}
+
+/**
+ * Titre tiré du texte de l'événement, quand aucune page liée ne convient
+ * (absente, date ou liste) : partie avant « – », sinon début du texte.
+ */
+function titleFromText(text: string, lang: WikiLang): string {
+  const sepIdx = text.indexOf(' – ');
+  if (sepIdx > 8 && sepIdx < text.length - 20) return cleanText(text.substring(0, sepIdx));
+  return makeShortTitle(text, lang);
 }
 
 function buildBasicEvent(
@@ -411,17 +659,7 @@ function buildBasicEvent(
     return { title, desc, pageTitle };
   }
 
-  const sepIdx = text.indexOf(' – ');
-  if (sepIdx > 8 && sepIdx < text.length - 20) {
-    title = cleanText(text.substring(0, sepIdx));
-    desc = text;
-    if (rawExtract && normalize(rawExtract) !== normalize(text)) {
-      desc = `${text}\n\n${rawExtract}`;
-    }
-    return { title, desc, pageTitle: null };
-  }
-
-  title = makeShortTitle(text, lang);
+  title = titleFromText(text, lang);
   desc = text;
   if (rawExtract && normalize(rawExtract) !== normalize(text)) {
     desc = `${text}\n\n${rawExtract}`;
@@ -476,7 +714,7 @@ async function fetchEventsForDateAndLang(
       let truncated = desc;
       if (truncated.length > 3000) truncated = truncated.substring(0, 3000) + '…';
 
-      const category = mapCategory(title + ' ' + truncated);
+      const category = mapCategory(`${title} ${text}`, splitEventDesc(truncated).extract);
       const finalTitle = enrichTitle(title, truncated);
       const finalDesc = truncated;
 
@@ -530,11 +768,15 @@ async function storeWikiEvents(events: WikiEvent[]): Promise<void> {
 }
 
 /**
- * Version de l'algorithme de nettoyage (enrichTitle / isLowQuality).
+ * Version de l'algorithme de nettoyage (enrichTitle / isLowQuality /
+ * mapCategory / isListTitle / repairOrphanDateWords).
  * Incrémenter quand ces fonctions changent : le nettoyage complet de la base
  * est alors rejoué une seule fois au lancement suivant, puis plus jamais.
+ * v4 : titres « Liste de… » remplacés, catégories recalculées, « Le, » réparé.
+ * v5 : « tempête » ne fait plus une catastrophe, « de a été » réparé.
+ * v6 : « en mai et, » réparé, révoltes rangées en Guerres.
  */
-const CLEANUP_VERSION = '3';
+const CLEANUP_VERSION = '6';
 const CLEANUP_SETTING_KEY = 'wiki_cleanup_version';
 
 let _cleanupPromise: Promise<void> | null = null;
@@ -550,21 +792,49 @@ async function runCleanup(): Promise<void> {
   );
   if (done?.value === CLEANUP_VERSION) return;
 
-  const rows = await db.getAllAsync<{ id: string; title: string; desc: string; year: number; lang: string }>(
-    `SELECT id, title, desc, year, lang FROM wiki_events`,
+  const rows = await db.getAllAsync<{
+    id: string; title: string; desc: string; year: number; lang: string; category: string;
+  }>(
+    `SELECT id, title, desc, year, lang, category FROM wiki_events`,
   );
   const toDelete: string[] = [];
-  const toUpdate: Array<{ id: string; title: string; desc: string }> = [];
-  for (const row of rows) {
-    const desc = row.desc ?? '';
-    const enrichedTitle = enrichTitle(row.title, desc);
+  const toUpdate: Array<{ id: string; title: string; desc: string; category: string }> = [];
+  for (let i = 0; i < rows.length; i++) {
+    // Rend la main régulièrement : l'écran d'accueil reste fluide pendant le
+    // nettoyage de plusieurs milliers de lignes.
+    if (i > 0 && i % 200 === 0) await new Promise((r) => setTimeout(r, 0));
+    const row = rows[i];
+    const lang = (row.lang as WikiLang) || 'fr';
+    const baseTitle = (row.title ?? '').split(' — ')[0];
     // Événements rattachés à une page « année / décennie » (titre « 0s — … ») :
     // leur titre et leur texte révèlent la date → supprimés.
-    if (isDateLikeTitle(row.title.split(' — ')[0])) { toDelete.push(row.id); continue; }
-    if (isLowQuality(enrichedTitle, desc, (row.lang as WikiLang) || 'fr')) {
-      toDelete.push(row.id);
-    } else if (enrichedTitle !== row.title) {
-      toUpdate.push({ id: row.id, title: enrichedTitle, desc });
+    if (isDateLikeTitle(baseTitle)) { toDelete.push(row.id); continue; }
+
+    // Descriptions abîmées par l'ancien filtre de dates (« Le, une bombe… »).
+    // Ces anciennes lignes n'ont plus le séparateur « \n\n » : la phrase de
+    // l'événement est alors la première phrase.
+    let desc = repairOrphanDateWords(row.desc ?? '');
+    let { sentence, extract } = splitEventDesc(desc);
+    if (!extract) {
+      const end = desc.search(/[.!?]\s+(?=\p{Lu})|。(?=.)/u);
+      const minEnd = lang === 'zh' ? 8 : 20;
+      if (end > minEnd) { sentence = desc.substring(0, end + 1); extract = desc.substring(end + 1).trim(); }
+    }
+
+    // Carte titrée d'après une page de liste (« Liste des évêques d'Uzès ») :
+    // titre tiré du texte, résumé de la liste retiré.
+    let title = row.title;
+    if (isListTitle(baseTitle)) {
+      title = titleFromText(sentence, lang);
+      desc = sentence;
+      extract = '';
+    }
+
+    const enrichedTitle = enrichTitle(title, desc);
+    if (isLowQuality(enrichedTitle, desc, lang)) { toDelete.push(row.id); continue; }
+    const category = mapCategory(`${title} ${sentence}`, extract);
+    if (enrichedTitle !== row.title || desc !== row.desc || category !== row.category) {
+      toUpdate.push({ id: row.id, title: enrichedTitle, desc, category });
     }
   }
   await db.withTransactionAsync(async () => {
@@ -573,8 +843,8 @@ async function runCleanup(): Promise<void> {
     }
     for (const u of toUpdate) {
       await db.runAsync(
-        `UPDATE wiki_events SET title = ?, desc = ? WHERE id = ?`,
-        [u.title, u.desc, u.id],
+        `UPDATE wiki_events SET title = ?, desc = ?, category = ? WHERE id = ?`,
+        [u.title, u.desc, u.category, u.id],
       );
     }
     await db.runAsync(

@@ -159,7 +159,7 @@ async function fetchCandidatesForDate(lang: WikiLang, month: number, day: number
     const evText = cleanText(String(evt?.text ?? '')).slice(0, 400);
     const extract = cleanText(String(page?.extract ?? '')).slice(0, 500);
     const text = extract && extract !== evText ? `${evText}\n\n${extract}` : evText;
-    const category = mapCategory(`${subject} ${text}`);
+    const category = mapCategory(`${subject} ${evText}`, extract);
     const sensitive = category === 'guerres' || category === 'desastre' || SENSITIVE_RE.test(`${subject} ${evText}`);
     const description = cleanText(String(page?.description ?? '')).slice(0, 120);
     const qid = /^Q\d+$/.test(String(page?.wikibase_item ?? '')) ? String(page.wikibase_item) : '';

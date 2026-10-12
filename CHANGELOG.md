@@ -1,5 +1,17 @@
 # Journal des versions — Chrono-Chasseur
 
+## 1.10.5 (build 42)
+
+- **Plus de titres « Liste de… »** : quand l'événement renvoie d'abord à une page de liste (« Liste des évêques d'Uzès », « List of… », « Lista de… », « …listesi », « …列表 »), la carte prend la page suivante, sinon un titre tiré du texte.
+- **Catégories plus justes** :
+  - un mot-clé doit désormais être un vrai mot du texte : « mars » (le mois) ne range plus un événement en Exploration, « Edward » ne contient plus « war » ;
+  - la phrase de l'événement compte trois fois plus que l'article Wikipédia ajouté : « siège du diocèse » ne fait plus une guerre ;
+  - attentats, fusillades et bombes visant des civils vont en Catastrophes, plus en Guerres ; évêques, abbayes et chartreuses vont en Religion ;
+  - en chinois, les caractères traditionnels sont reconnus en plus des simplifiés.
+- **Plus de « Le, » orphelin** : une date complète est masquée d'un bloc pendant la partie (« Le 23 juin 1985, » → « Le ????, »), et les anciens textes amputés de leur date sont réparés (« Le, », « de a été », « en mai et, »).
+- **Dates anciennes mieux cachées** : une année courte écrite après un mois n'apparaît plus pendant la partie (« mort le 27 janvier 98 », « 11 September 910 », « 28 de enero de 814 »).
+- Les événements déjà téléchargés sont corrigés une fois au lancement suivant (titres, catégories, textes).
+
 ## 1.10.4 (build 41)
 
 - **Quelle époque ? : « Lire la suite » sur la carte de l'événement**. Le texte complet (énoncé et article Wikipédia) s'ouvre dans la fenêtre de lecture, dates masquées pendant la partie.

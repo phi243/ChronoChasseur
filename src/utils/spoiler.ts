@@ -14,7 +14,9 @@
  *     « BC », « 年 »…) pour ne pas cacher « 300 soldats » ;
  *   - les siècles proches (« XVIIIᵉ siècle », « 18th century », « siglo XVIII »,
  *     « 18. yüzyıl », « 18世纪 ») et les décennies (« années 1780 », « années 80 ») ;
- *   - les millénaires.
+ *   - les millénaires ;
+ *   - une date complète dont l'année est masquée devient un seul masque
+ *     (« Le 23 juin 1985, » → « Le ????, ») : ni jour ni mois isolés.
  */
 
 export const MASK = '????';
@@ -131,11 +133,45 @@ export function maskYearHints(text: string, year: number): string {
     const tail = str.slice(offset + all.length, offset + all.length + 16);
     if (DURATION_RE.test(tail)) return all;
     if (YEAR_PREFIX.includes(prevWord) || YEAR_SUFFIX_RE.test(tail)) return MASK;
+    // Après un mois (« 27 janvier 98 », « mai 973 ») : c'est une année,
+    // sauf le jour d'une date anglaise (« March 15, 44 BC »).
+    const prevWords = str.slice(Math.max(0, offset - 30), offset).trim().toLowerCase().split(/\s+/);
+    const afterMonth = isMonthName(prevWord)
+      || (/^del?$/.test(prevWord) && isMonthName(prevWords[prevWords.length - 2] ?? '')); // « enero de 98 »
+    if (afterMonth && !(digits.length <= 2 && /^(?:st|nd|rd|th)?,?\s+\d/.test(tail))) return MASK;
     if (/[-–—]\s*$/.test(str.slice(Math.max(0, offset - 3), offset))) return MASK; // fin de plage « 1914-18 »
     return all;
   });
 
   // 5) Nettoyage : « ????-???? » → « ???? », masques répétés.
   out = out.replace(new RegExp(`\\?{4}(?:\\s*[-–—/]\\s*\\?{4})+`, 'g'), MASK);
+
+  // 6) Date complète dont l'année est masquée : tout le groupe devient un seul
+  //    masque (« Le 23 juin ????, » → « Le ????, »), sans jour ni mois isolés.
+  out = out.replace(FULL_DATE_DMY_RE, (_all, lead: string) => lead + MASK);
+  out = out.replace(FULL_DATE_MDY_RE, (_all, lead: string) => lead + MASK);
+  out = out.replace(FULL_DATE_ZH_RE, MASK);
   return out;
 }
+
+// Mois (fr / en / es / tr), pour reconnaître une date complète.
+export const MONTHS =
+  'janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre|' +
+  'january|february|march|april|may|june|july|august|september|october|november|december|' +
+  'enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre|' +
+  'ocak|şubat|mart|nisan|mayıs|haziran|temmuz|ağustos|eylül|ekim|kasım|aralık';
+let monthSet: Set<string> | null = null;
+function isMonthName(word: string): boolean {
+  if (!monthSet) monthSet = new Set(MONTHS.split('|'));
+  return monthSet.has(word.replace(/[,.;:]+$/, ''));
+}
+// « 23 juin ???? », « 1er mai ???? », « 23 de junio de ???? », « 23 Haziran ???? », « 4 July ???? »
+const FULL_DATE_DMY_RE = new RegExp(
+  `(^|[^\\p{L}\\p{N}])(?:(?:\\d{1,2}|\\?{4})(?:er|ᵉʳ|st|nd|rd|th)?\\s+(?:de\\s+|of\\s+)?)?(?:${MONTHS})\\s+(?:de\\s+|del\\s+)?\\?{4}`,
+  'giu');
+// « June 23, ???? »
+const FULL_DATE_MDY_RE = new RegExp(
+  `(^|[^\\p{L}\\p{N}])(?:${MONTHS})\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\?{4}`,
+  'giu');
+// « ????年6月23日 »
+const FULL_DATE_ZH_RE = /\?{4}\s*年\s*\d{1,2}\s*月(?:\s*\d{1,2}\s*日)?/gu;
