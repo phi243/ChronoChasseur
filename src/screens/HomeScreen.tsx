@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity, StatusBar, ScrollView, BackHandler, useWindowDimensions,
+  View, Text, StyleSheet, TouchableOpacity, StatusBar, ScrollView, BackHandler, useWindowDimensions, RefreshControl,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -34,6 +34,7 @@ import { launchSolo, launchLocal, launchOnline, onlineDescFor } from '../utils/p
 import { ensureImages } from '../services/imageService';
 import { getLanguagePref } from '../services/settingsService';
 import { createRoom, getOrCreatePseudo, multiplayerErrorKey } from '../services/multiplayerService';
+import { syncNow } from '../services/cloudSyncService';
 import { getEraLabel } from '../constants/game';
 import AppIcon, { IconBadge, type IconName } from '../components/AppIcon';
 import { TutorialTarget, useTutorial, useTutorialScroller } from '../tutorial/TutorialContext';
@@ -167,6 +168,25 @@ export default function HomeScreen() {
     setIsGuest(describeAccount().isGuest);
     setTutoDone(getTutorialDone().length);
   }, [refresh]));
+
+  // Tirer l'accueil vers le bas : synchronise la progression avec le compte
+  // (récupère ce qui a été joué ailleurs, puis sauvegarde ce téléphone).
+  const [pulling, setPulling] = useState(false);
+  const onPullRefresh = useCallback(async () => {
+    if (describeAccount().isGuest) {
+      dialog.toast(t('account.pullGuest'));
+      refresh();
+      return;
+    }
+    setPulling(true);
+    try {
+      const ok = await syncNow();
+      dialog.toast(ok ? t('account.syncedToast') : t('account.syncFailedToast'));
+      await refresh();
+    } finally {
+      setPulling(false);
+    }
+  }, [dialog, t, refresh]);
 
   // Galerie : en ligne, les parties puisent directement dans Wikipédia ; on
   // complète seulement, en silence, la petite réserve pour jouer hors connexion
@@ -626,6 +646,15 @@ export default function HomeScreen() {
         key={tab}
         onScroll={(e) => { scrollY.current = e.nativeEvent.contentOffset.y; }}
         scrollEventThrottle={64}
+        refreshControl={(
+          <RefreshControl
+            refreshing={pulling}
+            onRefresh={onPullRefresh}
+            colors={[colors.primary]}
+            tintColor={colors.primary}
+            progressBackgroundColor={colors.surface}
+          />
+        )}
       >
         {tab === 'play' && renderPlay()}
         {tab === 'gallery' && renderGallery()}

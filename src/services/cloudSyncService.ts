@@ -30,6 +30,8 @@ import { readSyncedPrefs, applySyncedPrefs, onSyncedSettingChanged } from './set
 const FORMAT_VERSION = 1;
 const ROWS_PER_PART = 1500;
 const KEY_LAST_BACKUP = 'cloud_last_backup';
+/** Empreinte des données au moment de la dernière sauvegarde réussie. */
+const KEY_LAST_FINGERPRINT = 'cloud_last_fingerprint';
 const PREFS_PART = 'prefs_0';
 const PREFS_STAMP = '__updated_at';
 
@@ -67,6 +69,41 @@ async function readSnapshot(): Promise<LocalSnapshot> {
   };
 }
 
+/**
+ * Empreinte légère des données sauvegardées (nombres de lignes, dernières
+ * dates, XP) : si elle n'a pas changé depuis la dernière sauvegarde, la
+ * sauvegarde automatique n'écrit rien (aucune écriture Firestore inutile).
+ */
+async function localFingerprint(): Promise<string> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<Record<string, string | number | null>>(
+    `SELECT
+       (SELECT COUNT(*) FROM sessions) AS s,
+       (SELECT COUNT(*) FROM event_history) AS h,
+       (SELECT COUNT(*) || '/' || IFNULL(MAX(last_played_at), '') FROM event_srs) AS r,
+       (SELECT COUNT(*) FROM badges) AS b,
+       (SELECT COUNT(*) || '/' || IFNULL(SUM(completed), 0) || '/' || IFNULL(SUM(score), 0) FROM daily_played) AS d,
+       (SELECT COUNT(*) || '/' || IFNULL(SUM(stars), 0) || '/' || IFNULL(SUM(best_score), 0) FROM campaign_progress) AS c`,
+  );
+  const xp = await getTotalExperience();
+  return [row?.s, row?.h, row?.r, row?.b, row?.d, row?.c, xp].join('|');
+}
+
+async function setSetting(key: string, value: string): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync(
+    `INSERT INTO settings (key, value) VALUES (?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+    [key, value],
+  );
+}
+
+async function getSetting(key: string): Promise<string | null> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM settings WHERE key = ?', [key]);
+  return row?.value ?? null;
+}
+
 function chunk<T>(arr: T[], size: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
@@ -95,6 +132,7 @@ export async function backupNow(): Promise<boolean> {
   const user = getCurrentUser();
   if (!fb || !user || user.isAnonymous) return false;
 
+  const fingerprint = await localFingerprint();
   const snap = await readSnapshot();
   const parts: { name: string; rows: Row[] }[] = [];
   (['sessions', 'history', 'srs', 'badges', 'daily', 'campaign'] as const).forEach((table) => {
@@ -130,6 +168,7 @@ export async function backupNow(): Promise<boolean> {
     await batch.commit();
   }
   await setLastBackup(new Date().toISOString());
+  await setSetting(KEY_LAST_FINGERPRINT, fingerprint);
 
   // Réglages : écriture séparée, un refus (anciennes règles) n'annule pas la sauvegarde.
   try {
@@ -298,18 +337,56 @@ export function syncNow(): Promise<boolean> {
 }
 
 let backupTimer: ReturnType<typeof setTimeout> | null = null;
+/** La sauvegarde en attente doit partir même sans changement de données (réglage modifié). */
+let pendingForce = false;
+let backingUp: Promise<boolean> | null = null;
+
+/** Sauvegarde seulement si la progression a changé depuis la dernière fois. */
+async function backupIfChanged(force: boolean): Promise<boolean> {
+  if (!hasLinkedAccount()) return false;
+  if (backingUp) return backingUp;
+  backingUp = (async () => {
+    try {
+      if (!force && (await localFingerprint()) === (await getSetting(KEY_LAST_FINGERPRINT))) return true;
+      return await backupNow();
+    } catch (e) {
+      console.warn('[cloudSync] auto backup failed', (e as any)?.code ?? 'erreur');
+      return false;
+    } finally {
+      backingUp = null;
+    }
+  })();
+  return backingUp;
+}
 
 // Un réglage modifié est sauvegardé lui aussi (regroupé avec les autres écritures).
-onSyncedSettingChanged(() => scheduleCloudBackup(8000));
+onSyncedSettingChanged(() => scheduleCloudBackup(8000, true));
 
-/** Sauvegarde différée (après une partie), regroupée pour limiter les écritures. */
-export function scheduleCloudBackup(delayMs = 4000): void {
+/**
+ * Sauvegarde automatique différée et regroupée : après une partie, en
+ * quittant un écran (partie finie ou non), etc. Rien n'est écrit si les
+ * données n'ont pas changé, sauf `force` (réglage modifié).
+ */
+export function scheduleCloudBackup(delayMs = 4000, force = false): void {
   if (!hasLinkedAccount()) return;
+  pendingForce = pendingForce || force;
   if (backupTimer) clearTimeout(backupTimer);
   backupTimer = setTimeout(() => {
     backupTimer = null;
-    backupNow().catch(() => {});
+    const f = pendingForce;
+    pendingForce = false;
+    backupIfChanged(f).catch(() => {});
   }, delayMs);
+}
+
+/** Sauvegarde immédiate de ce qui est en attente (appli mise en arrière-plan ou fermée). */
+export function flushCloudBackup(): void {
+  if (!hasLinkedAccount()) return;
+  if (backupTimer) clearTimeout(backupTimer);
+  backupTimer = null;
+  const f = pendingForce;
+  pendingForce = false;
+  backupIfChanged(f).catch(() => {});
 }
 
 /** Supprime toutes les données du compte en ligne (avant suppression du compte). */

@@ -1,5 +1,13 @@
 # Journal des versions — Chrono-Chasseur
 
+## 1.12.1 (build 45)
+
+- **Sauvegarde en ligne vraiment automatique** (compte relié) :
+  - à chaque sortie d'écran, notamment en quittant une partie, qu'elle soit finie ou non ;
+  - dès que l'appli passe en arrière-plan ou est fermée ;
+  - rien n'est envoyé si la progression n'a pas changé (pas d'écritures inutiles).
+- **Tirer l'accueil vers le bas** synchronise tout de suite : la progression jouée sur un autre appareil est récupérée, puis celle du téléphone est sauvegardée. En mode invité, un message rappelle qu'un compte est nécessaire.
+
 ## 1.12.0 (build 44)
 
 - **Défi du jour : un classement en ligne**. Tous les joueurs d'une même langue reçoivent les mêmes 7 cartes ; le score s'inscrit une fois au classement du jour (Classements → Quotidien → « Aujourd'hui, en ligne »), avec son rang. Sans connexion, le défi reste local, comme avant.

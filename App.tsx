@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, TouchableOpacity, AppState } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -22,7 +22,7 @@ import { DialogProvider } from './src/components/AppDialog';
 import { TutorialProvider, TutorialOverlay } from './src/tutorial/TutorialContext';
 import { initFirebase, ensureAnonymousAuth } from './src/services/firebaseClient';
 import { isFirebaseConfigured } from './src/services/firebaseConfig';
-import { syncNow } from './src/services/cloudSyncService';
+import { syncNow, scheduleCloudBackup, flushCloudBackup } from './src/services/cloudSyncService';
 
 /**
  * Point d'entrée : prépare la base SQLite, les réglages (dont la langue),
@@ -76,6 +76,15 @@ export default function App() {
 
   useEffect(() => { init(); }, [init]);
 
+  // Sauvegarde automatique (compte relié) : l'appli passe en arrière-plan ou
+  // est fermée → on sauvegarde tout de suite ce qui a changé.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'background' || state === 'inactive') flushCloudBackup();
+    });
+    return () => sub.remove();
+  }, []);
+
   if (!isReady) {
     return (
       <View style={styles.loading}>
@@ -105,7 +114,9 @@ export default function App() {
             <DialogProvider>
               <TutorialProvider>
                 <View style={{ flex: 1 }}>
-                  <NavigationContainer>
+                  {/* Chaque changement d'écran (quitter une partie, finie ou non…) déclenche
+                      une sauvegarde, regroupée et sans écriture si rien n'a changé. */}
+                  <NavigationContainer onStateChange={() => scheduleCloudBackup(2500)}>
                     <AppNavigator initialRoute={initialRoute} />
                   </NavigationContainer>
                   {/* Ornements parchemin par-dessus toute la navigation (pointerEvents="none") */}
