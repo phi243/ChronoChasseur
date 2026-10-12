@@ -173,15 +173,16 @@ export default function HomeScreen() {
   // (récupère ce qui a été joué ailleurs, puis sauvegarde ce téléphone).
   const [pulling, setPulling] = useState(false);
   const onPullRefresh = useCallback(async () => {
-    if (describeAccount().isGuest) {
-      dialog.toast(t('account.pullGuest'));
-      refresh();
-      return;
-    }
+    // L'indicateur Android ne se referme que si `refreshing` change : on le
+    // passe toujours à true puis à false, même en mode invité.
     setPulling(true);
     try {
-      const ok = await syncNow();
-      dialog.toast(ok ? t('account.syncedToast') : t('account.syncFailedToast'));
+      if (describeAccount().isGuest) {
+        dialog.toast(t('account.pullGuest'));
+      } else {
+        const ok = await syncNow();
+        dialog.toast(ok ? t('account.syncedToast') : t('account.syncFailedToast'));
+      }
       await refresh();
     } finally {
       setPulling(false);
