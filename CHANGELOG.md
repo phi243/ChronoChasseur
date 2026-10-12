@@ -1,5 +1,23 @@
 # Journal des versions — Chrono-Chasseur
 
+## 1.11.0 (build 43)
+
+- **Nouveau tutoriel guidé**, en 8 chapitres à faire dans l'ordre que l'on veut :
+  - visites guidées sur les vrais écrans : l'élément concerné est entouré et expliqué, et pour certaines étapes on le touche soi-même (onglets, « À la carte », « Avec des amis »…) ;
+  - entraînements courts pour chaque jeu (placer une carte, Avant ou après, Construis ta frise, Quelle époque ?), avec des conseils au moment utile ; ils ne comptent pas dans les records ;
+  - progression « 3 / 8 » avec les chapitres restants, reprise à tout moment depuis la bannière de l'accueil, l'onglet Apprendre ou les Réglages.
+- **À la carte : on choisit d'abord le jeu**, puis les événements :
+  - jeux : Marathon, Sprint, Expert, Avant ou après, Construis ta frise, ou Entraînement libre (sans vies ni chrono, l'ancien mode filtré) ;
+  - événements : tous, un thème, un siècle ou un pays ;
+  - puis seul, à deux sur ce téléphone ou en ligne.
+  - Une partie filtrée a ses propres records : elle ne fausse pas ceux du mode normal.
+- **Multijoueur** :
+  - tous les jeux acceptent un thème, un siècle ou un pays, en ligne comme sur un téléphone ;
+  - en ligne, le duel classique se joue désormais sur la même carte pour les deux joueurs (5 manches), comme sur un téléphone : le coup de l'adversaire n'est montré qu'une fois la manche jouée par les deux ;
+  - en ligne, on ajuste et on confirme l'année avant de l'envoyer (plus de coup parti par erreur en lâchant la carte) ;
+  - Expert à deux (en ligne et sur un téléphone) : sans catégorie ni indice, sur toutes les époques, comme en solo.
+- **Avant ou après ? : plus exigeant**. Une bonne réponse ne rend 30 s que si elle a pris 20 s ou moins (au lieu de 30 s) ; au-delà, elle en rend 15.
+
 ## 1.10.5 (build 42)
 
 - **Plus de titres « Liste de… »** : quand l'événement renvoie d'abord à une page de liste (« Liste des évêques d'Uzès », « List of… », « Lista de… », « …listesi », « …列表 »), la carte prend la page suivante, sinon un titre tiré du texte.

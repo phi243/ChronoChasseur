@@ -19,6 +19,7 @@ import {
 import { initSounds } from './src/services/soundService';
 import ParchmentBackground from './src/components/ParchmentBackground';
 import { DialogProvider } from './src/components/AppDialog';
+import { TutorialProvider, TutorialOverlay } from './src/tutorial/TutorialContext';
 import { initFirebase, ensureAnonymousAuth } from './src/services/firebaseClient';
 import { isFirebaseConfigured } from './src/services/firebaseConfig';
 import { syncNow } from './src/services/cloudSyncService';
@@ -102,13 +103,17 @@ export default function App() {
         <LanguageProvider>
           <ThemeProvider>
             <DialogProvider>
-              <View style={{ flex: 1 }}>
-                <NavigationContainer>
-                  <AppNavigator initialRoute={initialRoute} />
-                </NavigationContainer>
-                {/* Ornements parchemin par-dessus toute la navigation (pointerEvents="none") */}
-                <ParchmentBackground />
-              </View>
+              <TutorialProvider>
+                <View style={{ flex: 1 }}>
+                  <NavigationContainer>
+                    <AppNavigator initialRoute={initialRoute} />
+                  </NavigationContainer>
+                  {/* Ornements parchemin par-dessus toute la navigation (pointerEvents="none") */}
+                  <ParchmentBackground />
+                  {/* Tutoriel guidé : voile et bulle au-dessus de tous les écrans */}
+                  <TutorialOverlay host="root" />
+                </View>
+              </TutorialProvider>
             </DialogProvider>
           </ThemeProvider>
         </LanguageProvider>

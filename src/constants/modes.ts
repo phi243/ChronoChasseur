@@ -20,6 +20,7 @@ export const MODE_INFO: Record<string, ModeInfo> = {
   avantapres: { labelKey: 'modes.avantApres.name',      color: '#B03A6B', icon: 'swap-vertical' },
   campagne:   { labelKey: 'modes.campaign.name',        color: '#2F5D8A', icon: 'map-outline' },
   expert:     { labelKey: 'modes.expert.name',          color: '#712B13', icon: 'school-outline' },
+  libre:      { labelKey: 'modes.free.name',            color: '#085041', icon: 'book-outline' },
   thematique: { labelKey: 'home.modeTheme',             color: '#085041', icon: 'pricetags-outline' },
   siecle:     { labelKey: 'modes.centuryTargeted.name', color: '#1B5E50', icon: 'hourglass-outline' },
   pays:       { labelKey: 'modes.countryTargeted.name', color: '#A04D1F', icon: 'flag-outline' },
@@ -40,17 +41,29 @@ export function isImageMode(mode: string): mode is ImageMode {
 }
 
 /**
+ * Jeux proposés « À la carte » : on choisit d'abord le jeu, puis les
+ * événements (tous, un thème, un siècle ou un pays).
+ */
+export const CUSTOM_GAMES = ['marathon', 'sprint', 'expert', 'avantapres', 'frise', 'libre'] as const;
+export type CustomGame = (typeof CUSTOM_GAMES)[number];
+
+/**
  * Filtre SQL sur la colonne `mode` (statistiques, calendrier d'activité) :
  *   - 'all'        : tous les jeux de frise (hors Galerie) ;
  *   - 'all_images' : tous les jeux de la Galerie ;
- *   - sinon        : un mode précis (paramètre lié).
+ *   - 'libre'      : l'Entraînement libre, y compris les anciens modes
+ *                    « Thématique », « Siècle ciblé » et « Pays ciblé » ;
+ *   - sinon        : un mode précis, parties filtrées comprises (« marathon:siecle »).
  */
 export function modeFilterSql(mode: string, alias = ''): { sql: string; params: string[] } {
   const col = alias ? `${alias}.mode` : 'mode';
   const list = IMAGE_MODES.map((m) => `'${m}'`).join(', ');
   if (mode === 'all') return { sql: `(${col} IS NULL OR ${col} NOT IN (${list}))`, params: [] };
   if (mode === 'all_images') return { sql: `${col} IN (${list})`, params: [] };
-  return { sql: `${col} = ?`, params: [mode] };
+  if (mode === 'libre') {
+    return { sql: `(${col} IN ('libre', 'thematique', 'siecle', 'pays') OR ${col} LIKE ?)`, params: ['libre:%'] };
+  }
+  return { sql: `(${col} = ? OR ${col} LIKE ?)`, params: [mode, `${mode}:%`] };
 }
 
 export function modeInfo(key: string): ModeInfo {

@@ -13,8 +13,7 @@ import {
   subscribeRoom, leaveRoom, markGuestReady, multiplayerErrorKey, type RoomData,
 } from '../services/multiplayerService';
 import { useDialog } from '../components/AppDialog';
-import { getCategoryLabel, formatYear } from '../constants/game';
-import { getCountryLabelTranslated } from '../utils/country';
+import { withFilterLabel } from '../utils/gameFilters';
 
 const ROOM_MODE_KEYS: Record<string, string> = {
   classique:  'multiplayer.modeClassic',
@@ -29,14 +28,9 @@ const ROOM_MODE_KEYS: Record<string, string> = {
   img_quiz:   'modes.imgQuiz.name',
 };
 
-/** Description lisible du mode et du filtre choisis par l'hôte. */
+/** Description lisible du mode et du filtre choisis par l'hôte (« Avant ou après ? · Sport »). */
 function describeRoomMode(room: RoomData, t: (k: string, p?: any) => string): string {
-  const base = t(ROOM_MODE_KEYS[room.gameMode] ?? 'multiplayer.modeClassic');
-  const f = room.gameFilters ?? {};
-  if (room.gameMode === 'thematique' && f.category) return `${base} · ${getCategoryLabel(f.category)}`;
-  if (room.gameMode === 'siecle' && f.yearMin !== undefined) return `${base} · ${formatYear(f.yearMin)} → ${formatYear(f.yearMax)}`;
-  if (room.gameMode === 'pays' && f.countryKey) return `${base} · ${getCountryLabelTranslated(f.countryKey)}`;
-  return base;
+  return withFilterLabel(t(ROOM_MODE_KEYS[room.gameMode] ?? 'multiplayer.modeClassic'), room.gameFilters ?? {}, t);
 }
 import { getCurrentUid } from '../services/firebaseClient';
 import { startGame } from '../services/multiplayerGameService';

@@ -19,6 +19,8 @@ import { recordEventHistory } from '../utils/events';
 import { addExperience } from '../services/levelService';
 import { finishFreeGame } from '../utils/modeRuntime';
 import type { WikiLang } from '../services/wikiEventsService';
+import { TutorialTarget, useTutorial, usePracticeTour } from '../tutorial/TutorialContext';
+import { PRACTICE_ROUNDS } from '../tutorial/tours';
 
 /**
  * Jeux de la Galerie, seul ou à deux sur le même téléphone.
@@ -43,6 +45,10 @@ export default function ImageGameScreen({ route, navigation }: Props) {
   const { mode, players } = route.params;
   const info = modeInfo(mode);
   const duo = players === 2;
+  // Entraînement du tutoriel : quelques images, sans record.
+  const practice = !duo && !!route.params.practice;
+  const tutorial = useTutorial();
+  usePracticeTour('practice.img_epoque', practice && mode === 'img_epoque');
 
   const [loading, setLoading] = useState(true);
   const [cards, setCards] = useState<GalleryCard[]>([]);
@@ -59,7 +65,7 @@ export default function ImageGameScreen({ route, navigation }: Props) {
   // ----- Chargement -----
   useEffect(() => {
     (async () => {
-      const want = duo ? DUO_ROUNDS : SOLO_ROUNDS;
+      const want = duo ? DUO_ROUNDS : practice ? PRACTICE_ROUNDS.img_epoque : SOLO_ROUNDS;
       let drawn = await drawImagesForPlay(lang, want);
       if (duo && drawn.length % 2 === 1) drawn = drawn.slice(0, -1);
       if (mode === 'img_quiz') setQuiz(await prepareQuizzes(drawn, lang));
@@ -83,6 +89,11 @@ export default function ImageGameScreen({ route, navigation }: Props) {
     // La réserve se complète en arrière-plan pour la prochaine partie.
     setTimeout(() => { ensureImages(lang).catch(() => {}); }, 1500);
     if (duo) { setFinishedDuo(true); return; }
+    if (practice) {
+      if (stats.current.answered >= Math.min(cards.length, PRACTICE_ROUNDS.img_epoque)) void tutorial.completeChapter('gallery');
+      navigation.goBack();
+      return;
+    }
     await finishFreeGame(navigation, {
       mode,
       score: scores[0],
@@ -90,7 +101,7 @@ export default function ImageGameScreen({ route, navigation }: Props) {
       maxStreak: stats.current.bestStreak,
       quizPerfect: mode === 'img_quiz' && stats.current.answered >= SOLO_ROUNDS && stats.current.good === stats.current.answered,
     });
-  }, [cards, duo, lang, mode, navigation, scores]);
+  }, [cards, duo, lang, mode, navigation, scores, practice, tutorial]);
 
   // ----- Quitter -----
   useEffect(() => {
@@ -124,7 +135,10 @@ export default function ImageGameScreen({ route, navigation }: Props) {
     if (!duo) addExperience(Math.max(1, Math.round(points / (mode === 'img_quiz' ? 5 : 10)))).catch(() => {});
   };
 
-  const onEpoch = (r: EpochResult) => record(cards[index], r.ecart, r.ecart <= 20, r.points);
+  const onEpoch = (r: EpochResult) => {
+    record(cards[index], r.ecart, r.ecart <= 20, r.points);
+    tutorial.signal('img.answered');
+  };
   const onQuiz = (r: QuizResult) => record(cards[index], r.subjectOk ? 0 : 1, r.subjectOk, r.points);
 
   const next = () => {
@@ -141,7 +155,7 @@ export default function ImageGameScreen({ route, navigation }: Props) {
       </SafeAreaView>
     );
   }
-  if (cards.length < MIN_ROUNDS) {
+  if (cards.length < (practice ? 1 : MIN_ROUNDS)) {
     return (
       <SafeAreaView style={[styles.safe, styles.center, { backgroundColor: colors.background, padding: 32 }]}>
         <AppIcon name="images-outline" size={44} color={info.color} />
@@ -225,7 +239,7 @@ export default function ImageGameScreen({ route, navigation }: Props) {
       ) : (
         <ModeHeader
           color={info.color}
-          label={t(info.labelKey)}
+          label={practice ? `${t('tutorial.practiceLabel')} · ${t(info.labelKey)}` : t(info.labelKey)}
           onQuit={() => navigation.goBack()}
           center={<Text style={[styles.progress, { color: colors.text }]}>{index + 1} / {cards.length}</Text>}
           score={scores[0]}
@@ -239,7 +253,9 @@ export default function ImageGameScreen({ route, navigation }: Props) {
           </View>
         )}
         {mode === 'img_epoque' ? (
-          <EpochRound key={card.id} card={card} color={roundColor} onAnswered={onEpoch} onNext={next} nextLabel={nextLabel} />
+          <TutorialTarget id="img.round" style={styles.roundWrap}>
+            <EpochRound key={card.id} card={card} color={roundColor} onAnswered={onEpoch} onNext={next} nextLabel={nextLabel} />
+          </TutorialTarget>
         ) : quiz[index] ? (
           <QuizRound
             key={card.id}
@@ -263,6 +279,7 @@ const styles = StyleSheet.create({
   center: { justifyContent: 'center', alignItems: 'center' },
   body: { flex: 1, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8, gap: 8, width: '100%', maxWidth: 620, alignSelf: 'center' },
   progress: { fontSize: 18, fontWeight: '800' },
+  roundWrap: { flex: 1 },
   duoHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 2, gap: 8 },
   duoMid: { flex: 1, alignItems: 'center' },
   badge: { borderWidth: 1.5, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6, minWidth: 84 },

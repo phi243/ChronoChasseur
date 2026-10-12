@@ -41,6 +41,9 @@ import AppIcon, { IconBadge } from '../components/AppIcon';
 import { getStage, starsForPlacement, placementLimits, CHAPTERS } from '../services/campaignService';
 import { finishStage } from '../utils/modeRuntime';
 import { getEraLabel } from '../constants/game';
+import { LEGACY_FILTER_MODES, sessionModeKey, withFilterLabel } from '../utils/gameFilters';
+import { TutorialTarget, useTutorial, usePracticeTour } from '../tutorial/TutorialContext';
+import { PRACTICE_ROUNDS } from '../tutorial/tours';
 type Props = NativeStackScreenProps<RootStackParamList, 'Jeu'>;
 
 interface ModeCfg {
@@ -61,9 +64,8 @@ const MODE_CONFIG: Record<string, ModeCfg> = {
   sprint:     { maxEvents: Infinity, timerSec: 90,   lives: null, labelKey: 'modes.sprint.name',          color: '#D85A30' },
   quotidien:  { maxEvents: 7,        timerSec: null, lives: null, labelKey: 'modes.daily.name',           color: '#534AB7' },
   expert:     { maxEvents: Infinity, timerSec: null, lives: MARATHON_LIVES, labelKey: 'modes.expert.name', color: '#712B13', noHint: true, noCategory: true, scoreMultiplier: EXPERT_MULTIPLIER },
-  thematique: { maxEvents: Infinity, timerSec: null, lives: null, labelKey: 'home.modeTheme',             color: '#085041' },
-  siecle:     { maxEvents: Infinity, timerSec: null, lives: null, labelKey: 'modes.centuryTargeted.name', color: '#1B5E50' },
-  pays:       { maxEvents: Infinity, timerSec: null, lives: null, labelKey: 'modes.countryTargeted.name', color: '#A04D1F' },
+  // Entraînement libre : sans vies ni chrono (anciens modes « Thématique », « Siècle ciblé », « Pays ciblé »).
+  libre:      { maxEvents: Infinity, timerSec: null, lives: null, labelKey: 'modes.free.name',             color: '#085041' },
   revision:   { maxEvents: 20,       timerSec: null, lives: null, labelKey: 'home.modeReview',            color: '#0C447C' },
   // Étapes « Reconnaissance » / « Le Gardien » de la campagne (réglées par l'étape).
   campagne:   { maxEvents: 5,        timerSec: null, lives: null, labelKey: 'modes.campaign.name',        color: '#2F5D8A' },
@@ -98,7 +100,9 @@ export default function GameScreen({ route, navigation }: Props) {
   const { language } = useLanguage();
   const lang = language as WikiLang;
 
-  const modeKey = route.params?.mode ?? 'marathon';
+  const rawMode = route.params?.mode ?? 'marathon';
+  // Anciens modes filtrés (salons, liens) : c'est désormais l'Entraînement libre.
+  const modeKey = LEGACY_FILTER_MODES.includes(rawMode) ? 'libre' : rawMode;
   // Étape de campagne : l'époque, le nombre de cartes et la difficulté viennent de l'étape.
   const stage = modeKey === 'campagne' && route.params?.stageId ? getStage(route.params.stageId) : null;
   const filters: GameFilters = {
@@ -107,7 +111,15 @@ export default function GameScreen({ route, navigation }: Props) {
     yearMax: stage ? stage.yearMax : route.params?.yearMax,
     countryKey: route.params?.countryKey,
   };
-  const baseConfig = MODE_CONFIG[modeKey] ?? MODE_CONFIG.marathon;
+  // Entraînement du tutoriel : quelques cartes, sans vies, chrono ni record.
+  const practice = !!route.params?.practice && !stage;
+  const tutorial = useTutorial();
+  usePracticeTour('practice.classic', practice);
+  const baseConfig = practice
+    ? { ...MODE_CONFIG.libre, maxEvents: PRACTICE_ROUNDS.classic, labelKey: 'tutorial.practiceLabel' }
+    : MODE_CONFIG[modeKey] ?? MODE_CONFIG.marathon;
+  // Records : une partie filtrée est enregistrée à part (« marathon:siecle »).
+  const sessionKey = stage ? modeKey : sessionModeKey(modeKey, filters);
   const config: ModeCfg = stage
     ? {
         ...baseConfig,
@@ -219,11 +231,13 @@ export default function GameScreen({ route, navigation }: Props) {
   /** Enregistre la partie (une seule fois) et débloque les badges mérités. */
   const persistSession = async (): Promise<string[]> => {
     if (sessionSavedRef.current || eventsPlayedRef.current <= 0) return [];
+    // Entraînement : ni partie enregistrée ni badge (l'historique des cartes, lui, compte).
+    if (practice) return [];
     sessionSavedRef.current = true;
     // Les étapes de campagne ont leurs propres étoiles : pas de « partie » dans les records.
     if (!stage) {
       try {
-        await saveSession(modeKey, totalScoreRef.current, eventsPlayedRef.current, maxStreakRef.current);
+        await saveSession(sessionKey, totalScoreRef.current, eventsPlayedRef.current, maxStreakRef.current);
       } catch {}
     }
     scheduleCloudBackup();
@@ -243,6 +257,13 @@ export default function GameScreen({ route, navigation }: Props) {
     endingRef.current = true;
     timerRunning.current = false;
 
+    if (practice) {
+      // Fin de l'entraînement : chapitre validé, retour au tutoriel.
+      if (eventsPlayedRef.current >= config.maxEvents) void tutorial.completeChapter('basics');
+      navigation.goBack();
+      return;
+    }
+
     if (stage) {
       // Fin d'étape : étoiles selon l'écart moyen, rapporté à la durée de l'époque.
       const played = eventsPlayedRef.current;
@@ -259,7 +280,7 @@ export default function GameScreen({ route, navigation }: Props) {
       return;
     }
 
-    const previousBest = await getBestScore(modeKey).catch(() => 0);
+    const previousBest = await getBestScore(sessionKey).catch(() => 0);
     const unlockedBadges = await persistSession();
     if (modeKey === 'quotidien' && eventsPlayedRef.current > 0) {
       await markTodayChallengeCompleted(totalScoreRef.current, eventsPlayedRef.current);
@@ -300,7 +321,7 @@ export default function GameScreen({ route, navigation }: Props) {
           setEmptyReason('daily');
           return false;
         }
-      } else if (modeKey === 'pays' && filters.countryKey) {
+      } else if (filters.countryKey) {
         ev = await getRandomEventForCountry(filters.countryKey, lang);
         if (!ev) { setEmptyReason('country'); return false; }
       } else {
@@ -364,6 +385,7 @@ export default function GameScreen({ route, navigation }: Props) {
       setEstimatedYear(clamped);
       setGameState('confirming');
       timelineRef.current?.scrollToYear(clamped);
+      tutorial.signal('game.placed');
     }
     setOverDropZone(false);
   };
@@ -443,6 +465,7 @@ export default function GameScreen({ route, navigation }: Props) {
       setTotalScore(newTotal);
       setEventsPlayed(newPlayed);
       setGameState('result');
+      tutorial.signal('game.confirmed');
       // Montre à la fois le placement du joueur et la bonne réponse.
       timelineRef.current?.showYears(estimatedYear, currentEvent.year);
 
@@ -468,6 +491,7 @@ export default function GameScreen({ route, navigation }: Props) {
     setEstimatedYear(clamped);
     setGameState('confirming');
     timelineRef.current?.scrollToYear(clamped);
+    tutorial.signal('game.placed');
   };
 
   const isOutOfLives = livesLeft !== null && livesLeft <= 0;
@@ -475,6 +499,7 @@ export default function GameScreen({ route, navigation }: Props) {
   const isLastEvent = eventsPlayed >= config.maxEvents || isOutOfLives || isTimeUp;
 
   const handleNextEvent = () => {
+    tutorial.signal('game.next');
     setDetailVisible(false);
     setConfettiTrigger(false);
     if (isLastEvent) { endSession(); return; }
@@ -504,7 +529,7 @@ export default function GameScreen({ route, navigation }: Props) {
     setPaused(false);
     endingRef.current = true;
     await persistSession();
-    navigation.replace('Jeu', { mode: modeKey, ...filters });
+    navigation.replace('Jeu', { mode: modeKey, ...filters, practice });
   };
   const onHome = async () => {
     setPaused(false);
@@ -526,9 +551,7 @@ export default function GameScreen({ route, navigation }: Props) {
 
   const headerLabel = stage
     ? `${getEraLabel(stage.chapter)} · ${t(`campaign.kinds.${stage.kind}.name`)}`
-    : modeKey === 'pays' && filters.countryKey
-      ? `${t(config.labelKey)} · ${getCountryLabelTranslated(filters.countryKey)}`
-      : t(config.labelKey);
+    : withFilterLabel(t(config.labelKey), filters, t);
 
   // ===== Écran « aucun événement » =====
   if (emptyReason) {
@@ -607,6 +630,7 @@ export default function GameScreen({ route, navigation }: Props) {
       <View style={[styles.header, { borderBottomColor: config.color }]}>
         <View style={{ flex: 1 }}>
           <View style={styles.modeRow}>
+            <TutorialTarget id="game.pause">
             <TouchableOpacity
               onPress={onPauseOpen}
               hitSlop={10}
@@ -616,6 +640,7 @@ export default function GameScreen({ route, navigation }: Props) {
             >
               <AppIcon name="pause" size={20} color={config.color} />
             </TouchableOpacity>
+            </TutorialTarget>
             <Text style={[styles.modeLabel, { color: config.color }]} numberOfLines={1}>
               {headerLabel.toUpperCase()}
             </Text>
@@ -685,6 +710,7 @@ export default function GameScreen({ route, navigation }: Props) {
           <ActivityIndicator size="large" color={config.color} />
         ) : gameState === 'result' ? (
           // Résultat affiché SOUS la frise : placement et bonne réponse restent visibles.
+          <TutorialTarget id="game.result" style={styles.resultWrap}>
           <ScorePopup
             score={roundScore}
             ecart={roundEcart}
@@ -703,6 +729,7 @@ export default function GameScreen({ route, navigation }: Props) {
             onNext={handleNextEvent}
             onShowDetails={() => setDetailVisible(true)}
           />
+          </TutorialTarget>
         ) : (
           <>
             <View style={styles.instructionZone}>
@@ -715,6 +742,7 @@ export default function GameScreen({ route, navigation }: Props) {
                       </Text>
                     </View>
                   )}
+                  <TutorialTarget id="game.keyboard">
                   <TouchableOpacity
                     style={[styles.keyboardBtn, compact && { marginTop: 0 }, { backgroundColor: colors.surface, borderColor: config.color }]}
                     onPress={() => setDateInputVisible(true)}
@@ -727,6 +755,7 @@ export default function GameScreen({ route, navigation }: Props) {
                       </Text>
                     </View>
                   </TouchableOpacity>
+                  </TutorialTarget>
                   {hintLabel && (
                     <View style={[styles.hintBox, { backgroundColor: hintLabelBg }]}>
                       <Text style={[styles.hintText, { color: hintLabelText }]}>{hintLabel}</Text>
@@ -736,6 +765,7 @@ export default function GameScreen({ route, navigation }: Props) {
               )}
 
               {gameState === 'confirming' && estimatedYear !== null && (
+                <TutorialTarget id="game.confirm" style={{ width: '100%' }}>
                 <View style={[styles.confirmBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                   <Text style={[styles.confirmSub, { color: colors.textDim }]}>{t('game.confirmTitle')}</Text>
                   <Text style={{ color: colors.textDim, fontSize: 11, marginBottom: 4, textAlign: 'center' }}>
@@ -782,12 +812,14 @@ export default function GameScreen({ route, navigation }: Props) {
                     </TouchableOpacity>
                   </View>
                 </View>
+                </TutorialTarget>
               )}
             </View>
 
             {gameState !== 'confirming' && (
               <View style={styles.cardArea}>
                 {showHintBtns && (
+                  <TutorialTarget id="game.hints">
                   <View style={styles.hintRow}>
                     <TouchableOpacity
                       style={[styles.hintBtn, { backgroundColor: hintCenturyBg, borderColor: hintCenturyBorder }]}
@@ -802,7 +834,9 @@ export default function GameScreen({ route, navigation }: Props) {
                       <Text style={[styles.hintBtnTxt, { color: hintDecadeText }]}>{t('game.hintDecade')}</Text>
                     </TouchableOpacity>
                   </View>
+                  </TutorialTarget>
                 )}
+                <TutorialTarget id="game.card" style={{ width: '100%', alignItems: 'center' }}>
                 <DraggableEventCard
                   event={currentEvent}
                   onDrop={handleDrop}
@@ -810,6 +844,7 @@ export default function GameScreen({ route, navigation }: Props) {
                   disabled={gameState !== 'playing' || paused}
                   showCategory={showCategory}
                 />
+                </TutorialTarget>
               </View>
             )}
           </>
@@ -908,6 +943,7 @@ const styles = StyleSheet.create({
   keyboardBtnTxt: { fontSize: 13, fontWeight: '700' },
   keyboardRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   emptyWrap: { justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32 },
+  resultWrap: { width: '100%', alignItems: 'center', flexShrink: 1 },
   emptyTitle: { fontSize: 20, fontWeight: '700', marginBottom: 12, textAlign: 'center' },
   emptyBody: { fontSize: 14, marginBottom: 24, textAlign: 'center', lineHeight: 20 },
   emptyHint: { fontSize: 13, marginTop: 12, textAlign: 'center' },

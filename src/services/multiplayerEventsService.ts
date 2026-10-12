@@ -15,6 +15,8 @@ import { drawImagesForPlay, prepareQuizzes } from './imageService';
 const ONLINE_PAIR_ROUNDS = 8;
 /** Cartes posées sur la frise commune en ligne (6 chacun). */
 const ONLINE_FRISE_CARDS = 12;
+/** Manches du duel classique en ligne : les deux joueurs placent la même carte. */
+const ONLINE_CLASSIC_ROUNDS = 5;
 
 export interface MultiplayerEvent {
   id:       string;
@@ -99,21 +101,26 @@ export async function pickMultiplayerEvents(
   const wikiArgs: any[] = [lang];
   const localArgs: any[] = [];
 
-  // Application des filtres selon le mode de jeu
-  if (gameMode === 'thematique' && gameFilters?.category) {
+  // Filtres « À la carte » : valables pour tous les jeux (classique, Expert,
+  // Avant ou après, Frise). Les anciens salons « thematique » / « siecle » /
+  // « pays » passent par ici aussi.
+  if (gameFilters?.category) {
     wikiQuery += ` AND category = ?`;
     localQuery += ` AND category = ?`;
     wikiArgs.push(gameFilters.category);
     localArgs.push(gameFilters.category);
-  } else if (gameMode === 'siecle' && gameFilters?.yearMin !== undefined && gameFilters?.yearMax !== undefined) {
-    wikiQuery += ` AND year >= ? AND year <= ?`;
-    localQuery += ` AND year >= ? AND year <= ?`;
-    wikiArgs.push(gameFilters.yearMin, gameFilters.yearMax);
-    localArgs.push(gameFilters.yearMin, gameFilters.yearMax);
-  } else if (gameMode === 'expert') {
-    // Mode Expert : Uniquement des événements anciens ou complexes (avant l'an 1500)
-    wikiQuery += ` AND year < 1500`;
-    localQuery += ` AND year < 1500`;
+  }
+  if (gameFilters?.yearMin !== undefined) {
+    wikiQuery += ` AND year >= ?`;
+    localQuery += ` AND year >= ?`;
+    wikiArgs.push(gameFilters.yearMin);
+    localArgs.push(gameFilters.yearMin);
+  }
+  if (gameFilters?.yearMax !== undefined) {
+    wikiQuery += ` AND year <= ?`;
+    localQuery += ` AND year <= ?`;
+    wikiArgs.push(gameFilters.yearMax);
+    localArgs.push(gameFilters.yearMax);
   }
 
   const wikiRows = await db.getAllAsync<DbRow>(wikiQuery, wikiArgs);
@@ -125,8 +132,8 @@ export async function pickMultiplayerEvents(
     ...localRows.map((r) => ({ row: r, src: 'local' as const })),
   ];
 
-  // Filtrage géographique pour le mode Pays
-  if (gameMode === 'pays' && gameFilters?.countryKey) {
+  // Filtrage géographique (le pays se déduit du texte)
+  if (gameFilters?.countryKey) {
     merged = merged.filter((item) => {
       const textToSearch = `${item.row.title ?? ''} ${item.row.desc ?? ''}`;
       return extractCountry(textToSearch) === gameFilters.countryKey;
@@ -189,8 +196,9 @@ export async function pickMultiplayerEvents(
     return [anchor, ...cards];
   }
 
-  // Détermination de la taille du deck (7 cartes pour le Défi Quotidien, maximum 10 sinon)
-  const targetSize = gameMode === 'quotidien' ? 7 : 10;
-  const deckSize = Math.min(targetSize, merged.length);
-  return merged.slice(0, deckSize).map(toEvent);
+  // Duel classique / Expert : chaque manche, les deux joueurs placent LA MÊME
+  // carte (comme le duel sur un téléphone). La carte est répétée dans la
+  // pioche (un tour par joueur) : events[t] reste la carte du tour t.
+  const rounds = Math.min(ONLINE_CLASSIC_ROUNDS, merged.length);
+  return merged.slice(0, rounds).map(toEvent).flatMap((e) => [e, e]);
 }

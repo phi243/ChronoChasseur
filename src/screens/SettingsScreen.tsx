@@ -241,7 +241,7 @@ export default function SettingsScreen() {
   };
 
   const handleReplayOnboarding = () => {
-    navigation.navigate('Onboarding');
+    navigation.navigate('Tutoriel');
   };
 
   const version = (Constants?.expoConfig?.version) ?? '1.0.0';

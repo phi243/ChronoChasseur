@@ -47,9 +47,8 @@ const EVENT_MODES = [
   { key: 'sprint',     tabKey: 'modes.sprint.name',          color: '#D85A30' },
   { key: 'quotidien',  tabKey: 'stats.modeDaily',            color: '#534AB7' },
   { key: 'expert',     tabKey: 'modes.expert.name',          color: '#712B13' },
-  { key: 'thematique', tabKey: 'home.modeTheme',             color: '#085041' },
-  { key: 'siecle',     tabKey: 'modes.centuryTargeted.name', color: '#1B5E50' },
-  { key: 'pays',       tabKey: 'modes.countryTargeted.name', color: '#A04D1F' },
+  // Comprend les anciens modes « Thématique », « Siècle ciblé » et « Pays ciblé ».
+  { key: 'libre',      tabKey: 'modes.free.name',            color: '#085041' },
   { key: 'revision',   tabKey: 'home.modeReview',            color: '#0C447C' },
   { key: 'frise',      tabKey: 'modes.frise.name',           color: '#8A5A2B' },
   { key: 'avantapres', tabKey: 'modes.avantApres.name',      color: '#B03A6B' },

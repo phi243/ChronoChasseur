@@ -5,7 +5,8 @@
  */
 import * as Haptics from 'expo-haptics';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import type { RootStackParamList } from '../navigation/AppNavigator';
+import type { RootStackParamList, GameFilters } from '../navigation/AppNavigator';
+import { sessionModeKey } from './gameFilters';
 import { isHapticsEnabled } from '../services/settingsService';
 import { saveSession, getBestScore } from '../database/sessions';
 import { checkAndUnlockBadges } from '../services/badgeService';
@@ -39,12 +40,15 @@ export async function finishFreeGame(
     friseCards?: number;
     /** « Que montre l'image ? » : toutes les images reconnues (partie complète). */
     quizPerfect?: boolean;
+    /** Partie « À la carte » : enregistrée à part des records du mode. */
+    filters?: GameFilters;
   },
 ): Promise<void> {
-  const previousBest = await getBestScore(data.mode).catch(() => 0);
+  const key = sessionModeKey(data.mode, data.filters);
+  const previousBest = await getBestScore(key).catch(() => 0);
   let newBadges: string[] = [];
   if (data.played > 0) {
-    try { await saveSession(data.mode, data.score, data.played, data.maxStreak); } catch {}
+    try { await saveSession(key, data.score, data.played, data.maxStreak); } catch {}
     scheduleCloudBackup();
     try {
       newBadges = await checkAndUnlockBadges({
@@ -59,6 +63,7 @@ export async function finishFreeGame(
   }
   navigation.replace('Resultat', {
     mode: data.mode,
+    filters: data.filters,
     totalScore: data.score,
     eventsPlayed: data.played,
     maxStreak: data.maxStreak,

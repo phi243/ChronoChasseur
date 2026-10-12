@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, StatusBar, ScrollView, BackHandler, useWindowDimensions,
 } from 'react-native';
@@ -28,12 +28,17 @@ import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { WikiLang } from '../services/wikiEventsService';
 import { describeAccount } from '../services/accountService';
 import { subscribeAuth, initFirebase } from '../services/firebaseClient';
-import { MODE_INFO, type ImageMode } from '../constants/modes';
+import { MODE_INFO, CUSTOM_GAMES, type ImageMode, type CustomGame } from '../constants/modes';
+import PlayChoiceModal from '../components/PlayChoiceModal';
+import { launchSolo, launchLocal, launchOnline, onlineDescFor } from '../utils/playLauncher';
 import { ensureImages } from '../services/imageService';
 import { getLanguagePref } from '../services/settingsService';
 import { createRoom, getOrCreatePseudo, multiplayerErrorKey } from '../services/multiplayerService';
 import { getEraLabel } from '../constants/game';
 import AppIcon, { IconBadge, type IconName } from '../components/AppIcon';
+import { TutorialTarget, useTutorial, useTutorialScroller } from '../tutorial/TutorialContext';
+import { CHAPTERS as TUTORIAL_CHAPTERS } from '../tutorial/tours';
+import { getTutorialDone, isTutorialBannerHidden, setTutorialBannerHidden } from '../services/settingsService';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Accueil'>;
 type Tab = 'play' | 'gallery' | 'learn' | 'progress' | 'profile';
@@ -79,10 +84,23 @@ export default function HomeScreen() {
     next: null, seals: 0, stars: 0, expedition: false,
   });
   const [loadingMore, setLoadingMore] = useState(false);
-  const [sheet, setSheet] = useState<'custom' | 'friends' | 'duo' | null>(null);
+  const [sheet, setSheet] = useState<'custom' | 'customFilter' | 'friends' | 'duo' | null>(null);
+  // « À la carte » : jeu choisi (étape 1), puis « tous les événements » → choix solo / à deux / en ligne.
+  const [customGame, setCustomGame] = useState<CustomGame | null>(null);
+  const [customPlayAll, setCustomPlayAll] = useState(false);
   // Galerie : réserve d'images hors connexion et mode choisi.
   const [imgMode, setImgMode] = useState<ImageMode | null>(null);
   const [isGuest, setIsGuest] = useState(describeAccount().isGuest);
+  // Tutoriel : progression (bannière) et visite guidée en cours.
+  const tutorial = useTutorial();
+  const [tutoDone, setTutoDone] = useState(getTutorialDone().length);
+  const [tutoBannerHidden, setTutoBannerHidden] = useState(isTutorialBannerHidden());
+  const scrollRef = useRef<ScrollView>(null);
+  const scrollY = useRef(0);
+  useTutorialScroller((dy) => scrollRef.current?.scrollTo({ y: Math.max(0, scrollY.current + dy), animated: true }));
+  // L'étape de visite peut demander un onglet précis.
+  useEffect(() => { if (tutorial.homeTab) setTab(tutorial.homeTab); }, [tutorial.homeTab]);
+  useEffect(() => { setTutoDone(getTutorialDone().length); }, [tutorial.progressVersion]);
 
   useEffect(() => {
     let unsub = () => {};
@@ -147,6 +165,7 @@ export default function HomeScreen() {
   useFocusEffect(useCallback(() => {
     refresh();
     setIsGuest(describeAccount().isGuest);
+    setTutoDone(getTutorialDone().length);
   }, [refresh]));
 
   // Galerie : en ligne, les parties puisent directement dans Wikipédia ; on
@@ -195,12 +214,41 @@ export default function HomeScreen() {
     else navigation.navigate('Campagne');
   };
 
-  const customOptions: SheetOption[] = [
-    { key: 'thematique', icon: MODE_INFO.thematique.icon, color: MODE_INFO.thematique.color, title: t('home.modeTheme'), desc: t('home.modeThemeSub'), onPress: () => navigation.navigate('ModeSelect', { type: 'thematique' }) },
-    { key: 'siecle', icon: MODE_INFO.siecle.icon, color: MODE_INFO.siecle.color, title: t('modes.centuryTargeted.name'), desc: t('modes.centuryTargeted.desc'), onPress: () => navigation.navigate('ModeSelect', { type: 'siecle' }) },
-    { key: 'pays', icon: MODE_INFO.pays.icon, color: MODE_INFO.pays.color, title: t('modes.countryTargeted.name'), desc: t('modes.countryTargeted.desc'), onPress: () => navigation.navigate('ModeSelect', { type: 'pays' }) },
-    { key: 'expert', icon: MODE_INFO.expert.icon, color: MODE_INFO.expert.color, title: t('modes.expert.name'), desc: t('modes.expert.desc'), onPress: () => openMode('expert') },
-  ];
+  // Étape 1 : le jeu.
+  const GAME_DESC: Record<CustomGame, string> = {
+    marathon: 'modes.marathon.desc',
+    sprint: 'modes.sprint.desc',
+    expert: 'modes.expert.desc',
+    avantapres: 'modes.avantApres.desc',
+    frise: 'modes.frise.desc',
+    libre: 'modes.free.desc',
+  };
+  const customOptions: SheetOption[] = CUSTOM_GAMES.map((g) => ({
+    key: g,
+    icon: MODE_INFO[g].icon,
+    color: MODE_INFO[g].color,
+    title: t(MODE_INFO[g].labelKey),
+    desc: t(GAME_DESC[g]),
+    onPress: () => { setCustomGame(g); setSheet('customFilter'); },
+  }));
+  // Étape 2 : les événements (tous, un thème, un siècle ou un pays).
+  const customFilterOptions: SheetOption[] = customGame ? [
+    { key: 'all', icon: 'globe-outline', color: MODE_INFO[customGame].color, title: t('custom.allEvents'), desc: t('custom.allEventsDesc'), onPress: () => setCustomPlayAll(true) },
+    { key: 'thematique', icon: MODE_INFO.thematique.icon, color: MODE_INFO.thematique.color, title: t('home.modeTheme'), desc: t('home.modeThemeSub'), onPress: () => navigation.navigate('ModeSelect', { type: 'thematique', game: customGame }) },
+    { key: 'siecle', icon: MODE_INFO.siecle.icon, color: MODE_INFO.siecle.color, title: t('modes.centuryTargeted.name'), desc: t('modes.centuryTargeted.desc'), onPress: () => navigation.navigate('ModeSelect', { type: 'siecle', game: customGame }) },
+    { key: 'pays', icon: MODE_INFO.pays.icon, color: MODE_INFO.pays.color, title: t('modes.countryTargeted.name'), desc: t('modes.countryTargeted.desc'), onPress: () => navigation.navigate('ModeSelect', { type: 'pays', game: customGame }) },
+  ] : [];
+
+  const closeCustomPlay = () => setCustomPlayAll(false);
+  const playCustomOnline = async () => {
+    if (!customGame) return;
+    try {
+      await launchOnline(navigation, customGame);
+      setCustomPlayAll(false);
+    } catch (err: any) {
+      dialog.show({ title: t('common.error'), message: t(multiplayerErrorKey(err?.message)) });
+    }
+  };
   const friendsOptions: SheetOption[] = [
     { key: 'duel', icon: 'phone-portrait-outline', color: MODE_INFO.duel.color, title: t('play.friendsLocal'), desc: t('modes.duel.desc'), onPress: () => setSheet('duo') },
     { key: 'online', icon: 'globe-outline', color: '#A04D1F', title: t('play.friendsOnline'), desc: t('home.multiplayerSub'), onPress: () => navigation.navigate('MultijoueurAccueil') },
@@ -209,6 +257,7 @@ export default function HomeScreen() {
   // Duel sur ce téléphone : choix du mode.
   const duoOptions: SheetOption[] = [
     { key: 'classic', icon: 'locate-outline', color: MODE_INFO.duel.color, title: t('duo.classic'), desc: t('duo.classicDesc'), onPress: () => navigation.navigate('Duel') },
+    { key: 'expert', icon: MODE_INFO.expert.icon, color: MODE_INFO.expert.color, title: t('modes.expert.name'), desc: t('duo.expertDesc'), onPress: () => navigation.navigate('Duel', { expert: true }) },
     { key: 'avantapres', icon: MODE_INFO.avantapres.icon, color: MODE_INFO.avantapres.color, title: t('modes.avantApres.name'), desc: t('duo.avantApresDesc'), onPress: () => navigation.navigate('DuoLocal', { mode: 'avantapres' }) },
     { key: 'frise', icon: MODE_INFO.frise.icon, color: MODE_INFO.frise.color, title: t('modes.frise.name'), desc: t('duo.friseDesc'), onPress: () => navigation.navigate('DuoLocal', { mode: 'frise' }) },
   ];
@@ -263,7 +312,34 @@ export default function HomeScreen() {
           <Text style={[styles.appSub, { color: colors.textDim }]}>{t('app.tagline')}</Text>
         </View>
 
+        {/* Tutoriel : progression, tant qu'il n'est pas terminé */}
+        {tutoDone < TUTORIAL_CHAPTERS.length && !tutoBannerHidden && (
+          <View style={[styles.tutoBanner, { backgroundColor: colors.surface, borderColor: colors.primary }]}>
+            <TouchableOpacity style={styles.tutoMain} onPress={() => navigation.navigate('Tutoriel')} activeOpacity={0.8} accessibilityRole="button">
+              <IconBadge name="school-outline" color={colors.primary} size={40} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.rowTitle, { color: colors.text, fontSize: 14 }]}>
+                  {t('tutorial.bannerTitle', { n: tutoDone, total: TUTORIAL_CHAPTERS.length })}
+                </Text>
+                <Text style={[styles.rowSub, { color: colors.textDim }]}>
+                  {tutoDone === 0 ? t('tutorial.bannerStart') : t('tutorial.bannerResume')}
+                </Text>
+                <View style={{ marginTop: 6 }}><ProgressBar pct={tutoDone / TUTORIAL_CHAPTERS.length} color={colors.primary} /></View>
+              </View>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => { setTutoBannerHidden(true); setTutorialBannerHidden(true).catch(() => {}); }}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={t('tutorial.bannerHide')}
+            >
+              <AppIcon name="close" size={18} color={colors.textDim} />
+            </TouchableOpacity>
+          </View>
+        )}
+
         {/* Défi du jour */}
+        <TutorialTarget id="home.daily">
         <TouchableOpacity
           style={[styles.daily, { backgroundColor: dailyDone ? colors.surface : MODE_INFO.quotidien.color, borderColor: dailyDone ? colors.border : MODE_INFO.quotidien.color }]}
           onPress={openDaily}
@@ -285,8 +361,10 @@ export default function HomeScreen() {
           </View>
           {!dailyDone && <AppIcon name="arrow-forward" size={22} color="#fff" />}
         </TouchableOpacity>
+        </TutorialTarget>
 
         {/* Campagne */}
+        <TutorialTarget id="home.campaign">
         <View style={[styles.campaign, { backgroundColor: colors.surface, borderColor: campaignColor }]}>
           <TouchableOpacity style={styles.campaignHead} onPress={() => navigation.navigate('Campagne')} activeOpacity={0.8} accessibilityRole="button">
             <IconBadge name="map" color={campaignColor} size={46} filled />
@@ -317,9 +395,11 @@ export default function HomeScreen() {
             </Text>
           )}
         </View>
+        </TutorialTarget>
 
         {/* Parties rapides */}
         <Section label={t('play.quick')} />
+        <TutorialTarget id="home.quick">
         <View style={styles.grid}>
           {QUICK_MODES.map((k) => {
             const info = MODE_INFO[k];
@@ -341,10 +421,15 @@ export default function HomeScreen() {
             );
           })}
         </View>
+        </TutorialTarget>
 
         <Section label={t('play.more')} />
-        <RowCard icon="options-outline" color={MODE_INFO.thematique.color} title={t('play.custom')} sub={t('play.customSub')} onPress={() => setSheet('custom')} />
-        <RowCard icon="people-outline" color={MODE_INFO.duel.color} title={t('play.friends')} sub={t('play.friendsSub')} onPress={() => setSheet('friends')} />
+        <TutorialTarget id="home.custom">
+          <RowCard icon="options-outline" color={MODE_INFO.thematique.color} title={t('play.custom')} sub={t('play.customSub')} onPress={() => setSheet('custom')} />
+        </TutorialTarget>
+        <TutorialTarget id="home.friends">
+          <RowCard icon="people-outline" color={MODE_INFO.duel.color} title={t('play.friends')} sub={t('play.friendsSub')} onPress={() => setSheet('friends')} />
+        </TutorialTarget>
       </>
     );
   };
@@ -363,8 +448,8 @@ export default function HomeScreen() {
         {modes.map((m) => {
           const info = MODE_INFO[m.key];
           return (
+            <TutorialTarget key={m.key} id={`gallery.${m.key}`}>
             <TouchableOpacity
-              key={m.key}
               style={[styles.galleryCard, { backgroundColor: colors.surface, borderColor: colors.border, borderLeftColor: info.color }]}
               onPress={() => setImgMode(m.key)}
               activeOpacity={0.8}
@@ -380,6 +465,7 @@ export default function HomeScreen() {
               </View>
               <AppIcon name="chevron-forward" size={18} color={colors.textDim} />
             </TouchableOpacity>
+            </TutorialTarget>
           );
         })}
       </>
@@ -396,6 +482,7 @@ export default function HomeScreen() {
     <>
       <Text style={[styles.tabTitle, { color: colors.text }]}>{t('tabs.learn')}</Text>
       <Text style={[styles.tabIntro, { color: colors.textDim }]}>{t('learn.intro')}</Text>
+      <TutorialTarget id="learn.review">
       <RowCard
         icon={MODE_INFO.revision.icon}
         color={MODE_INFO.revision.color}
@@ -404,6 +491,8 @@ export default function HomeScreen() {
         badge={dueCount > 0 ? (dueCount > 99 ? '99+' : String(dueCount)) : undefined}
         onPress={openReview}
       />
+      </TutorialTarget>
+      <TutorialTarget id="learn.encyclopedia">
       <RowCard
         icon="library-outline"
         color={colors.primary}
@@ -415,7 +504,18 @@ export default function HomeScreen() {
       >
         {encyclopedia.total > 0 && <View style={{ marginTop: 8 }}><ProgressBar pct={encyclopedia.seen / encyclopedia.total} color={colors.primary} /></View>}
       </RowCard>
-      <RowCard icon="school-outline" color={colors.primary} title={t('learn.tutorial')} sub={t('learn.tutorialSub')} onPress={() => navigation.navigate('Onboarding')} />
+      </TutorialTarget>
+      <TutorialTarget id="learn.tutorial">
+        <RowCard
+          icon="school-outline"
+          color={colors.primary}
+          title={t('learn.tutorial')}
+          sub={t('tutorial.progressSub', { n: tutoDone, total: TUTORIAL_CHAPTERS.length })}
+          onPress={() => navigation.navigate('Tutoriel')}
+        >
+          <View style={{ marginTop: 8 }}><ProgressBar pct={tutoDone / TUTORIAL_CHAPTERS.length} color={colors.primary} /></View>
+        </RowCard>
+      </TutorialTarget>
       <View style={[styles.infoPill, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         <AppIcon name={downloading ? 'cloud-download-outline' : 'albums-outline'} size={16} color={colors.textDim} />
         <Text style={[styles.infoTxt, { color: colors.textDim }]}>
@@ -429,6 +529,7 @@ export default function HomeScreen() {
   const renderProgress = () => (
     <>
       <Text style={[styles.tabTitle, { color: colors.text }]}>{t('tabs.progress')}</Text>
+      <TutorialTarget id="progress.level">
       <View style={[styles.levelCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         <Text style={[styles.levelText, { color: colors.primary }]}>
           {t('home.levelTitle', { level, title: t(getTitleKey(level)) })}
@@ -438,6 +539,7 @@ export default function HomeScreen() {
           {t('home.xpToNext', { n: Math.max(0, levelEnd - xp), level: level + 1 })}
         </Text>
       </View>
+      </TutorialTarget>
 
       {isGuest && (
         <TouchableOpacity
@@ -455,6 +557,7 @@ export default function HomeScreen() {
         </TouchableOpacity>
       )}
 
+      <TutorialTarget id="progress.list" style={{ gap: 10 }}>
       <RowCard icon="stats-chart-outline" color={colors.primary} title={t('home.myStats')} sub={t('progress.statsSub')} onPress={() => navigation.navigate('Stats')} />
       <RowCard icon="trophy-outline" color="#C9A227" title={t('leaderboard.title')} sub={t('leaderboard.subtitle')} onPress={() => navigation.navigate('Classement')} />
       <RowCard icon="ribbon-outline" color="#B8860B" title={t('home.myBadges')} sub={t('progress.badgesSub', { n: badges.got, total: badges.total })} onPress={() => navigation.navigate('Badges')}>
@@ -463,6 +566,7 @@ export default function HomeScreen() {
       <RowCard icon="map-outline" color={MODE_INFO.campagne.color} title={t('campaign.title')} sub={t('campaign.starsProgress', { n: campaign.stars, total: MAX_CAMPAIGN_STARS })} onPress={() => navigation.navigate('Campagne')}>
         <View style={{ marginTop: 8 }}><ProgressBar pct={campaign.stars / MAX_CAMPAIGN_STARS} color={MODE_INFO.campagne.color} /></View>
       </RowCard>
+      </TutorialTarget>
     </>
   );
 
@@ -472,6 +576,7 @@ export default function HomeScreen() {
     return (
       <>
         <Text style={[styles.tabTitle, { color: colors.text }]}>{t('tabs.profile')}</Text>
+        <TutorialTarget id="profile.account">
         <TouchableOpacity
           style={[styles.accountCard, { backgroundColor: colors.surface, borderColor: isGuest ? colors.border : colors.primary }]}
           onPress={() => navigation.navigate('Compte')}
@@ -487,7 +592,10 @@ export default function HomeScreen() {
           </View>
           <AppIcon name="chevron-forward" size={18} color={colors.textDim} />
         </TouchableOpacity>
+        </TutorialTarget>
+        <TutorialTarget id="profile.settings">
         <RowCard icon="settings-outline" color={colors.primary} title={t('settings.title')} sub={t('profile.settingsSub', { lang: langLabel })} onPress={() => navigation.navigate('Reglages')} />
+        </TutorialTarget>
         <RowCard
           icon={theme === 'dark' ? 'sunny-outline' : 'moon-outline'}
           color={colors.primary}
@@ -511,7 +619,13 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
       <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
-      <ScrollView contentContainerStyle={styles.scroll} key={tab}>
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={styles.scroll}
+        key={tab}
+        onScroll={(e) => { scrollY.current = e.nativeEvent.contentOffset.y; }}
+        scrollEventThrottle={64}
+      >
         {tab === 'play' && renderPlay()}
         {tab === 'gallery' && renderGallery()}
         {tab === 'learn' && renderLearn()}
@@ -520,12 +634,13 @@ export default function HomeScreen() {
       </ScrollView>
 
       {/* Barre d'onglets */}
+      <TutorialTarget id="home.tabbar">
       <View style={[styles.tabBar, { backgroundColor: colors.surface, borderTopColor: colors.border }]} accessibilityRole="tablist">
         {TABS.map((tb) => {
           const active = tab === tb.key;
           return (
+            <TutorialTarget key={tb.key} id={`home.tab.${tb.key}`} style={styles.tabSlot}>
             <TouchableOpacity
-              key={tb.key}
               style={styles.tabItem}
               onPress={() => setTab(tb.key)}
               accessibilityRole="tab"
@@ -545,16 +660,35 @@ export default function HomeScreen() {
                 {tb.label}
               </Text>
             </TouchableOpacity>
+            </TutorialTarget>
           );
         })}
       </View>
+      </TutorialTarget>
 
       <OptionSheet
         visible={sheet === 'custom'}
         title={t('play.custom')}
-        subtitle={t('play.customSub')}
+        subtitle={t('duo.chooseMode')}
         options={customOptions}
         onClose={() => setSheet(null)}
+      />
+      <OptionSheet
+        visible={sheet === 'customFilter' && !!customGame}
+        title={customGame ? t(MODE_INFO[customGame].labelKey) : ''}
+        subtitle={t('custom.chooseFilter')}
+        options={customFilterOptions}
+        onClose={() => setSheet(null)}
+      />
+      <PlayChoiceModal
+        visible={customPlayAll && !!customGame}
+        title={customGame ? `${t(MODE_INFO[customGame].labelKey)} · ${t('custom.allEvents')}` : ''}
+        color={customGame ? MODE_INFO[customGame].color : colors.primary}
+        onClose={closeCustomPlay}
+        onSolo={() => { closeCustomPlay(); if (customGame) launchSolo(navigation, customGame); }}
+        onLocal={() => { closeCustomPlay(); if (customGame) launchLocal(navigation, customGame); }}
+        onOnline={playCustomOnline}
+        onlineDesc={customGame ? onlineDescFor(customGame, t) : undefined}
       />
       <OptionSheet
         visible={!!imgMode}
@@ -630,7 +764,11 @@ const styles = StyleSheet.create({
   version: { fontSize: 12, textAlign: 'center', marginTop: 12 },
 
   tabBar: { flexDirection: 'row', borderTopWidth: 1, paddingTop: 6, paddingBottom: 4 },
-  tabItem: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: 4 },
+  tabSlot: { flex: 1 },
+  // Pas de flex ici : l'onglet est dans un emplacement (tabSlot) qui partage la largeur.
+  tabItem: { alignItems: 'center', gap: 2, paddingVertical: 4 },
+  tutoBanner: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, borderWidth: 1.5, padding: 12 },
+  tutoMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   tabLabel: { fontSize: 11 },
   tabDot: { position: 'absolute', top: -1, right: -3, width: 10, height: 10, borderRadius: 5, borderWidth: 2 },
   tabBadge: { position: 'absolute', top: -6, right: -14, minWidth: 18, height: 18, borderRadius: 9, borderWidth: 2, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 3 },

@@ -29,6 +29,10 @@ export type GameKind = 'classic' | 'avantapres' | 'frise' | 'img_epoque' | 'img_
 
 export interface GameState {
   kind?:        GameKind;
+  /** Duel classique : les deux joueurs placent la même carte à chaque manche. */
+  sameCard?:    boolean;
+  /** Expert : la catégorie des cartes est masquée. */
+  hideCategory?: boolean;
   /** Nombre de tours de la partie (absent = un tour par événement). */
   totalTurns?:  number;
   currentTurn:  number;
@@ -80,6 +84,8 @@ export async function startGame(code: string, language: string): Promise<void> {
     gameState: {
       kind,
       totalTurns,
+      sameCard:     kind === 'classic',
+      hideCategory: gameMode === 'expert',
       currentTurn:  0,
       activePlayer: 'host',
       events,

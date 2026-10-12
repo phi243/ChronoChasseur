@@ -16,6 +16,7 @@ import { modeInfo } from '../constants/modes';
 import { play as playSound } from '../services/soundService';
 import { hapticResult, hapticTap } from '../utils/modeRuntime';
 import type { WikiLang } from '../services/wikiEventsService';
+import { cleanFilters, withFilterLabel } from '../utils/gameFilters';
 
 /**
  * Duel sur un seul téléphone pour les modes relatifs.
@@ -46,6 +47,9 @@ export default function DuoLocalScreen({ route, navigation }: Props) {
   const { language } = useLanguage();
   const mode = route.params.mode;
   const info = modeInfo(mode);
+  // « À la carte » : un thème, un siècle ou un pays.
+  const filters = cleanFilters(route.params.filters);
+  const modeLabel = withFilterLabel(t(info.labelKey), filters, t);
 
   const [loading, setLoading] = useState(true);
   const [scores, setScores] = useState<[number, number]>([0, 0]);
@@ -71,7 +75,14 @@ export default function DuoLocalScreen({ route, navigation }: Props) {
   // ----- Chargement -----
   useEffect(() => {
     (async () => {
-      const pool = await getEventPool({ count: mode === 'avantapres' ? 220 : 40, lang: language as WikiLang });
+      const pool = await getEventPool({
+        count: mode === 'avantapres' ? 220 : 40,
+        yearMin: filters.yearMin,
+        yearMax: filters.yearMax,
+        category: filters.category,
+        countryKey: filters.countryKey,
+        lang: language as WikiLang,
+      });
       if (mode === 'avantapres') {
         setPairs(buildDuoPairs(pool, AA_ROUNDS));
       } else if (pool.length > FRISE_CARDS) {
@@ -189,7 +200,7 @@ export default function DuoLocalScreen({ route, navigation }: Props) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
         <View style={[styles.center, { flex: 1, padding: 24 }]}>
-          <Text style={[styles.overline, { color: info.color }]}>{t(info.labelKey).toUpperCase()}</Text>
+          <Text style={[styles.overline, { color: info.color }]}>{modeLabel.toUpperCase()}</Text>
           <Text style={[styles.finalTitle, { color: colors.text }]}>
             {winner ? t('duel.wins', { player: pName(winner) }) : t('duel.tie')}
           </Text>
@@ -211,7 +222,7 @@ export default function DuoLocalScreen({ route, navigation }: Props) {
               </View>
             ))}
           </View>
-          <TouchableOpacity style={[styles.bigBtn, { backgroundColor: info.color, width: '100%' }]} onPress={() => navigation.replace('DuoLocal', { mode })}>
+          <TouchableOpacity style={[styles.bigBtn, { backgroundColor: info.color, width: '100%' }]} onPress={() => navigation.replace('DuoLocal', { mode, filters })}>
             <View style={styles.rowCenter}>
               <AppIcon name="refresh" size={18} color="#fff" />
               <Text style={styles.bigBtnTxt}>{t('duel.replay')}</Text>
@@ -256,7 +267,7 @@ export default function DuoLocalScreen({ route, navigation }: Props) {
           if (i === 1) {
             acc.push(
               <View key="mid" style={{ alignItems: 'center', flex: 1 }}>
-                <Text style={[styles.modeTxt, { color: info.color }]} numberOfLines={1}>{t(info.labelKey).toUpperCase()}</Text>
+                <Text style={[styles.modeTxt, { color: info.color }]} numberOfLines={1}>{modeLabel.toUpperCase()}</Text>
                 <Text style={{ color: colors.text, fontSize: 16, fontWeight: '700' }}>{t('duel.round', { n: round, total: rounds })}</Text>
               </View>,
             );

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, StatusBar, BackHandler,
 } from 'react-native';
@@ -19,6 +19,9 @@ import { addExperience } from '../services/levelService';
 import { play as playSound } from '../services/soundService';
 import { finishFreeGame, finishStage, hapticResult, hapticTap } from '../utils/modeRuntime';
 import type { WikiLang } from '../services/wikiEventsService';
+import { cleanFilters, withFilterLabel } from '../utils/gameFilters';
+import { TutorialTarget, useTutorial, usePracticeTour } from '../tutorial/TutorialContext';
+import { PRACTICE_ROUNDS } from '../tutorial/tours';
 
 /**
  * « Construis ta frise » : on ne devine pas l'année, on place chaque
@@ -47,6 +50,10 @@ export default function FriseScreen({ route, navigation }: Props) {
   const { language } = useLanguage();
   const stage = route.params?.stageId ? getStage(route.params.stageId) : null;
   const isStage = !!stage;
+  // Entraînement du tutoriel : quelques cartes, sans record.
+  const practice = !isStage && !!route.params?.practice;
+  const tutorial = useTutorial();
+  usePracticeTour('practice.frise', practice);
   const color = isStage
     ? CHAPTERS.find((c) => c.key === stage!.chapter)?.color ?? modeInfo('frise').color
     : modeInfo('frise').color;
@@ -65,8 +72,10 @@ export default function FriseScreen({ route, navigation }: Props) {
   const endingRef = useRef(false);
 
   const lang = language as WikiLang;
-  const yearMin = stage?.yearMin;
-  const yearMax = stage?.yearMax;
+  // Partie « À la carte » : un thème, un siècle ou un pays (jamais pour une étape).
+  const filters = useMemo(() => (stage ? {} : cleanFilters(route.params?.filters)), [stage, route.params?.filters]);
+  const yearMin = stage?.yearMin ?? filters.yearMin;
+  const yearMax = stage?.yearMax ?? filters.yearMax;
 
   /** Prochaine carte : de préférence une année absente de la frise. */
   const drawCard = useCallback(async (onFrise: Placed[]): Promise<EventData | null> => {
@@ -83,18 +92,18 @@ export default function FriseScreen({ route, navigation }: Props) {
     let ev = take();
     if (!ev && !isStage) {
       // Partie libre très longue : on recharge un lot.
-      const more = await getEventPool({ count: 60, lang });
+      const more = await getEventPool({ count: 60, yearMin, yearMax, category: filters.category, countryKey: filters.countryKey, lang });
       poolRef.current = [...poolRef.current, ...more.filter((e) => !usedRef.current.has(key(e)))];
       ev = take();
     }
     return ev;
-  }, [isStage, lang]);
+  }, [isStage, lang, yearMin, yearMax, filters]);
 
   // ----- Chargement -----
   useEffect(() => {
     (async () => {
       const need = isStage ? stage!.count + 8 : 60;
-      let pool = await getEventPool({ count: need, yearMin, yearMax, lang });
+      let pool = await getEventPool({ count: need, yearMin, yearMax, category: filters.category, countryKey: filters.countryKey, lang });
       if (stage && pool.length < stage.count + 1) {
         const ch = CHAPTERS.find((c) => c.key === stage.chapter);
         if (ch) pool = await getEventPool({ count: need, yearMin: ch.yearMin, yearMax: ch.yearMax, lang });
@@ -120,6 +129,11 @@ export default function FriseScreen({ route, navigation }: Props) {
     if (endingRef.current) return;
     endingRef.current = true;
     const s = stats.current;
+    if (practice) {
+      if (s.attempts >= PRACTICE_ROUNDS.frise) void tutorial.completeChapter('frise');
+      navigation.goBack();
+      return;
+    }
     if (stage) {
       const completed = s.attempts >= stage.count && s.mistakes <= FRISE_STAGE_MISTAKES;
       await finishStage(navigation, {
@@ -138,9 +152,10 @@ export default function FriseScreen({ route, navigation }: Props) {
         played: s.attempts,
         maxStreak: s.bestStreak,
         friseCards: s.correct,
+        filters,
       });
     }
-  }, [navigation, stage, t]);
+  }, [navigation, stage, t, filters, practice, tutorial]);
 
   // ----- Placement -----
   const place = (slot: number) => {
@@ -175,14 +190,16 @@ export default function FriseScreen({ route, navigation }: Props) {
     setReveal({ ok, index: trueIndex, points: pts });
     recordEventHistory(String(current.id), current._source ?? 'local', y, ecart, 'frise').catch(() => {});
     addExperience(ok ? 5 : 1).catch(() => {});
+    tutorial.signal('frise.placed');
 
   };
 
   const continueGame = async () => {
     if (!reveal) return;
+    tutorial.signal('frise.next');
     const s = stats.current;
     const out = s.mistakes >= LIVES;
-    const done = isStage && s.attempts >= stage!.count;
+    const done = (isStage && s.attempts >= stage!.count) || (practice && s.attempts >= PRACTICE_ROUNDS.frise);
     if (out || done) { finish(); return; }
     const ev = await drawCard(placed);
     if (!ev) { finish(); return; }
@@ -199,9 +216,9 @@ export default function FriseScreen({ route, navigation }: Props) {
       confirmText: t('common.quit'),
     });
     if (!ok) return;
-    if (!isStage && stats.current.attempts > 0) finish();
+    if (!isStage && !practice && stats.current.attempts > 0) finish();
     else navigation.goBack();
-  }, [dialog, finish, isStage, navigation, t]);
+  }, [dialog, finish, isStage, practice, navigation, t]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { onQuit(); return true; });
@@ -231,17 +248,19 @@ export default function FriseScreen({ route, navigation }: Props) {
 
   const label = isStage
     ? `${getEraLabel(stage!.chapter)} · ${t('campaign.kinds.frise.name')}`
-    : t('modes.frise.name');
+    : practice
+      ? `${t('tutorial.practiceLabel')} · ${t('modes.frise.name')}`
+      : withFilterLabel(t('modes.frise.name'), filters, t);
   const headerCenter = (
     <View style={styles.headerCenter}>
-      <View style={styles.hearts}>
+      <TutorialTarget id="frise.lives" style={styles.hearts}>
         {Array.from({ length: LIVES }, (_, i) => (
           <AppIcon key={i} name={i < lives ? 'heart' : 'heart-outline'} size={17} color={i < lives ? '#C5391E' : colors.textDim} />
         ))}
-      </View>
-      {isStage && (
+      </TutorialTarget>
+      {(isStage || practice) && (
         <Text style={[styles.progressTxt, { color: colors.textDim }]}>
-          {Math.min(stats.current.attempts + (reveal ? 0 : 1), stage!.count)} / {stage!.count}
+          {Math.min(stats.current.attempts + (reveal ? 0 : 1), isStage ? stage!.count : PRACTICE_ROUNDS.frise)} / {isStage ? stage!.count : PRACTICE_ROUNDS.frise}
         </Text>
       )}
     </View>
@@ -253,7 +272,7 @@ export default function FriseScreen({ route, navigation }: Props) {
       <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
       <ModeHeader color={color} label={label} onQuit={onQuit} center={headerCenter} score={score} />
 
-      <View style={styles.inner}>
+      <TutorialTarget id="frise.board" style={styles.inner}>
         <FriseBoard
           placed={placed}
           current={current}
@@ -266,7 +285,7 @@ export default function FriseScreen({ route, navigation }: Props) {
             action: { label: t('common.next'), onPress: continueGame },
           } : null}
         />
-      </View>
+      </TutorialTarget>
     </SafeAreaView>
   );
 }

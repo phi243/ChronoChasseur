@@ -4,7 +4,11 @@
  *   - `gameState` (posé par `multiplayerGameService.startGame()`) contient la
  *     pioche d'événements, le tour courant, le joueur actif et les scores.
  *   - Seul le joueur actif peut glisser la carte sur la frise (ou saisir une
- *     date) ; le placement est envoyé par `submitPlacement()` qui passe la main.
+ *     date), ajuster l'année puis confirmer ; le placement est envoyé par
+ *     `submitPlacement()` qui passe la main.
+ *   - Duel classique (`sameCard`) : à chaque manche, les deux joueurs placent
+ *     la même carte ; le coup de l'adversaire n'est montré qu'une fois la
+ *     manche jouée par les deux.
  *   - Les points suivent le même barème que le solo (`calculateScore`).
  *   - Chaque joueur voit le dernier coup de l'adversaire (sa réponse, la
  *     vraie date et les points), pour suivre la partie.
@@ -17,6 +21,7 @@ import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
   View, Text, StyleSheet, ActivityIndicator, TouchableOpacity, StatusBar,
 } from 'react-native';
+import Slider from '@react-native-community/slider';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRoute, useNavigation, useFocusEffect } from '@react-navigation/native';
 import type { RouteProp } from '@react-navigation/native';
@@ -64,6 +69,8 @@ export default function MultiplayerGameScreen() {
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [dateInputVisible, setDateInputVisible] = useState<boolean>(false);
   const [overDrop, setOverDrop] = useState(false);
+  /** Année posée, en attente de confirmation (ajustable avant l'envoi). */
+  const [pendingYear, setPendingYear] = useState<number | null>(null);
 
   const timelineRef = useRef<TimelineHandle>(null);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -97,6 +104,10 @@ export default function MultiplayerGameScreen() {
   useEffect(() => () => {
     if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
   }, []);
+
+  // Nouveau tour : aucune année en attente.
+  const turnNow = gameState?.currentTurn;
+  useEffect(() => { setPendingYear(null); }, [turnNow]);
 
   const deleteRoom = useCallback(async (): Promise<void> => {
     try {
@@ -181,20 +192,33 @@ export default function MultiplayerGameScreen() {
     });
   }, []);
 
+  /** Pose l'année (sans l'envoyer) : le joueur peut l'ajuster puis confirmer. */
+  const proposeYear = useCallback((year: number) => {
+    const clamped = Math.min(END_YEAR, Math.max(START_YEAR, year));
+    setPendingYear(clamped);
+    timelineRef.current?.scrollToYear(clamped);
+  }, []);
+
   // Seul un lâcher SUR la frise compte (un lâcher ailleurs ne joue pas le coup).
   const handleDrop = useCallback(async (x: number, y: number) => {
     setOverDrop(false);
     if (!gameState || !timelineRef.current) return;
     const layout = await timelineRef.current.getLayout();
     if (y < layout.y - 50 || y > layout.y + layout.height + 50) return;
-    const guessed = timelineRef.current.getYearForX(x - layout.x + layout.scrollX);
-    await performPlacement(Math.min(END_YEAR, Math.max(START_YEAR, guessed)));
-  }, [gameState, performPlacement]);
+    proposeYear(timelineRef.current.getYearForX(x - layout.x + layout.scrollX));
+  }, [gameState, proposeYear]);
 
   const onDateConfirmed = useCallback((year: number) => {
     setDateInputVisible(false);
-    void performPlacement(year);
-  }, [performPlacement]);
+    proposeYear(year);
+  }, [proposeYear]);
+
+  const confirmPending = useCallback(() => {
+    if (pendingYear === null) return;
+    const y = pendingYear;
+    setPendingYear(null);
+    void performPlacement(y);
+  }, [pendingYear, performPlacement]);
 
   const statusBar = (
     <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
@@ -280,12 +304,24 @@ export default function MultiplayerGameScreen() {
   const totalTurns = gameState.totalTurns ?? gameState.events.length;
   const isMyTurn = gameState.activePlayer === role && !feedback;
   const currentEvent = gameState.events[gameState.currentTurn];
+  // Duel sur la même carte : tant que je ne l'ai pas jouée, je ne la vois pas
+  // pendant que l'adversaire la place (pas de temps de réflexion en plus).
+  const myPlacements = gameState.placements?.[role] ?? [];
+  const iPlayedCurrent = myPlacements.some((p) => gameState.events[p.eventIndex]?.id === currentEvent?.id);
+  const hideWaitingCard = !!gameState.sameCard && !isMyTurn && !iPlayedCurrent;
 
   // Dernier coup de l'adversaire (affiché quand c'est à moi de jouer).
+  // Duel sur la même carte : jamais celui de la carte en cours (ce serait la
+  // réponse), mais celui de la manche précédente, jouée par les deux.
   const oppPlacements = gameState.placements?.[opponentRole] ?? [];
-  const lastOpp = oppPlacements.length > 0 ? oppPlacements[oppPlacements.length - 1] : null;
+  const visibleOpp = gameState.sameCard
+    ? oppPlacements.filter((p) => gameState.events[p.eventIndex]?.id !== currentEvent?.id)
+    : oppPlacements;
+  const lastOpp = visibleOpp.length > 0 ? visibleOpp[visibleOpp.length - 1] : null;
   const lastOppEvent = lastOpp ? gameState.events[lastOpp.eventIndex] : null;
-  const showLastOpp = !!(lastOpp && lastOppEvent && isMyTurn && lastOpp.eventIndex === gameState.currentTurn - 1);
+  const showLastOpp = !!(lastOpp && lastOppEvent && isMyTurn && (
+    gameState.sameCard ? true : lastOpp.eventIndex === gameState.currentTurn - 1
+  ));
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
@@ -340,7 +376,13 @@ export default function MultiplayerGameScreen() {
       ) : (
       <>
       <View style={styles.timelineContainer}>
-        <Timeline ref={timelineRef} highlight={overDrop} />
+        <Timeline
+          ref={timelineRef}
+          highlight={overDrop}
+          playerYear={isMyTurn ? pendingYear : null}
+          allowDragMarker={isMyTurn && pendingYear !== null}
+          onPlayerYearChange={(y) => setPendingYear(y)}
+        />
       </View>
 
       {showLastOpp && lastOpp && lastOppEvent && (
@@ -356,7 +398,41 @@ export default function MultiplayerGameScreen() {
       )}
 
       <View style={styles.cardContainer}>
-        {isMyTurn && (
+        {isMyTurn && pendingYear !== null && (
+          <View style={[styles.confirmBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.confirmSub, { color: colors.textDim }]}>{t('game.confirmTitle')}</Text>
+            <View style={styles.yearRow}>
+              <TouchableOpacity style={[styles.adjBtn, { backgroundColor: colors.background }]} onPress={() => proposeYear(pendingYear - 1)} accessibilityLabel="-1">
+                <Text style={[styles.adjBtnTxt, { color: colors.text }]}>{'\u2212'}</Text>
+              </TouchableOpacity>
+              <Text style={[styles.confirmYear, { color: colors.primary }]}>{formatYear(pendingYear)}</Text>
+              <TouchableOpacity style={[styles.adjBtn, { backgroundColor: colors.background }]} onPress={() => proposeYear(pendingYear + 1)} accessibilityLabel="+1">
+                <Text style={[styles.adjBtnTxt, { color: colors.text }]}>+</Text>
+              </TouchableOpacity>
+            </View>
+            <Slider
+              style={{ width: '100%', height: 32, marginBottom: 8 }}
+              minimumValue={START_YEAR}
+              maximumValue={END_YEAR}
+              step={1}
+              value={pendingYear}
+              onValueChange={(v) => proposeYear(Math.round(v))}
+              minimumTrackTintColor={colors.primary}
+              maximumTrackTintColor={colors.border}
+              thumbTintColor={colors.primary}
+            />
+            <View style={styles.confirmBtns}>
+              <TouchableOpacity style={[styles.changeBtn, { backgroundColor: colors.background }]} onPress={() => setPendingYear(null)}>
+                <Text style={{ color: colors.textDim, fontWeight: '600' }}>{t('game.changePosition')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.changeBtn, { backgroundColor: colors.primary }]} onPress={confirmPending}>
+                <Text style={{ color: '#fff', fontWeight: '700' }}>{t('common.confirm')}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
+        {isMyTurn && pendingYear === null && (
           <TouchableOpacity
             style={[styles.keyboardBtn, { backgroundColor: colors.surface, borderColor: colors.primary }]}
             onPress={() => setDateInputVisible(true)}
@@ -366,13 +442,21 @@ export default function MultiplayerGameScreen() {
           </TouchableOpacity>
         )}
 
-        {currentEvent && (
+        {currentEvent && pendingYear === null && hideWaitingCard && (
+          <View style={[styles.hiddenCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <AppIcon name="eye-off-outline" size={26} color={colors.textDim} />
+            <Text style={[styles.hiddenCardTxt, { color: colors.textDim }]}>{t('multiplayer.game.cardHidden')}</Text>
+          </View>
+        )}
+
+        {currentEvent && pendingYear === null && !hideWaitingCard && (
           <View style={{ opacity: isMyTurn ? 1 : 0.55, width: '100%' }}>
             <DraggableEventCard
               event={currentEvent}
               disabled={!isMyTurn}
               onDrop={handleDrop}
               onDragMove={handleDragMove}
+              showCategory={!gameState.hideCategory}
             />
           </View>
         )}
@@ -463,4 +547,15 @@ const styles = StyleSheet.create({
   primaryBtnTxt: { color: '#fff', fontWeight: '800', fontSize: 15, letterSpacing: 0.4 },
 
   loadingTxt: { marginTop: 16, fontSize: 15, fontWeight: '600' },
+
+  hiddenCard:    { width: '100%', maxWidth: 520, borderRadius: 14, borderWidth: 1, borderStyle: 'dashed', padding: 22, alignItems: 'center', gap: 8 },
+  hiddenCardTxt: { fontSize: 14, fontWeight: '600', textAlign: 'center' },
+  confirmBox:  { width: '100%', maxWidth: 520, borderRadius: 12, padding: 14, alignItems: 'center', borderWidth: 1 },
+  confirmSub:  { fontSize: 11, marginBottom: 4, textTransform: 'uppercase', letterSpacing: 0.5 },
+  yearRow:     { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 6 },
+  adjBtn:      { width: 44, height: 44, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
+  adjBtnTxt:   { fontSize: 22, fontWeight: '700' },
+  confirmYear: { fontSize: 28, fontWeight: '800', minWidth: 120, textAlign: 'center' },
+  confirmBtns: { flexDirection: 'row', gap: 10, width: '100%' },
+  changeBtn:   { flex: 1, paddingVertical: 12, borderRadius: 8, alignItems: 'center' },
 });

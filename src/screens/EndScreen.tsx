@@ -13,6 +13,7 @@ import { useReminderPermission } from '../hooks/useReminderPermission';
 
 import AppIcon, { IconBadge } from '../components/AppIcon';
 import { modeInfo } from '../constants/modes';
+import { cleanFilters, withFilterLabel } from '../utils/gameFilters';
 import { getTotalExperience, getLevel, getTitleKey, getXPForLevel } from '../services/levelService';
 type Props = NativeStackScreenProps<RootStackParamList, 'Resultat'>;
 
@@ -50,7 +51,7 @@ export default function EndScreen({ route, navigation }: Props) {
   useEffect(() => { getTotalExperience().then(setXp).catch(() => {}); }, []);
   const level = xp !== null ? getLevel(xp) : null;
   const rankTitle = level !== null ? t(getTitleKey(level)) : '';
-  const modeLabel = t(modeInfo(mode).labelKey);
+  const modeLabel = withFilterLabel(t(modeInfo(mode).labelKey), filters, t);
   const canReplay = mode !== 'quotidien';
 
   const [unlockedDetails, setUnlockedDetails] = useState<Badge[]>([]);
@@ -95,8 +96,8 @@ export default function EndScreen({ route, navigation }: Props) {
         ];
 
   const replay = () => {
-    if (mode === 'frise') navigation.replace('Frise');
-    else if (mode === 'avantapres') navigation.replace('AvantApres');
+    if (mode === 'frise') navigation.replace('Frise', { filters: cleanFilters(filters) });
+    else if (mode === 'avantapres') navigation.replace('AvantApres', { filters: cleanFilters(filters) });
     else if (mode === 'img_epoque' || mode === 'img_quiz') navigation.replace('ImageJeu', { mode, players: 1 });
     else navigation.replace('Jeu', { mode, ...(filters ?? {}) });
   };

@@ -20,6 +20,9 @@ import { play as playSound } from '../services/soundService';
 import { finishFreeGame, finishStage, hapticResult, hapticTap } from '../utils/modeRuntime';
 import type { WikiLang } from '../services/wikiEventsService';
 import { PAIR_LEVELS, pickPair } from '../utils/pairs';
+import { cleanFilters, withFilterLabel } from '../utils/gameFilters';
+import { TutorialTarget, useTutorial, usePracticeTour } from '../tutorial/TutorialContext';
+import { PRACTICE_ROUNDS } from '../tutorial/tours';
 
 /**
  * « Avant ou après ? » : deux événements, lequel s'est produit en premier ?
@@ -38,11 +41,11 @@ type Props = NativeStackScreenProps<RootStackParamList, 'AvantApres'>;
 const GAME_SECONDS = 60;
 const WRONG_PENALTY = 5;
 /**
- * Temps rendu par une bonne réponse : 30 s si elle a pris 30 s ou moins,
+ * Temps rendu par une bonne réponse : 30 s si elle a pris 20 s ou moins,
  * 15 s au-delà. Le chrono ne dépasse jamais sa valeur de départ : aux
  * niveaux serrés on réfléchit plus longtemps, et le temps baisse peu à peu.
  */
-const FAST_ANSWER_SECONDS = 30;
+const FAST_ANSWER_SECONDS = 20;
 const BONUS_FAST = 30;
 const BONUS_SLOW = 15;
 const LEVELS = PAIR_LEVELS;
@@ -55,6 +58,13 @@ export default function AvantApresScreen({ route, navigation }: Props) {
   const { language } = useLanguage();
   const stage = route.params?.stageId ? getStage(route.params.stageId) : null;
   const isStage = !!stage;
+  // Entraînement du tutoriel : quelques paires, sans chrono ni record.
+  const practice = !isStage && !!route.params?.practice;
+  const timed = !isStage && !practice;
+  const tutorial = useTutorial();
+  usePracticeTour('practice.avantapres', practice);
+  // Partie « À la carte » : un thème, un siècle ou un pays (jamais pour une étape).
+  const filters = useMemo(() => (stage ? {} : cleanFilters(route.params?.filters)), [stage, route.params?.filters]);
   const color = isStage
     ? CHAPTERS.find((c) => c.key === stage!.chapter)?.color ?? modeInfo('avantapres').color
     : modeInfo('avantapres').color;
@@ -89,8 +99,10 @@ export default function AvantApresScreen({ route, navigation }: Props) {
       const lang = language as WikiLang;
       let p = await getEventPool({
         count: isStage ? 80 : 240,
-        yearMin: stage?.yearMin,
-        yearMax: stage?.yearMax,
+        yearMin: stage?.yearMin ?? filters.yearMin,
+        yearMax: stage?.yearMax ?? filters.yearMax,
+        category: filters.category,
+        countryKey: filters.countryKey,
         lang,
       });
       // Expédition sur une fenêtre trop pauvre : on élargit à toute l'époque.
@@ -133,6 +145,11 @@ export default function AvantApresScreen({ route, navigation }: Props) {
     endingRef.current = true;
     if (advanceTimer.current) clearTimeout(advanceTimer.current);
     const s = stats.current;
+    if (practice) {
+      if (s.answered >= PRACTICE_ROUNDS.avantapres) void tutorial.completeChapter('avantapres');
+      navigation.goBack();
+      return;
+    }
     if (stage) {
       const stars = starsForPairs(s.correct, stage.count);
       await finishStage(navigation, {
@@ -148,15 +165,16 @@ export default function AvantApresScreen({ route, navigation }: Props) {
         score: s.score,
         played: s.answered,
         maxStreak: bestStreakRef.current,
+        filters,
       });
     }
-  }, [navigation, stage, t]);
+  }, [navigation, stage, t, filters, practice, tutorial]);
 
   // ----- Chrono (partie libre) -----
   // Minuteur continu : les secondes passées en pause (fenêtre « Quitter ? ») ne comptent pas.
   const started = !!pair;
   useEffect(() => {
-    if (isStage || !started) return;
+    if (!timed || !started) return;
     const id = setInterval(() => {
       if (!pausedRef.current && !endingRef.current && !revealedRef.current) {
         pairSecondsRef.current += 1;
@@ -164,10 +182,10 @@ export default function AvantApresScreen({ route, navigation }: Props) {
       }
     }, 1000);
     return () => clearInterval(id);
-  }, [isStage, started]);
+  }, [timed, started]);
   useEffect(() => {
-    if (!isStage && started && timeLeft <= 0) finish();
-  }, [timeLeft, isStage, started, finish]);
+    if (timed && started && timeLeft <= 0) finish();
+  }, [timeLeft, timed, started, finish]);
 
   // ----- Réponse -----
   const answer = (idx: 0 | 1) => {
@@ -195,7 +213,7 @@ export default function AvantApresScreen({ route, navigation }: Props) {
     setScore(stats.current.score);
     setAnswered(stats.current.answered);
     setCorrectCount(stats.current.correct);
-    if (!isStage) {
+    if (timed) {
       if (ok) {
         const bonus = pairSecondsRef.current <= FAST_ANSWER_SECONDS ? BONUS_FAST : BONUS_SLOW;
         setTimeLeft((v) => Math.min(GAME_SECONDS, v + bonus));
@@ -214,13 +232,16 @@ export default function AvantApresScreen({ route, navigation }: Props) {
     // Le chrono est en pause tant que la réponse est affichée : le joueur lit
     // les deux cartes (« Lire la suite ») et continue quand il le souhaite.
     revealedRef.current = true;
+    tutorial.signal('aa.answered');
   };
 
   const goNext = (streakNow: number = streak) => {
     if (advanceTimer.current) { clearTimeout(advanceTimer.current); advanceTimer.current = null; }
     revealedRef.current = false;
+    tutorial.signal('aa.next');
     if (endingRef.current || !pool) return;
     if (stage && stats.current.answered >= stage.count) { finish(); return; }
+    if (practice && stats.current.answered >= PRACTICE_ROUNDS.avantapres) { finish(); return; }
     nextPair(pool, streakNow, stats.current.answered);
   };
 
@@ -235,9 +256,9 @@ export default function AvantApresScreen({ route, navigation }: Props) {
     });
     pausedRef.current = false;
     if (!ok) return;
-    if (!isStage && stats.current.answered > 0) finish();
+    if (timed && stats.current.answered > 0) finish();
     else navigation.goBack();
-  }, [dialog, finish, isStage, navigation, t]);
+  }, [dialog, finish, isStage, timed, navigation, t]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { onQuit(); return true; });
@@ -245,10 +266,11 @@ export default function AvantApresScreen({ route, navigation }: Props) {
   }, [onQuit]);
 
   const headerCenter = useMemo(() => {
-    if (isStage) {
+    if (!timed) {
+      const count = isStage ? stage!.count : PRACTICE_ROUNDS.avantapres;
       return (
         <Text style={[styles.progress, { color: colors.text }]}>
-          {Math.min(answered + (chosen === null ? 1 : 0), stage!.count)} / {stage!.count}
+          {Math.min(answered + (chosen === null ? 1 : 0), count)} / {count}
         </Text>
       );
     }
@@ -258,7 +280,7 @@ export default function AvantApresScreen({ route, navigation }: Props) {
         <Text style={styles.timerTxt}>{`${Math.floor(Math.max(0, timeLeft) / 60)}:${String(Math.max(0, timeLeft) % 60).padStart(2, '0')}`}</Text>
       </View>
     );
-  }, [isStage, answered, chosen, stage, timeLeft, colors.text]);
+  }, [timed, isStage, answered, chosen, stage, timeLeft, colors.text]);
 
   // ----- Rendu -----
   if (!pool || (pool.length >= 6 && !pair)) {
@@ -286,7 +308,9 @@ export default function AvantApresScreen({ route, navigation }: Props) {
   const wasRight = revealed && chosen === firstIdx;
   const label = isStage
     ? `${getEraLabel(stage!.chapter)} · ${t('campaign.kinds.avantapres.name')}`
-    : t('modes.avantApres.name');
+    : practice
+      ? `${t('tutorial.practiceLabel')} · ${t('modes.avantApres.name')}`
+      : withFilterLabel(t('modes.avantApres.name'), filters, t);
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
@@ -308,9 +332,11 @@ export default function AvantApresScreen({ route, navigation }: Props) {
           )}
         </View>
 
-        <PairBoard pair={pair} chosen={chosen} onAnswer={answer} />
+        <TutorialTarget id="aa.pair" style={styles.pairWrap}>
+          <PairBoard pair={pair} chosen={chosen} onAnswer={answer} />
+        </TutorialTarget>
 
-        <View style={styles.footer}>
+        <TutorialTarget id="aa.footer" style={styles.footer}>
           {revealed ? (
             <>
               <Text style={[styles.feedback, { color: wasRight ? '#2E8B3E' : '#C0392B' }]}>
@@ -318,7 +344,7 @@ export default function AvantApresScreen({ route, navigation }: Props) {
                   ? t('avantApres.right', { n: lastPoints ?? 0 })
                   : t('avantApres.wrong', { gap: Math.abs(pair[0].year - pair[1].year) })}
               </Text>
-              {!isStage && (
+              {timed && (
                 <Text style={[styles.timeNote, { color: colors.textDim }]}>
                   {wasRight && timeBonus ? t('avantApres.timeBack', { n: timeBonus }) : t('avantApres.timeLost', { n: WRONG_PENALTY })}
                 </Text>
@@ -339,7 +365,7 @@ export default function AvantApresScreen({ route, navigation }: Props) {
               </Text>
             </View>
           )}
-        </View>
+        </TutorialTarget>
       </View>
     </SafeAreaView>
   );
@@ -365,6 +391,7 @@ const styles = StyleSheet.create({
   firstTag: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 'auto' },
   firstTagTxt: { fontSize: 13, fontWeight: '700' },
   footer: { minHeight: 92, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  pairWrap: { flex: 1 },
   feedback: { fontSize: 15, fontWeight: '700', textAlign: 'center' },
   streakRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   timeNote: { fontSize: 13, fontWeight: '700', textAlign: 'center', marginTop: -4 },

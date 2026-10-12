@@ -9,13 +9,16 @@ import type { RootStackParamList } from '../navigation/AppNavigator';
 import Timeline, { TimelineHandle } from '../components/Timeline';
 import DraggableEventCard from '../components/DraggableEventCard';
 import DateInputModal from '../components/DateInputModal';
-import { getRandomEvent, EventData, recordEventHistory } from '../utils/events';
+import { getRandomEventFiltered, EventData, recordEventHistory } from '../utils/events';
 import { calculateScore, getScoreColor, formatYearSpan } from '../utils/scoring';
 import { useTheme } from '../theme/ThemeContext';
-import { useT } from '../i18n/LanguageContext';
+import { useT, useLanguage } from '../i18n/LanguageContext';
 import { useDialog } from '../components/AppDialog';
 import { START_YEAR, END_YEAR, formatYear } from '../constants/game';
 import { scheduleCloudBackup } from '../services/cloudSyncService';
+import { modeInfo } from '../constants/modes';
+import { cleanFilters, withFilterLabel } from '../utils/gameFilters';
+import type { WikiLang } from '../services/wikiEventsService';
 
 import AppIcon, { IconBadge } from '../components/AppIcon';
 type Props = NativeStackScreenProps<RootStackParamList, 'Duel'>;
@@ -30,11 +33,16 @@ const P2_COLOR = '#D85A30';
  * Duel local à 2 joueurs sur le même téléphone, 5 manches.
  * Chaque joueur place la même carte à tour de rôle (le placement du joueur 1
  * est masqué pendant le tour du joueur 2), puis on compare les écarts.
+ * « À la carte » : événements filtrés (thème, siècle, pays) ; Expert : sans catégorie.
  */
-export default function DuelScreen({ navigation }: Props) {
+export default function DuelScreen({ route, navigation }: Props) {
   const { colors, theme } = useTheme();
   const t = useT();
+  const { language } = useLanguage();
   const dialog = useDialog();
+  const filters = cleanFilters(route.params?.filters);
+  const expert = !!route.params?.expert;
+  const headerLabel = withFilterLabel(t(expert ? modeInfo('expert').labelKey : 'modes.duel.name'), filters, t);
   const timelineRef = useRef<TimelineHandle>(null);
 
   const [currentEvent, setCurrentEvent] = useState<EventData | null>(null);
@@ -47,6 +55,7 @@ export default function DuelScreen({ navigation }: Props) {
   const [overDrop, setOverDrop] = useState(false);
   const [dateInputVisible, setDateInputVisible] = useState(false);
 
+  const [empty, setEmpty] = useState(false);
   const [p1Total, setP1Total] = useState(0);
   const [p2Total, setP2Total] = useState(0);
   const [p1RoundScore, setP1RoundScore] = useState(0);
@@ -59,7 +68,7 @@ export default function DuelScreen({ navigation }: Props) {
   // Quitter en cours de duel demande confirmation (le score n'est pas conservé).
   useEffect(() => {
     const sub = navigation.addListener('beforeRemove', (e) => {
-      if (phase === 'final') return;
+      if (phase === 'final' || empty) return;
       e.preventDefault();
       dialog.confirm({
         title: t('duel.quitTitle'),
@@ -69,7 +78,7 @@ export default function DuelScreen({ navigation }: Props) {
       }).then((ok) => { if (ok) navigation.dispatch(e.data.action); });
     });
     return sub;
-  }, [navigation, phase, dialog, t]);
+  }, [navigation, phase, empty, dialog, t]);
 
   const resetMarker = () => {
     setEstimatedYear(null);
@@ -77,7 +86,7 @@ export default function DuelScreen({ navigation }: Props) {
   };
 
   const loadEvent = async () => {
-    const ev = await getRandomEvent();
+    const ev = await getRandomEventFiltered(filters, language as WikiLang);
     if (ev) {
       setCurrentEvent(ev);
       setP1Year(null);
@@ -85,6 +94,9 @@ export default function DuelScreen({ navigation }: Props) {
       setPhase('playing_p1');
       setOverDrop(false);
       resetMarker();
+    } else {
+      // Filtre sans événement : écran explicatif plutôt qu'un chargement sans fin.
+      setEmpty(true);
     }
   };
 
@@ -153,6 +165,18 @@ export default function DuelScreen({ navigation }: Props) {
     }
   };
 
+  if (empty && (!currentEvent || phase !== 'final')) {
+    return (
+      <SafeAreaView style={[styles.safe, styles.center, { backgroundColor: colors.background, padding: 32 }]}>
+        <Text style={[styles.finalTitle, { color: colors.text, marginBottom: 10 }]}>{t('game.noEventsTitle')}</Text>
+        <Text style={{ color: colors.textDim, textAlign: 'center', marginBottom: 24 }}>{t('game.noEventsBody')}</Text>
+        <TouchableOpacity style={[styles.bigBtn, { backgroundColor: colors.primary, alignSelf: 'stretch' }]} onPress={() => navigation.goBack()}>
+          <Text style={styles.bigBtnTxt}>{t('common.back')}</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
+    );
+  }
+
   if (!currentEvent) {
     return (
       <SafeAreaView style={[styles.safe, styles.center, { backgroundColor: colors.background }]}>
@@ -189,7 +213,7 @@ export default function DuelScreen({ navigation }: Props) {
               );
             })}
           </View>
-          <TouchableOpacity style={[styles.bigBtn, { backgroundColor: colors.primary, width: '100%' }]} onPress={() => navigation.replace('Duel')}>
+          <TouchableOpacity style={[styles.bigBtn, { backgroundColor: colors.primary, width: '100%' }]} onPress={() => navigation.replace('Duel', { filters, expert })}>
             <View style={styles.rowCenter}>
               <AppIcon name="refresh" size={18} color="#fff" />
               <Text style={styles.bigBtnTxt}>{t('duel.replay')}</Text>
@@ -220,8 +244,8 @@ export default function DuelScreen({ navigation }: Props) {
           <Text style={[styles.playerLabel, { color: colors.textDim }]}>{t('duel.p1Short')}</Text>
         </View>
         <View style={{ alignItems: 'center' }}>
-          <Text style={{ color: colors.textDim, fontSize: 10, fontWeight: '700', letterSpacing: 0.8 }}>
-            {t('modes.duel.name').toUpperCase()}
+          <Text style={{ color: colors.textDim, fontSize: 10, fontWeight: '700', letterSpacing: 0.8 }} numberOfLines={1}>
+            {headerLabel.toUpperCase()}
           </Text>
           <Text style={{ color: colors.text, fontSize: 16, fontWeight: '700' }}>
             {t('duel.round', { n: round, total: MAX_ROUNDS })}
@@ -317,7 +341,7 @@ export default function DuelScreen({ navigation }: Props) {
                   onDrop={handleDrop}
                   onDragMove={handleDragMove}
                   disabled={false}
-                  showCategory
+                  showCategory={!expert}
                 />
               </View>
             )}

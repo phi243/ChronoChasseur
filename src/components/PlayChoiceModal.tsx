@@ -4,24 +4,29 @@ import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
 
 import AppIcon, { IconBadge } from './AppIcon';
+import { TutorialTarget, TutorialOverlay } from '../tutorial/TutorialContext';
 interface Props {
   visible: boolean;
   title: string;
   color: string;
   onClose: () => void;
   onSolo: () => void;
+  /** À deux sur ce téléphone (option masquée si absent). */
+  onLocal?: () => void;
   /** Crée le salon en ligne ; l'erreur éventuelle est gérée par l'appelant. */
   onOnline: () => Promise<void>;
+  /** Précision sur la partie en ligne (ex. « Duel classique, chacun son tour »). */
+  onlineDesc?: string;
 }
 
 /**
- * Choix « Solo » / « Salon en ligne » avant de lancer un mode.
+ * Choix « Solo » / « À deux sur ce téléphone » / « Salon en ligne » avant de lancer un mode.
  * Partagé par l'accueil et l'écran de choix (catégorie, siècle, pays).
  *
  * Les deux options ont EXACTEMENT le même style : aucune ne doit sembler
  * présélectionnée. La couleur du mode n'apparaît que dans les icônes.
  */
-export default function PlayChoiceModal({ visible, title, color, onClose, onSolo, onOnline }: Props) {
+export default function PlayChoiceModal({ visible, title, color, onClose, onSolo, onLocal, onOnline, onlineDesc }: Props) {
   const { colors } = useTheme();
   const t = useT();
   const [busy, setBusy] = useState(false);
@@ -41,7 +46,7 @@ export default function PlayChoiceModal({ visible, title, color, onClose, onSolo
           <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
           <Text style={[styles.subtitle, { color: colors.textDim }]}>{t('playChoice.subtitle')}</Text>
 
-          <View style={styles.buttons}>
+          <TutorialTarget id="playChoice.buttons" style={styles.buttons}>
             <TouchableOpacity
               style={[styles.btn, { backgroundColor: colors.background, borderColor: colors.border }]}
               onPress={onSolo}
@@ -56,6 +61,22 @@ export default function PlayChoiceModal({ visible, title, color, onClose, onSolo
               <AppIcon name="chevron-forward" size={18} color={colors.textDim} />
             </TouchableOpacity>
 
+            {onLocal && (
+              <TouchableOpacity
+                style={[styles.btn, { backgroundColor: colors.background, borderColor: colors.border }]}
+                onPress={onLocal}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+              >
+                <IconBadge name="phone-portrait-outline" color={color} size={42} style={styles.icon} />
+                <View style={styles.btnText}>
+                  <Text style={[styles.btnTitle, { color: colors.text }]}>{t('playChoice.local')}</Text>
+                  <Text style={[styles.btnDesc, { color: colors.textDim }]}>{t('playChoice.localDesc')}</Text>
+                </View>
+                <AppIcon name="chevron-forward" size={18} color={colors.textDim} />
+              </TouchableOpacity>
+            )}
+
             <TouchableOpacity
               style={[styles.btn, { backgroundColor: colors.background, borderColor: colors.border }]}
               onPress={handleOnline}
@@ -68,17 +89,18 @@ export default function PlayChoiceModal({ visible, title, color, onClose, onSolo
                 : <IconBadge name="people" color={color} size={42} style={styles.icon} />}
               <View style={styles.btnText}>
                 <Text style={[styles.btnTitle, { color: colors.text }]}>{t('playChoice.online')}</Text>
-                <Text style={[styles.btnDesc, { color: colors.textDim }]}>{t('playChoice.onlineDesc')}</Text>
+                <Text style={[styles.btnDesc, { color: colors.textDim }]}>{onlineDesc ?? t('playChoice.onlineDesc')}</Text>
               </View>
               <AppIcon name="chevron-forward" size={18} color={colors.textDim} />
             </TouchableOpacity>
-          </View>
+          </TutorialTarget>
 
           <TouchableOpacity style={[styles.closeBtn, { backgroundColor: colors.background, borderColor: colors.border }]} onPress={onClose}>
             <Text style={[styles.closeTxt, { color: colors.text }]}>{t('common.cancel')}</Text>
           </TouchableOpacity>
         </View>
       </View>
+      <TutorialOverlay host="modal" />
     </Modal>
   );
 }

@@ -45,6 +45,10 @@ export interface AppSettings {
   reminderOffered: boolean;
   /** Galerie : afficher les images de guerres, catastrophes, violences (masquées par défaut). */
   showSensitiveImages: boolean;
+  /** Tutoriel : chapitres terminés (identifiants, cf. tutorial/tours). */
+  tutorialDone: string[];
+  /** Tutoriel : bannière de l'accueil masquée par le joueur. */
+  tutorialBannerHidden: boolean;
 }
 
 const DEFAULTS: AppSettings = {
@@ -64,6 +68,8 @@ const DEFAULTS: AppSettings = {
   multiplayerPseudo: '',
   reminderOffered: false,
   showSensitiveImages: false,
+  tutorialDone: [],
+  tutorialBannerHidden: false,
 };
 
 let cache: AppSettings = { ...DEFAULTS };
@@ -86,6 +92,8 @@ const KEY_MP_PSEUDO       = 'multiplayer_pseudo';
 const KEY_REMINDER_OFFER  = 'reminder_offered';
 const KEY_PREFS_UPDATED   = 'prefs_updated_at';
 const KEY_SENSITIVE_IMG   = 'show_sensitive_images';
+const KEY_TUTORIAL_DONE   = 'tutorial_done';
+const KEY_TUTORIAL_BANNER = 'tutorial_banner_hidden';
 
 /**
  * Réglages sauvegardés avec le compte en ligne (et donc retrouvés sur un autre
@@ -103,6 +111,16 @@ function parseBool(v: string | null | undefined, fallback: boolean): boolean {
   if (v === '1' || v === 'true') return true;
   if (v === '0' || v === 'false') return false;
   return fallback;
+}
+
+function parseList(v: string | null | undefined): string[] {
+  if (!v) return [];
+  try {
+    const arr = JSON.parse(v);
+    return Array.isArray(arr) ? arr.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
 }
 
 function parseInt0(v: string | null | undefined, fallback: number): number {
@@ -229,6 +247,8 @@ export async function initSettings(): Promise<AppSettings> {
     multiplayerPseudo:     (await readRaw(KEY_MP_PSEUDO)) ?? DEFAULTS.multiplayerPseudo,
     reminderOffered:       parseBool(await readRaw(KEY_REMINDER_OFFER), DEFAULTS.reminderOffered),
     showSensitiveImages:   parseBool(await readRaw(KEY_SENSITIVE_IMG), DEFAULTS.showSensitiveImages),
+    tutorialDone:          parseList(await readRaw(KEY_TUTORIAL_DONE)),
+    tutorialBannerHidden:  parseBool(await readRaw(KEY_TUTORIAL_BANNER), DEFAULTS.tutorialBannerHidden),
   };
   initialized = true;
   return cache;
@@ -342,6 +362,31 @@ export function showsSensitiveImages(): boolean { return cache.showSensitiveImag
 export async function setShowSensitiveImages(v: boolean): Promise<void> {
   cache.showSensitiveImages = v;
   await writeRaw(KEY_SENSITIVE_IMG, v ? '1' : '0');
+}
+
+// ===== Tutoriel (propre à l'appareil, comme le premier lancement) =====
+
+export function getTutorialDone(): string[] { return cache.tutorialDone; }
+export function isTutorialBannerHidden(): boolean { return cache.tutorialBannerHidden; }
+
+/** Marque un chapitre du tutoriel comme terminé. Renvoie true s'il ne l'était pas. */
+export async function markTutorialChapterDone(id: string): Promise<boolean> {
+  if (cache.tutorialDone.includes(id)) return false;
+  cache.tutorialDone = [...cache.tutorialDone, id];
+  await writeRaw(KEY_TUTORIAL_DONE, JSON.stringify(cache.tutorialDone));
+  return true;
+}
+
+export async function resetTutorialProgress(): Promise<void> {
+  cache.tutorialDone = [];
+  cache.tutorialBannerHidden = false;
+  await writeRaw(KEY_TUTORIAL_DONE, '[]');
+  await writeRaw(KEY_TUTORIAL_BANNER, '0');
+}
+
+export async function setTutorialBannerHidden(v: boolean): Promise<void> {
+  cache.tutorialBannerHidden = v;
+  await writeRaw(KEY_TUTORIAL_BANNER, v ? '1' : '0');
 }
 
 export async function setReminderOffered(v: boolean): Promise<void> {

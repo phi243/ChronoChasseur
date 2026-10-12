@@ -3,6 +3,7 @@ import { Modal, View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'rea
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
 import AppIcon, { IconBadge, type IconName } from './AppIcon';
+import { TutorialTarget, TutorialOverlay } from '../tutorial/TutorialContext';
 
 export interface SheetOption {
   key: string;
@@ -40,8 +41,8 @@ export default function OptionSheet({
           {subtitle ? <Text style={[styles.subtitle, { color: colors.textDim }]}>{subtitle}</Text> : null}
           <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
             {options.map((o) => (
+              <TutorialTarget key={o.key} id={`sheet.option.${o.key}`}>
               <TouchableOpacity
-                key={o.key}
                 style={[styles.btn, { backgroundColor: colors.background, borderColor: colors.border }]}
                 onPress={() => { onClose(); setTimeout(o.onPress, 0); }}
                 activeOpacity={0.8}
@@ -59,6 +60,7 @@ export default function OptionSheet({
                 ) : null}
                 <AppIcon name="chevron-forward" size={18} color={colors.textDim} />
               </TouchableOpacity>
+              </TutorialTarget>
             ))}
           </ScrollView>
           <TouchableOpacity style={[styles.closeBtn, { backgroundColor: colors.background, borderColor: colors.border }]} onPress={onClose}>
@@ -66,6 +68,8 @@ export default function OptionSheet({
           </TouchableOpacity>
         </View>
       </View>
+      {/* Tutoriel : la fenêtre passe au-dessus de l'app, elle porte donc son propre calque. */}
+      <TutorialOverlay host="modal" />
     </Modal>
   );
 }

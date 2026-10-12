@@ -320,6 +320,15 @@ export async function getRandomEventForCountry(
   return { ...c.row, source: c.row.source_url, _source: 'local' as const };
 }
 
+/** Un événement au hasard selon les filtres « À la carte » (thème, siècle ou pays). */
+export async function getRandomEventFiltered(
+  filters: { category?: string; yearMin?: number; yearMax?: number; countryKey?: string } | undefined,
+  lang?: WikiLang,
+): Promise<EventData | null> {
+  if (filters?.countryKey) return getRandomEventForCountry(filters.countryKey, lang);
+  return getRandomEvent({ category: filters?.category, yearMin: filters?.yearMin, yearMax: filters?.yearMax, lang });
+}
+
 /** Enregistre un placement. `mode` permet de filtrer les statistiques par mode de jeu. */
 export async function recordEventHistory(
   eventId: string,
@@ -344,6 +353,7 @@ export async function recordEventHistory(
  * (Avant ou après, Construis ta frise, Campagne).
  *
  * - `yearMin` / `yearMax` : restreint à une époque ;
+ * - `category` / `countryKey` : parties « À la carte » (un thème, un pays) ;
  * - doublons écartés (même titre) ;
  * - les événements joués récemment passent en dernier, pour varier les parties.
  */
@@ -351,6 +361,8 @@ export async function getEventPool(opts: {
   count: number;
   yearMin?: number;
   yearMax?: number;
+  category?: string;
+  countryKey?: string;
   lang?: WikiLang;
 }): Promise<EventData[]> {
   const db = await getDatabase();
@@ -358,21 +370,28 @@ export async function getEventPool(opts: {
   const yMin = opts.yearMin ?? -100000;
   const yMax = opts.yearMax ?? 100000;
   freshenEvents(lang);
-  const limit = Math.max(opts.count * 3, 30);
-  const rows = await db.getAllAsync<any>(
+  const catSql = opts.category ? ' AND category = ?' : '';
+  const catArg = opts.category ? [opts.category] : [];
+  // Le pays n'est pas une colonne : il se déduit du texte, on lit donc tout
+  // le lot correspondant puis on filtre (comme le tirage « pays » du jeu classique).
+  const limit = opts.countryKey ? -1 : Math.max(opts.count * 3, 30);
+  let rows = await db.getAllAsync<any>(
     `SELECT u.* FROM (
        SELECT CAST(id AS TEXT) AS id, title, desc, year, category, difficulty,
               source_url AS source, 'local' AS _source
-         FROM events WHERE year BETWEEN ? AND ?
+         FROM events WHERE year BETWEEN ? AND ?${catSql}
        UNION ALL
        SELECT id, title, desc, year, category, difficulty, source, 'wiki' AS _source
-         FROM wiki_events WHERE lang = ? AND year BETWEEN ? AND ?
+         FROM wiki_events WHERE lang = ? AND year BETWEEN ? AND ?${catSql}
      ) u
      ORDER BY EXISTS (SELECT 1 FROM event_history h WHERE h.event_source = u._source AND h.event_id = u.id) ASC,
               RANDOM()
      LIMIT ?`,
-    [yMin, yMax, lang, yMin, yMax, limit],
+    [yMin, yMax, ...catArg, lang, yMin, yMax, ...catArg, limit],
   );
+  if (opts.countryKey) {
+    rows = rows.filter((r) => extractCountry(`${r.title ?? ''} ${r.desc ?? ''}`) === opts.countryKey);
+  }
   const recent = await getRecentEventKeys(db, 60);
   const seenTitles = new Set<string>();
   const fresh: EventData[] = [];

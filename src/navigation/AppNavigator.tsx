@@ -1,6 +1,6 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import OnboardingScreen from '../screens/OnboardingScreen';
+import TutorialScreen from '../screens/TutorialScreen';
 import HomeScreen from '../screens/HomeScreen';
 import ModeSelectScreen from '../screens/ModeSelectScreen';
 import GameScreen from '../screens/GameScreen';
@@ -23,8 +23,9 @@ import DuoLocalScreen from '../screens/DuoLocalScreen';
 import ImageGameScreen from '../screens/ImageGameScreen';
 import { useT } from '../i18n/LanguageContext';
 import { useTheme } from '../theme/ThemeContext';
+import type { CustomGame } from '../constants/modes';
 
-/** Filtres optionnels d'une partie solo (modes Thématique, Siècle ciblé, Pays ciblé). */
+/** Filtres optionnels d'une partie « À la carte » : un thème, un siècle ou un pays. */
 export interface GameFilters {
   category?: string;
   yearMin?: number;
@@ -32,15 +33,23 @@ export interface GameFilters {
   countryKey?: string;
 }
 
-/** `stageId` : étape de campagne / expédition (mode « campagne »). */
-export type GameParams = { mode: string; stageId?: string } & GameFilters;
+/**
+ * `stageId` : étape de campagne / expédition (mode « campagne »).
+ * `practice` : entraînement du tutoriel (partie courte, sans record).
+ */
+export type GameParams = { mode: string; stageId?: string; practice?: boolean } & GameFilters;
 
 export type RootStackParamList = {
+  /** Premier lancement : le tutoriel, avec un mot d'accueil. */
   Onboarding: undefined;
+  /** Tutoriel : chapitres, visites guidées et entraînements. */
+  Tutoriel: undefined;
   Accueil: undefined;
-  ModeSelect: { type: 'thematique' | 'siecle' | 'pays' };
+  /** « À la carte » : liste des thèmes, siècles ou pays pour le jeu choisi. */
+  ModeSelect: { type: 'thematique' | 'siecle' | 'pays'; game: CustomGame };
   Jeu: GameParams;
-  Duel: undefined;
+  /** Duel classique sur un seul téléphone ; `expert` : sans catégorie. */
+  Duel: { filters?: GameFilters; expert?: boolean } | undefined;
   Resultat: {
     mode: string;
     filters?: GameFilters;
@@ -60,14 +69,14 @@ export type RootStackParamList = {
   MultijoueurLobby: { code: string; role: 'host' | 'guest' };
   MultijoueurGame: { code: string; role: 'host' | 'guest' };
   Compte: undefined;
-  /** Modes « relatifs » : partie libre, ou étape de campagne si `stageId`. */
-  AvantApres: { stageId?: string } | undefined;
-  Frise: { stageId?: string } | undefined;
+  /** Modes « relatifs » : partie libre (éventuellement filtrée), ou étape de campagne si `stageId`. */
+  AvantApres: { stageId?: string; filters?: GameFilters; practice?: boolean } | undefined;
+  Frise: { stageId?: string; filters?: GameFilters; practice?: boolean } | undefined;
   Campagne: undefined;
   /** Duel sur un seul téléphone, modes relatifs. */
-  DuoLocal: { mode: 'avantapres' | 'frise' };
+  DuoLocal: { mode: 'avantapres' | 'frise'; filters?: GameFilters };
   /** Galerie : jeux d'images, seul (1) ou à deux sur ce téléphone (2). */
-  ImageJeu: { mode: 'img_epoque' | 'img_quiz'; players: 1 | 2 };
+  ImageJeu: { mode: 'img_epoque' | 'img_quiz'; players: 1 | 2; practice?: boolean };
   EtapeResultat: {
     stageId: string;
     stars: number;
@@ -99,7 +108,8 @@ export default function AppNavigator({ initialRoute }: Props) {
         contentStyle: { backgroundColor: colors.background },
       }}
     >
-      <Stack.Screen name="Onboarding" component={OnboardingScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="Onboarding" component={TutorialScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="Tutoriel" component={TutorialScreen} options={{ title: t('tutorial.title') }} />
       <Stack.Screen name="Accueil" component={HomeScreen} options={{ headerShown: false }} />
       <Stack.Screen name="ModeSelect" component={ModeSelectScreen} options={{ title: t('modeSelect.title') }} />
       <Stack.Screen name="Jeu" component={GameScreen} options={{ headerShown: false }} />

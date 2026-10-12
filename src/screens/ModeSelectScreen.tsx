@@ -11,11 +11,13 @@ import {
 } from '../constants/game';
 import { getEncyclopediaSummary } from '../services/encyclopediaService';
 import { getCountryLabelTranslated } from '../utils/country';
-import { getLanguagePref } from '../services/settingsService';
-import { createRoom, getOrCreatePseudo, multiplayerErrorKey } from '../services/multiplayerService';
+import { multiplayerErrorKey } from '../services/multiplayerService';
 import PlayChoiceModal from '../components/PlayChoiceModal';
 import { useDialog } from '../components/AppDialog';
-import type { RootStackParamList, GameParams } from '../navigation/AppNavigator';
+import { MODE_INFO } from '../constants/modes';
+import { launchSolo, launchLocal, launchOnline, onlineDescFor } from '../utils/playLauncher';
+import { TutorialTarget } from '../tutorial/TutorialContext';
+import type { RootStackParamList, GameFilters } from '../navigation/AppNavigator';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'ModeSelect'>;
 type RouteT = RouteProp<RootStackParamList, 'ModeSelect'>;
@@ -46,7 +48,7 @@ function buildCenturies(t: (k: string, p?: any) => string): CenturyOption[] {
 interface Choice {
   title: string;
   color: string;
-  params: GameParams;
+  filters: GameFilters;
 }
 
 export default function ModeSelectScreen() {
@@ -56,6 +58,11 @@ export default function ModeSelectScreen() {
   const navigation = useNavigation<Nav>();
   const route = useRoute<RouteT>();
   const type = route.params?.type ?? 'thematique';
+  // Jeu choisi à l'étape précédente (Marathon, Avant ou après…).
+  const game = route.params?.game ?? 'libre';
+  const gameName = t(MODE_INFO[game].labelKey);
+
+  useEffect(() => { navigation.setOptions({ title: gameName }); }, [navigation, gameName]);
 
   const [loading, setLoading] = useState(type === 'pays');
   const [countries, setCountries] = useState<{ key: string; total: number }[]>([]);
@@ -88,19 +95,23 @@ export default function ModeSelectScreen() {
 
   const playSolo = () => {
     if (!choice) return;
-    const params = choice.params;
+    const filters = choice.filters;
     setChoice(null);
-    navigation.navigate('Jeu', params);
+    launchSolo(navigation, game, filters);
+  };
+
+  const playLocal = () => {
+    if (!choice) return;
+    const filters = choice.filters;
+    setChoice(null);
+    launchLocal(navigation, game, filters);
   };
 
   const playOnline = async () => {
     if (!choice) return;
     try {
-      const pseudo = await getOrCreatePseudo();
-      const { mode, ...filters } = choice.params;
-      const res = await createRoom(pseudo, getLanguagePref(), mode, filters);
+      await launchOnline(navigation, game, choice.filters);
       setChoice(null);
-      navigation.navigate('MultijoueurLobby', { code: res.code, role: 'host' });
     } catch (err: any) {
       dialog.show({ title: t('common.error'), message: t(multiplayerErrorKey(err?.message)) });
     }
@@ -127,6 +138,7 @@ export default function ModeSelectScreen() {
 
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <Text style={[styles.headerTitle, { color: colors.text }]}>{headerTitle}</Text>
+        <Text style={[styles.headerSub, { color: MODE_INFO[game].color }]}>{t('modeSelect.forGame', { game: gameName })}</Text>
         {type === 'pays' && (
           <Text style={[styles.headerSub, { color: colors.textDim }]}>
             {t('modeSelect.minEventsHint', { n: MIN_EVENTS })}
@@ -140,13 +152,14 @@ export default function ModeSelectScreen() {
           <Text style={{ color: colors.textDim, marginTop: 8 }}>{t('common.loading')}</Text>
         </View>
       ) : (
+        <TutorialTarget id="modeSelect.list" style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={styles.scroll}>
           {type === 'thematique' && CATEGORIES.map((c) => (
             <Row
               key={c.key}
               title={getCategoryLabel(c.key)}
               color={c.color}
-              onPress={() => setChoice({ title: getCategoryLabel(c.key), color: c.color, params: { mode: 'thematique', category: c.key } })}
+              onPress={() => setChoice({ title: getCategoryLabel(c.key), color: c.color, filters: { category: c.key } })}
             />
           ))}
 
@@ -158,7 +171,7 @@ export default function ModeSelectScreen() {
               color={colors.primary}
               onPress={() => setChoice({
                 title: c.label, color: colors.primary,
-                params: { mode: 'siecle', yearMin: c.yearMin, yearMax: c.yearMax },
+                filters: { yearMin: c.yearMin, yearMax: c.yearMax },
               })}
             />
           ))}
@@ -178,22 +191,25 @@ export default function ModeSelectScreen() {
                 title={label}
                 sub={t('countryPicker.eventsAvailable', { n: c.total })}
                 color={colors.primary}
-                onPress={() => setChoice({ title: label, color: colors.primary, params: { mode: 'pays', countryKey: c.key } })}
+                onPress={() => setChoice({ title: label, color: colors.primary, filters: { countryKey: c.key } })}
               />
             );
           })}
 
           <View style={{ height: 24 }} />
         </ScrollView>
+        </TutorialTarget>
       )}
 
       <PlayChoiceModal
         visible={!!choice}
-        title={choice?.title ?? ''}
+        title={choice ? `${gameName} · ${choice.title}` : ''}
         color={choice?.color ?? colors.primary}
         onClose={() => setChoice(null)}
         onSolo={playSolo}
+        onLocal={playLocal}
         onOnline={playOnline}
+        onlineDesc={onlineDescFor(game, t)}
       />
     </View>
   );
