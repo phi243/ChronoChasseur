@@ -1,6 +1,6 @@
 # Politique de confidentialité — Chrono-Chasseur
 
-*Dernière mise à jour : 11 octobre 2026*
+*Dernière mise à jour : 20 décembre 2026*
 
 Chrono-Chasseur est un jeu d'histoire : on place des événements sur une frise chronologique. Cette page explique quelles données l'application utilise, pourquoi, et comment les supprimer.
 
@@ -28,13 +28,21 @@ Si tu crées un compte avec une adresse e-mail, un e-mail de vérification t'est
 
 Quand tu crées ou rejoins un salon, ton **pseudo** et les données de la partie (événements, réponses, scores) sont partagés avec l'autre joueur du salon. Les salons sont temporaires et **supprimés automatiquement** après expiration.
 
+### Classement du défi du jour
+
+Quand tu termines le défi du jour en étant connecté à Internet, ton **pseudo** et ton **score** sont envoyés une fois au classement du jour, visible par les autres joueurs. Ils y sont rattachés à ton identifiant anonyme, jamais à ton e-mail, et sont supprimés automatiquement après 30 jours. Les cartes du défi ne passent pas par nos serveurs : chaque téléphone les lit directement sur Wikipédia.
+
+### Pseudos déplacés
+
+Les pseudos injurieux sont refusés à la saisie et masqués à l'affichage. Tu peux aussi **signaler** un joueur du classement (drapeau à côté de son score) : il disparaît de ton téléphone, et le signalement (son pseudo, son identifiant anonyme et le tien) nous est envoyé. Les signalements sont supprimés après 180 jours.
+
 ## 4. Contenus Wikipédia
 
 Les événements supplémentaires sont téléchargés depuis **Wikipédia / Wikimedia**. Comme pour tout site web, la Fondation Wikimedia reçoit alors l'adresse IP de ton appareil (voir sa propre politique de confidentialité). Aucune donnée de jeu ne lui est envoyée.
 
 Les textes proviennent de Wikipédia et sont sous licence **CC BY-SA 4.0**.
 
-Les jeux de la **Galerie** utilisent des images de **Wikimedia Commons** (contenus libres). En ligne, elles sont affichées directement depuis Wikimedia, qui reçoit alors l'adresse IP de l'appareil ; une petite réserve est gardée **sur le téléphone** (160 au plus par langue, une dizaine de mégaoctets au maximum) pour jouer hors connexion. L'auteur et la licence de chaque image sont affichés dans le jeu (bouton « i »). Pour proposer des réponses vraisemblables, l'app consulte aussi la recherche de Wikipédia (articles proches du sujet) et Wikidata (nature du sujet), sans y envoyer aucune donnée personnelle. Les images de guerres, catastrophes et violences sont masquées par défaut ; on peut les afficher dans les Réglages.
+Les jeux de la **Galerie** utilisent des images de **Wikimedia Commons** (contenus libres). En ligne, elles sont affichées directement depuis Wikimedia, qui reçoit alors l'adresse IP de l'appareil ; une petite réserve est gardée **sur le téléphone** (160 au plus par langue, une dizaine de mégaoctets au maximum) pour jouer hors connexion. L'auteur et la licence de chaque image sont affichés dans le jeu (bouton « i »). Pour proposer des réponses vraisemblables, l'app consulte aussi la recherche de Wikipédia (articles proches du sujet) et Wikidata (nature du sujet), sans y envoyer aucune donnée personnelle. Les images de guerres, catastrophes et violences, ainsi que les textes racontant des massacres, attentats ou exécutions, sont masqués par défaut ; on peut les afficher dans les Réglages. Ils restent toujours masqués dans les parties en ligne et le défi du jour.
 
 ## 5. Notifications
 
@@ -50,9 +58,9 @@ Le rappel quotidien est programmé **sur ton téléphone**. Aucun serveur ne t'e
 
 ## 7. Supprimer tes données
 
-- **Dans l'application** : Réglages → Compte & sauvegarde → **Supprimer mon compte**. Le compte et toute la sauvegarde en ligne sont effacés immédiatement.
+- **Dans l'application** : Réglages → Compte & sauvegarde → **Supprimer mon compte**. Ton mot de passe (ou ton compte Google) t'est redemandé, puis le compte et toute la sauvegarde en ligne sont effacés immédiatement.
 - **Sans l'application** : écris à l'adresse de contact ci-dessus depuis l'adresse e-mail de ton compte en demandant la suppression. Elle est faite sous 30 jours.
-- **Données locales** : désinstaller l'application, ou Réglages → Données → Tout réinitialiser.
+- **Données locales** : désinstaller l'application, ou Réglages → Données → Tout réinitialiser (avec un compte, la sauvegarde en ligne est effacée aussi).
 - **Appareil prêté ou partagé** : Compte & sauvegarde → Se déconnecter → **Effacer ce téléphone**. La progression est effacée de l'appareil, et reste dans ton compte.
 
 ## 8. Enfants

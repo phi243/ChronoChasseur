@@ -1,5 +1,46 @@
 # Journal des versions — Chrono-Chasseur
 
+## 1.13.0 (build 46)
+
+Version de fond : les 25 problèmes relevés par l'audit de décembre 2026 sont corrigés. L'apparence change peu ; la refonte visuelle viendra ensuite.
+
+**Progression et données**
+- **Sauvegarde en ligne protégée** : un téléphone ne peut remplacer la sauvegarde du compte qu'après l'avoir lue et fusionnée, et seulement si aucun autre téléphone ne l'a modifiée depuis. Une réinstallation ou une coupure réseau ne peuvent plus écraser une progression.
+- **Démarrage** : l'appli ne se bloque plus si on la rouvre pendant un téléchargement (écritures en base mises en file).
+- **Réinitialiser** dit exactement ce qui est effacé, et où (téléphone, ou téléphone et compte).
+- **Supprimer un compte e-mail** demande le mot de passe avant d'effacer quoi que ce soit. « Effacer ce téléphone » vérifie d'abord que tout est sauvegardé.
+
+**Défi du jour**
+- Se reprend là où on l'a laissé (carte, score, série) ; plus de « Recommencer » après avoir vu les réponses.
+- 7 faits arrivés **un même jour de l'année**, tirés directement de Wikipédia par chaque téléphone : tout le monde a le même défi, et aucun joueur ne peut imposer un texte ou un lien aux autres.
+- Le score obtenu sans réseau est envoyé au classement dès que la connexion revient. Un score parfait n'est plus refusé.
+- Le rappel ne sonne plus si le défi est déjà fait.
+
+**Contenu**
+- Les fiches livrées avec l'appli sont traduites en anglais, espagnol, turc et chinois ; 23 doublons retirés, 6 liens Wikipédia réparés, titres revus.
+- Les titres des fiches Wikipédia disent ce qui s'est passé (« Création du Kominform ») au lieu du seul nom de la page (« Kominform »), sans phrase coupée.
+- Les textes violents (massacres, attentats, exécutions) sont masqués par défaut, comme les images ; réglage commun « Contenu sensible ». Toujours masqués en ligne.
+
+**Jeu**
+- Une réponse hors limite ne rapporte plus de points ni de bonus de rapidité.
+- La carte reste visible pendant le réglage de l'année ; une seule consigne à l'écran.
+- « Lire la suite » apparaît toujours quand le texte est coupé, y compris avec un grand texte système.
+- Révision et badges d'époque tiennent compte de la même tolérance que les points.
+
+**Encyclopédie**
+- Les fiches jamais jouées ne montrent plus leur date ni leur titre. Plus de « null ans ».
+- S'ouvre et se filtre bien plus vite (une seule lecture, filtres en mémoire).
+
+**En ligne**
+- **Revanche** en un toucher, et récapitulatif carte par carte en fin de partie.
+- Sans connexion, le message le dit clairement et propose de jouer hors connexion.
+- Pseudos injurieux refusés ; bouton pour signaler un pseudo du classement ; pseudo par défaut dans la langue du joueur.
+
+**Accessibilité et confort**
+- Couleurs des modes et des catégories revues : lisibles en clair comme en sombre (contraste recommandé atteint pour les textes).
+- Lecteur d'écran : les icônes ne sont plus lues comme des caractères étranges, tous les boutons sont annoncés comme tels.
+- Écrans de démarrage et de chargement en sombre quand le thème est sombre.
+
 ## 1.12.1 (build 45)
 
 - **Sauvegarde en ligne vraiment automatique** (compte relié) :

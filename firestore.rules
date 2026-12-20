@@ -5,13 +5,21 @@ rules_version = '2';
 // (ou : firebase deploy --only firestore:rules).
 //
 // Collections utilisées : `rooms/{code}` (multijoueur), `users/{uid}`
-// (sauvegarde des comptes) et `daily/{jour}_{langue}` (défi du jour commun et
-// son classement). Tout le reste est refusé.
+// (sauvegarde des comptes), `daily/{jour}_{langue}/scores` (classement du défi
+// du jour) et `reports/{id}` (pseudos signalés). Tout le reste est refusé.
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
     function signedIn() { return request.auth != null; }
+
+    // « 2026-12-20_fr » → le jour est-il aujourd'hui, à un jour près (fuseaux horaires) ?
+    function isCurrentDay(day) {
+      let parts = day.split('_')[0].split('-');
+      let date = timestamp.date(int(parts[0]), int(parts[1]), int(parts[2]));
+      return date > request.time - duration.value(48, 'h')
+        && date < request.time + duration.value(24, 'h');
+    }
 
     match /rooms/{code} {
       function isHost()  { return signedIn() && resource.data.hostUid  == request.auth.uid; }
@@ -94,25 +102,20 @@ service cloud.firestore {
       allow delete: if isHost() || isGuest();
     }
 
-    // Défi du jour commun : publié une fois par le premier joueur du jour,
-    // jamais modifié ensuite.
+    // Défi du jour : plus aucun contenu n'est publié ici. Chaque téléphone tire
+    // lui-même les cartes de Wikipédia (même tirage pour tous), donc personne ne
+    // peut imposer un texte ou un lien aux autres joueurs.
     match /daily/{day} {
-      allow get: if signedIn();
-      allow list: if false;
-      allow create: if signedIn()
-        && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}_(fr|en|es|zh|tr)$')
-        && request.resource.data.keys().hasOnly(['events', 'createdAt', 'expiresAt'])
-        && request.resource.data.events is list
-        && request.resource.data.events.size() >= 1
-        && request.resource.data.events.size() <= 7
-        && request.resource.data.expiresAt is timestamp
-        && request.resource.data.expiresAt <= request.time + duration.value(31, 'd');
+      allow read, write: if false;
 
-      // Classement : un score par joueur, écrit une seule fois, lisible par tous.
+      // Classement : un score par joueur, écrit une seule fois le jour même,
+      // lisible par tous.
       match /scores/{uid} {
         allow read: if signedIn();
         allow create: if signedIn()
           && request.auth.uid == uid
+          && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}_(fr|en|es|zh|tr)$')
+          && isCurrentDay(day)
           && request.resource.data.keys().hasOnly(['pseudo', 'score', 'events', 'createdAt', 'expiresAt'])
           && request.resource.data.pseudo is string
           && request.resource.data.pseudo.size() >= 1
@@ -122,10 +125,28 @@ service cloud.firestore {
           && request.resource.data.events <= 7
           && request.resource.data.score is int
           && request.resource.data.score >= 0
-          && request.resource.data.score <= request.resource.data.events * 1000
+          // Carte parfaite avec série (x1,5) et rapidité (+20 %) : 1800 points.
+          && request.resource.data.score <= request.resource.data.events * 1800
           && request.resource.data.expiresAt is timestamp
           && request.resource.data.expiresAt <= request.time + duration.value(31, 'd');
       }
+    }
+
+    // Pseudo signalé : à consulter dans la console Firebase. Personne ne peut
+    // lire les signalements depuis l'app.
+    match /reports/{id} {
+      allow create: if signedIn()
+        && id == request.auth.uid + '_' + request.resource.data.reported
+        && request.resource.data.keys().hasOnly(['reporter', 'reported', 'pseudo', 'where', 'createdAt', 'expiresAt'])
+        && request.resource.data.reporter == request.auth.uid
+        && request.resource.data.reported is string
+        && request.resource.data.reported.size() <= 128
+        && request.resource.data.pseudo is string
+        && request.resource.data.pseudo.size() <= 24
+        && request.resource.data.where is string
+        && request.resource.data.where.size() <= 20
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt <= request.time + duration.value(181, 'd');
     }
 
     // Sauvegarde de la progression : chaque compte relié (Google / e-mail)
