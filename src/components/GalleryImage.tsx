@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import {
-  View, Image, TouchableOpacity, StyleSheet, Modal, Text, Linking, ActivityIndicator, type StyleProp, type ViewStyle,
+  View, Image, TouchableOpacity, StyleSheet, Modal, Linking, ActivityIndicator, type StyleProp, type ViewStyle,
 } from 'react-native';
-import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
 import { useDialog } from './AppDialog';
-import AppIcon from './AppIcon';
+import { MUSEUM } from '../constants/eras';
+import { Text } from '../ui/Text';
+import Glyph from '../ui/Glyph';
 import { maskYearHints } from '../utils/spoiler';
 import type { GalleryCard } from '../services/imageService';
 import { USER_AGENT } from '../services/wikiEventsService';
@@ -14,7 +15,7 @@ import { USER_AGENT } from '../services/wikiEventsService';
 const sourceOf = (uri: string) => (uri.startsWith('http') ? { uri, headers: { 'User-Agent': USER_AGENT } } : { uri });
 
 /**
- * Image d'archive de la Galerie :
+ * Image d'archive, accrochée dans son cadre au mur du musée :
  *   - toucher l'image l'ouvre en plein écran (pour observer les détails) ;
  *   - le bouton « i » affiche l'auteur et la licence (obligatoires pour les
  *     images Wikimedia Commons). Avant la réponse, le lien vers la page de
@@ -30,7 +31,6 @@ export default function GalleryImage({
   /** Image atténuée (tour de l'adversaire). */
   dim?: boolean;
 }) {
-  const { colors } = useTheme();
   const t = useT();
   const dialog = useDialog();
   const [full, setFull] = useState(false);
@@ -46,7 +46,6 @@ export default function GalleryImage({
     ];
     if (!revealed) lines.push('', t('gallery.creditsAfter'));
     dialog.show({
-      icon: 'information-circle',
       title: t('gallery.creditsTitle'),
       message: lines.join('\n'),
       buttons: revealed && /^https:\/\//.test(card.pageUrl)
@@ -59,49 +58,45 @@ export default function GalleryImage({
   };
 
   return (
-    <View style={[styles.frame, { backgroundColor: '#11161D', borderColor: colors.border }, style]}>
+    <View style={[styles.wall, style]}>
+      <View style={styles.rail} />
+      <View style={styles.frame}>
+        <TouchableOpacity
+          style={styles.canvas}
+          activeOpacity={0.95}
+          onPress={() => setFull(true)}
+          accessibilityRole="imagebutton"
+          accessibilityLabel={t('gallery.zoomA11y')}
+        >
+          {!failed ? (
+            <Image
+              source={sourceOf(card.uri)}
+              style={[StyleSheet.absoluteFill, { opacity: dim ? 0.5 : 1 }]}
+              resizeMode="contain"
+              onLoadEnd={() => setLoading(false)}
+              onError={() => { setFailed(true); setLoading(false); }}
+            />
+          ) : (
+            <View style={styles.center}><Text style={styles.failTxt}>{t('gallery.imageUnavailable')}</Text></View>
+          )}
+          {loading && !failed && <View style={styles.center}><ActivityIndicator color="#FFFFFF" /></View>}
+        </TouchableOpacity>
+      </View>
       <TouchableOpacity
-        style={StyleSheet.absoluteFill}
-        activeOpacity={0.95}
-        onPress={() => setFull(true)}
-        accessibilityRole="imagebutton"
-        accessibilityLabel={t('gallery.zoomA11y')}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        {!failed ? (
-          <Image
-            source={sourceOf(card.uri)}
-            style={[StyleSheet.absoluteFill, { opacity: dim ? 0.45 : 1 }]}
-            resizeMode="contain"
-            onLoadEnd={() => setLoading(false)}
-            onError={() => { setFailed(true); setLoading(false); }}
-          />
-        ) : (
-          <View style={styles.center}>
-            <AppIcon name="image-outline" size={40} color="#8895A7" />
-            <Text style={styles.failTxt}>{t('gallery.imageUnavailable')}</Text>
-          </View>
-        )}
-        {loading && !failed && (
-          <View style={styles.center}><ActivityIndicator color="#fff" /></View>
-        )}
-      </TouchableOpacity>
-      <TouchableOpacity
-        style={styles.infoBtn}
+        style={styles.info}
         onPress={showCredits}
         hitSlop={10}
         accessibilityRole="button"
         accessibilityLabel={t('gallery.creditsTitle')}
       >
-        <AppIcon name="information-circle" size={26} color="#fff" />
+        <Glyph name="info" size={24} color="#FFFFFF" />
       </TouchableOpacity>
 
       <Modal visible={full} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setFull(false)}>
-        <TouchableOpacity style={styles.fullBackdrop} activeOpacity={1} onPress={() => setFull(false)} accessibilityRole="button">
+        <TouchableOpacity style={styles.fullBackdrop} activeOpacity={1} onPress={() => setFull(false)} accessibilityRole="button" accessibilityLabel={t('common.close')}>
           <Image source={sourceOf(card.uri)} style={styles.fullImage} resizeMode="contain" />
           <View style={styles.closeHint}>
-            <AppIcon name="close" size={22} color="#fff" />
+            <Glyph name="close" size={22} color="#FFFFFF" />
           </View>
         </TouchableOpacity>
       </Modal>
@@ -110,17 +105,21 @@ export default function GalleryImage({
 }
 
 const styles = StyleSheet.create({
-  frame: { borderRadius: 16, borderWidth: 1, overflow: 'hidden', minHeight: 140 },
-  center: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', gap: 8 },
-  failTxt: { color: '#8895A7', fontSize: 12, fontWeight: '600' },
-  infoBtn: {
-    position: 'absolute', right: 8, bottom: 8, width: 34, height: 34, borderRadius: 17,
-    backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center',
+  wall: { backgroundColor: MUSEUM.wall, paddingHorizontal: 52, paddingTop: 6, paddingBottom: 14, minHeight: 150 },
+  // Sol de la salle, sous le cadre.
+  rail: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 44, backgroundColor: MUSEUM.floor, borderTopWidth: 4, borderTopColor: MUSEUM.rail },
+  frame: {
+    flex: 1, width: '100%', maxWidth: 560, alignSelf: 'center', padding: 8, backgroundColor: '#B98A35', borderWidth: 3,
+    borderTopColor: '#EFD089', borderLeftColor: '#EFD089', borderRightColor: '#7C561B', borderBottomColor: '#7C561B',
   },
+  canvas: { flex: 1, backgroundColor: '#1A1410', overflow: 'hidden' },
+  center: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  failTxt: { color: '#FFFFFF', fontSize: 15, fontWeight: '600', textAlign: 'center', padding: 10 },
+  info: { position: 'absolute', right: 5, bottom: 2, width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
   fullBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.94)', alignItems: 'center', justifyContent: 'center' },
   fullImage: { width: '100%', height: '85%' },
   closeHint: {
-    position: 'absolute', top: 48, right: 20, width: 40, height: 40, borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center',
+    position: 'absolute', top: 48, right: 20, width: 44, height: 44, borderRadius: 4,
+    backgroundColor: '#16130F', alignItems: 'center', justifyContent: 'center',
   },
 });

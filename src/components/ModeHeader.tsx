@@ -1,55 +1,62 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { useTheme } from '../theme/ThemeContext';
+import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { useT } from '../i18n/LanguageContext';
-import AppIcon from './AppIcon';
+import { INK } from '../constants/eras';
+import { Text } from '../ui/Text';
+import Glyph from '../ui/Glyph';
 
 /**
- * En-tête des modes Avant ou après / Construis ta frise : bouton quitter,
- * nom du mode, zone centrale (chrono, vies, progression) et score.
- * Même disposition que l'écran de jeu principal.
+ * Bandeau de jeu : quitter (ou pause), nom du jeu, au centre ce qui compte
+ * (vies, temps, progression), et le score. Posé sur la couleur du jeu.
  */
 export default function ModeHeader({
-  color, label, onQuit, center, score,
+  label, onQuit, pause = false, center, score, light = false, wrapQuit,
 }: {
-  color: string;
   label: string;
   onQuit: () => void;
+  /** Symbole pause au lieu de la croix. */
+  pause?: boolean;
   center?: React.ReactNode;
-  score: number;
+  score?: number | null;
+  /** Texte blanc (salle de musée). */
+  light?: boolean;
+  wrapQuit?: (node: React.ReactNode) => React.ReactNode;
 }) {
-  const { colors, accent: legible } = useTheme();
   const t = useT();
+  const ink = light ? '#FFFFFF' : INK;
+  const quit = (
+    <TouchableOpacity
+      onPress={onQuit}
+      hitSlop={10}
+      style={styles.quit}
+      accessibilityRole="button"
+      accessibilityLabel={pause ? t('pause.title') : t('common.quit')}
+    >
+      <Glyph name={pause ? 'pause' : 'close'} size={23} color={ink} />
+    </TouchableOpacity>
+  );
   return (
-    <View style={[styles.header, { borderBottomColor: color }]}>
-      <View style={styles.side}>
-        <TouchableOpacity
-          onPress={onQuit}
-          hitSlop={10}
-          accessibilityRole="button"
-          accessibilityLabel={t('common.quit')}
-        >
-          <AppIcon name="close" size={24} color={legible(color)} />
-        </TouchableOpacity>
-        <Text style={[styles.label, { color: legible(color) }]} numberOfLines={2}>{label.toUpperCase()}</Text>
-      </View>
+    <View style={styles.header}>
+      {wrapQuit ? wrapQuit(quit) : quit}
+      <Text style={[styles.label, { color: ink }]} numberOfLines={2} maxFontSizeMultiplier={1.25}>{label}</Text>
       <View style={styles.center}>{center}</View>
-      <View style={[styles.side, { alignItems: 'flex-end' }]}>
-        <Text style={[styles.scoreLbl, { color: colors.textDim }]}>{t('common.score').toUpperCase()}</Text>
-        <Text style={[styles.scoreVal, { color: legible(color) }]}>{score.toLocaleString()}</Text>
-      </View>
+      {score !== null && score !== undefined && (
+        <Text
+          style={[styles.score, { color: ink }]}
+          maxFontSizeMultiplier={1.25}
+          accessibilityLabel={`${t('common.score')} ${score}`}
+        >
+          {score.toLocaleString()}
+        </Text>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10,
-    borderBottomWidth: 2,
-  },
-  side: { flex: 1, gap: 4 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  label: { fontSize: 11, fontWeight: '800', letterSpacing: 0.6, lineHeight: 14 },
-  scoreLbl: { fontSize: 10, fontWeight: '600', letterSpacing: 0.6 },
-  scoreVal: { fontSize: 18, fontWeight: '800' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 6, minHeight: 48 },
+  quit: { width: 36, height: 40, alignItems: 'center', justifyContent: 'center' },
+  label: { fontSize: 16, lineHeight: 19, fontWeight: '700', flexShrink: 1 },
+  center: { flexGrow: 1, flexShrink: 0, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
+  score: { fontSize: 20, fontWeight: '800', minWidth: 34, textAlign: 'right' },
 });

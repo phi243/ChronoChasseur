@@ -939,13 +939,6 @@ export async function countAvailableEvents(
   return r?.c ?? 0;
 }
 
-/** Nombre total d'événements jouables : base intégrée + Wikipédia dans cette langue. */
-export async function countPlayableEvents(lang: WikiLang = getLanguagePref()): Promise<number> {
-  const db = await getDatabase();
-  const local = await db.getFirstAsync<{ c: number }>('SELECT COUNT(*) as c FROM events');
-  return (local?.c ?? 0) + (await countAvailableEvents(lang));
-}
-
 export async function countAvailableEventsForLang(lang: WikiLang): Promise<number> {
   return countAvailableEvents(lang);
 }

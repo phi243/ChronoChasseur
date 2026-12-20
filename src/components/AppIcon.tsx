@@ -2,6 +2,7 @@ import React from 'react';
 import { View, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useTheme } from '../theme/ThemeContext';
+import { inkOn } from '../theme/contrast';
 
 /**
  * Icônes de l'application (jeu vectoriel Ionicons), à utiliser à la place des
@@ -25,44 +26,30 @@ export default function AppIcon({ name, size = 20, color, style }: Props) {
   );
 }
 
-/**
- * Icône dans une pastille ronde teintée (en-têtes de fenêtres, badges,
- * écrans vides) : c'est l'élément graphique récurrent de l'app.
- */
+/** Icône dans un carré de papier : repère des lignes et des listes. */
 export function IconBadge({
-  name, color, size = 56, iconSize, filled = false, style,
+  name, color, size = 48, iconSize, filled = false, style,
 }: {
   name: IconName;
+  /** Couleur du carré plein ; sinon l'icône est à l'encre. */
   color: string;
   size?: number;
   iconSize?: number;
-  /** true : pastille pleine (icône blanche) ; false : pastille claire (icône colorée). */
   filled?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
-  const { accent } = useTheme();
-  // Sur le thème sombre, la couleur est éclaircie juste ce qu'il faut pour rester visible.
-  // Le blanc est voulu : pastille posée sur un fond de couleur.
-  const ink = /^#f{3}(?:f{3})?$/i.test(color) ? color : accent(color);
+  const { colors } = useTheme();
   return (
     <View
-      style={[
-        styles.badge,
-        {
-          width: size, height: size, borderRadius: size / 2,
-          backgroundColor: filled ? color : ink + '1F',
-          borderColor: filled ? color : ink + '55',
-        },
-        style,
-      ]}
+      style={[styles.badge, { width: size, height: size, backgroundColor: filled ? color : colors.surface }, style]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      <Ionicons name={name} size={iconSize ?? Math.round(size * 0.5)} color={filled ? '#fff' : ink} />
+      <Ionicons name={name} size={iconSize ?? Math.round(size * 0.52)} color={filled ? inkOn(color) : colors.text} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  badge: { alignItems: 'center', justifyContent: 'center', borderWidth: 1.5 },
+  badge: { alignItems: 'center', justifyContent: 'center', borderRadius: 4 },
 });

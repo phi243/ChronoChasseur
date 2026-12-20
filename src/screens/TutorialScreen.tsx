@@ -1,13 +1,17 @@
 import React, { useCallback, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, StatusBar } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { View, StyleSheet, TouchableOpacity, ScrollView, StatusBar } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
 import { useDialog } from '../components/AppDialog';
-import AppIcon, { IconBadge } from '../components/AppIcon';
+import { ERA_LOOKS, INK, eraLook } from '../constants/eras';
+import { Text } from '../ui/Text';
+import Glyph from '../ui/Glyph';
+import Decor from '../ui/Decor';
+import { Button, Chip, Gauge, TextLink } from '../ui/kit';
 import {
   getTutorialDone, resetTutorialProgress, setOnboardingCompleted, setTutorialBannerHidden,
 } from '../services/settingsService';
@@ -29,7 +33,8 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
  * d'accueil et permet de passer directement au jeu.
  */
 export default function TutorialScreen() {
-  const { colors, theme } = useTheme();
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const t = useT();
   const dialog = useDialog();
   const navigation = useNavigation<Nav>();
@@ -43,7 +48,6 @@ export default function TutorialScreen() {
   const total = CHAPTERS.length;
   const doneCount = CHAPTERS.filter((c) => done.includes(c.id)).length;
   const nextChapter = CHAPTERS.find((c) => !done.includes(c.id)) ?? null;
-  const pct = total > 0 ? doneCount / total : 0;
 
   /** Au premier lancement, l'accueil passe sous le tutoriel (retour, fin de partie). */
   const leaveFirstRun = async () => {
@@ -85,7 +89,7 @@ export default function TutorialScreen() {
 
   const restart = async () => {
     const ok = await dialog.confirm({
-      icon: 'refresh', title: t('tutorial.restartTitle'), message: t('tutorial.restartBody'),
+      title: t('tutorial.restartTitle'), message: t('tutorial.restartBody'),
       confirmText: t('tutorial.restartCta'),
     });
     if (!ok) return;
@@ -94,140 +98,80 @@ export default function TutorialScreen() {
     setDone([]);
   };
 
+  const look = eraLook('lumieres');
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={firstRun ? ['top', 'bottom'] : ['bottom']}>
-      <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
-      <ScrollView contentContainerStyle={styles.scroll}>
+    <View style={[styles.flex, { backgroundColor: colors.background }]}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 20 }}>
         {firstRun && (
-          <View style={styles.welcome}>
-            <View style={[styles.bubble, { backgroundColor: colors.primaryFill + '14', borderColor: colors.primary }]}>
-              <AppIcon name="hourglass-outline" size={44} color={colors.primary} />
+          <View style={{ backgroundColor: look.sky, paddingTop: insets.top + 22 }}>
+            <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
+            <View style={styles.inner}>
+              <Text style={styles.welcome} accessibilityRole="header">{t('tutorial.welcomeTitle')}</Text>
+              <Text style={styles.welcomeTxt}>{t('tutorial.welcomeBody')}</Text>
             </View>
-            <Text style={[styles.welcomeTitle, { color: colors.text }]}>{t('tutorial.welcomeTitle')}</Text>
-            <Text style={[styles.welcomeBody, { color: colors.textDim }]}>{t('tutorial.welcomeBody')}</Text>
+            <Decor era={look.key} height={150} style={styles.decor} />
           </View>
         )}
 
-        {/* Progression */}
-        <View style={[styles.progressCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={styles.progressHead}>
-            <Text style={[styles.progressTitle, { color: colors.text }]}>{t('tutorial.progressTitle')}</Text>
-            <Text style={[styles.progressCount, { color: colors.primary }]}>{doneCount} / {total}</Text>
+        <View style={styles.inner}>
+          <View style={styles.head}>
+            <Text style={[styles.count, { color: colors.text }]}>
+              {nextChapter ? t('tutorial.progressSub', { n: doneCount, total }) : t('tutorial.allDone')}
+            </Text>
+            <Gauge value={doneCount / total} style={styles.gauge} />
           </View>
-          <View style={[styles.track, { backgroundColor: colors.border }]}>
-            <View style={[styles.fill, { backgroundColor: colors.primaryFill, width: `${Math.round(pct * 100)}%` }]} />
-          </View>
-          {/* Jalons : un segment par chapitre */}
-          <View style={styles.milestones}>
-            {CHAPTERS.map((c) => (
-              <View key={c.id} style={[styles.milestone, { backgroundColor: done.includes(c.id) ? c.color : colors.border }]} />
-            ))}
-          </View>
-          <Text style={[styles.progressSub, { color: colors.textDim }]}>
-            {nextChapter
-              ? t('tutorial.remaining', { n: total - doneCount })
-              : t('tutorial.allDone')}
-          </Text>
-          {nextChapter ? (
-            <TouchableOpacity
-              style={[styles.resumeBtn, { backgroundColor: colors.primaryFill }]}
-              onPress={() => openChapter(nextChapter)}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-            >
-              <Text style={styles.resumeTxt} numberOfLines={1}>
-                {doneCount === 0
-                  ? t('tutorial.startWith', { chapter: t(`tutorial.chapters.${nextChapter.id}.title`) })
-                  : t('tutorial.resumeWith', { chapter: t(`tutorial.chapters.${nextChapter.id}.title`) })}
-              </Text>
-              <AppIcon name="arrow-forward" size={18} color="#fff" />
-            </TouchableOpacity>
-          ) : null}
-        </View>
 
-        {/* Chapitres */}
-        {CHAPTERS.map((c, i) => {
-          const isDone = done.includes(c.id);
-          return (
-            <View key={c.id} style={[styles.chapter, { backgroundColor: colors.surface, borderColor: isDone ? c.color : colors.border }]}>
-              <TouchableOpacity style={styles.chapterHead} onPress={() => openChapter(c)} activeOpacity={0.8} accessibilityRole="button">
-                <IconBadge name={isDone ? 'checkmark' : c.icon} color={c.color} size={44} filled={isDone} />
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.chapterOver, { color: isDone ? c.color : colors.textDim }]}>
-                    {t('tutorial.chapterN', { n: i + 1 })} · {isDone ? t('tutorial.statusDone') : t('tutorial.statusTodo')}
-                  </Text>
-                  <Text style={[styles.chapterTitle, { color: colors.text }]}>{t(`tutorial.chapters.${c.id}.title`)}</Text>
-                  <Text style={[styles.chapterDesc, { color: colors.textDim }]}>{t(`tutorial.chapters.${c.id}.desc`)}</Text>
-                </View>
-              </TouchableOpacity>
-              <View style={styles.actions}>
-                {c.tour && (
-                  <TouchableOpacity
-                    style={[styles.actionBtn, { borderColor: c.color }]}
-                    onPress={() => startTour(c.tour!)}
-                    activeOpacity={0.8}
-                    accessibilityRole="button"
-                  >
-                    <AppIcon name="navigate-outline" size={15} color={c.color} />
-                    <Text style={[styles.actionTxt, { color: c.color }]}>{t('tutorial.tourCta')}</Text>
-                  </TouchableOpacity>
-                )}
-                {c.practice && (
-                  <TouchableOpacity
-                    style={[styles.actionBtn, { borderColor: c.color }]}
-                    onPress={() => startPractice(c.practice!)}
-                    activeOpacity={0.8}
-                    accessibilityRole="button"
-                  >
-                    <AppIcon name="play-outline" size={15} color={c.color} />
-                    <Text style={[styles.actionTxt, { color: c.color }]}>{t('tutorial.practiceCta')}</Text>
-                  </TouchableOpacity>
-                )}
+          {CHAPTERS.map((c, i) => {
+            const isDone = done.includes(c.id);
+            return (
+              <View key={c.id} style={[styles.chapter, { borderBottomColor: colors.border }]}>
+                <TouchableOpacity
+                  style={styles.row}
+                  onPress={() => openChapter(c)}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${t(`tutorial.chapters.${c.id}.title`)}, ${t(isDone ? 'tutorial.statusDone' : 'tutorial.statusTodo')}`}
+                >
+                  <View style={[styles.num, { backgroundColor: isDone ? ERA_LOOKS[i % ERA_LOOKS.length].sky : colors.surface }]}>
+                    {isDone ? <Glyph name="check" size={20} color={INK} /> : <Text style={[styles.numTxt, { color: colors.text }]} maxFontSizeMultiplier={1.2}>{i + 1}</Text>}
+                  </View>
+                  <Text style={[styles.title, { color: colors.text }]}>{t(`tutorial.chapters.${c.id}.title`)}</Text>
+                </TouchableOpacity>
+                {c.tour && <Chip label={t('tutorial.tourCta')} onPress={() => startTour(c.tour!)} />}
+                {c.practice && <Chip label={t('tutorial.practiceCta')} onPress={() => startPractice(c.practice!)} />}
               </View>
-            </View>
-          );
-        })}
-
-        {firstRun ? (
-          <TouchableOpacity onPress={skip} style={styles.linkBtn} activeOpacity={0.7} accessibilityRole="button">
-            <Text style={[styles.linkTxt, { color: colors.textDim }]}>{t('tutorial.later')}</Text>
-          </TouchableOpacity>
-        ) : doneCount > 0 ? (
-          <TouchableOpacity onPress={restart} style={styles.linkBtn} activeOpacity={0.7} accessibilityRole="button">
-            <Text style={[styles.linkTxt, { color: colors.textDim }]}>{t('tutorial.restartCta')}</Text>
-          </TouchableOpacity>
-        ) : null}
+            );
+          })}
+          {!firstRun && doneCount > 0 && <TextLink label={t('tutorial.restartCta')} onPress={restart} style={styles.restart} />}
+        </View>
       </ScrollView>
-    </SafeAreaView>
+
+      {(nextChapter || firstRun) && (
+        <View style={[styles.inner, styles.foot, { paddingBottom: insets.bottom + 14 }]}>
+          {firstRun && <Button big kind="soft" label={t('tutorial.later')} onPress={skip} style={styles.flex} />}
+          {nextChapter && (
+            <Button big label={t(doneCount === 0 ? 'tutorial.start' : 'tutorial.resume')} onPress={() => openChapter(nextChapter)} style={styles.flex} />
+          )}
+        </View>
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  scroll: { padding: 16, gap: 12, paddingBottom: 32, width: '100%', maxWidth: 720, alignSelf: 'center' },
-  welcome: { alignItems: 'center', paddingTop: 8, paddingBottom: 4 },
-  bubble: { width: 92, height: 92, borderRadius: 46, borderWidth: 1, justifyContent: 'center', alignItems: 'center', marginBottom: 14 },
-  welcomeTitle: { fontSize: 23, fontWeight: '800', textAlign: 'center', marginBottom: 8 },
-  welcomeBody: { fontSize: 14, lineHeight: 20, textAlign: 'center', paddingHorizontal: 8 },
-  progressCard: { borderRadius: 16, borderWidth: 1, padding: 14, gap: 10 },
-  progressHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  progressTitle: { fontSize: 16, fontWeight: '800' },
-  progressCount: { fontSize: 18, fontWeight: '800' },
-  track: { height: 8, borderRadius: 4, overflow: 'hidden' },
-  fill: { height: '100%', borderRadius: 4 },
-  milestones: { flexDirection: 'row', gap: 5 },
-  milestone: { flex: 1, height: 5, borderRadius: 3 },
-  progressSub: { fontSize: 13, lineHeight: 18 },
-  resumeBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 12, paddingVertical: 13, paddingHorizontal: 14 },
-  resumeTxt: { color: '#fff', fontSize: 15, fontWeight: '800', flexShrink: 1 },
-  chapter: { borderRadius: 16, borderWidth: 1.5, padding: 12, gap: 10 },
-  chapterHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  chapterOver: { fontSize: 11, fontWeight: '800', letterSpacing: 0.5, textTransform: 'uppercase' },
-  chapterTitle: { fontSize: 16, fontWeight: '800', marginTop: 2 },
-  chapterDesc: { fontSize: 12, lineHeight: 17, marginTop: 2 },
-  actions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1.5, borderRadius: 999, paddingVertical: 7, paddingHorizontal: 14 },
-  actionTxt: { fontSize: 13, fontWeight: '800' },
-  linkBtn: { alignItems: 'center', padding: 14 },
-  linkTxt: { fontSize: 14, fontWeight: '600', textDecorationLine: 'underline' },
+  flex: { flex: 1 },
+  inner: { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 18 },
+  welcome: { color: INK, fontSize: 29, lineHeight: 35, fontWeight: '900', letterSpacing: -0.6 },
+  welcomeTxt: { color: INK, fontSize: 16.5, lineHeight: 23, fontWeight: '600', marginTop: 10 },
+  decor: { height: 150, marginTop: 8 },
+  head: { paddingTop: 14, paddingBottom: 8 },
+  count: { fontSize: 16, lineHeight: 22, fontWeight: '700' },
+  gauge: { marginTop: 9 },
+  chapter: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, borderBottomWidth: 1, paddingVertical: 11 },
+  row: { flexGrow: 1, flexShrink: 1, flexBasis: 150, flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 44 },
+  num: { width: 40, height: 40, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
+  numTxt: { fontSize: 18, fontWeight: '800' },
+  title: { flex: 1, fontSize: 16.5, lineHeight: 21, fontWeight: '700' },
+  restart: { marginTop: 18 },
+  foot: { flexDirection: 'row', gap: 10, paddingTop: 10 },
 });

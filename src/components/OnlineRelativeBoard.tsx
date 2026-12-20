@@ -1,12 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
 import PairBoard from './PairBoard';
 import FriseBoard, { type FriseCard } from './FriseBoard';
-import AppIcon from './AppIcon';
+import Notice from './Notice';
 import { olderIndex } from '../utils/pairs';
 import { formatYear } from '../constants/game';
+import { PLAYER_INK } from '../constants/eras';
+import { Text } from '../ui/Text';
+import { Button } from '../ui/kit';
 import { play as playSound } from '../services/soundService';
 import { hapticResult, hapticTap } from '../utils/modeRuntime';
 import type { GameState } from '../services/multiplayerGameService';
@@ -20,8 +23,7 @@ import type { GameState } from '../services/multiplayerGameService';
  * Le coup est envoyé tel quel (`guessedYear` = carte choisie ou emplacement).
  */
 
-const ME_COLOR = '#188462';
-const OPP_COLOR = '#C64E25';
+const [ME_COLOR, OPP_COLOR] = PLAYER_INK;
 const AA_POINTS = 100;
 const REVEAL_MS = 1800;
 
@@ -98,12 +100,10 @@ export default function OnlineRelativeBoard({
           {local || myTurn ? t('avantApres.question') : t('duo.oppAnswering')}
         </Text>
         {showOppResult && (
-          <View style={[styles.banner, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <AppIcon name={oppLast.correct ? 'checkmark-circle' : 'close-circle'} size={16} color={oppLast.correct ? colors.success : colors.danger} />
-            <Text style={[styles.bannerTxt, { color: colors.textDim }]}>
-              {oppLast.passed ? t('multiplayer.game.turnPassed') : oppLast.correct ? t('duo.oppRight', { n: oppLast.points }) : t('duo.oppWrong')}
-            </Text>
-          </View>
+          <Notice
+            ok={!!oppLast.correct}
+            text={oppLast.passed ? t('multiplayer.game.turnPassed') : oppLast.correct ? t('duo.oppRight', { n: oppLast.points }) : t('duo.oppWrong')}
+          />
         )}
         <PairBoard
           pair={pair}
@@ -115,14 +115,12 @@ export default function OnlineRelativeBoard({
           }}
         />
         {local && (
-          <>
+          <View style={styles.after}>
             <Text style={[styles.feedback, { color: local.ok ? colors.success : colors.danger }]}>
               {local.ok ? t('avantApres.right', { n: local.points }) : t('avantApres.wrong', { gap: Math.abs(pair[0].year - pair[1].year) })}
             </Text>
-            <TouchableOpacity style={[styles.continueBtn, { backgroundColor: ME_COLOR }]} onPress={dismiss} activeOpacity={0.85} accessibilityRole="button">
-              <Text style={styles.continueTxt}>{t('gallery.continue')}</Text>
-            </TouchableOpacity>
-          </>
+            <Button big label={t('gallery.continue')} onPress={dismiss} />
+          </View>
         )}
       </View>
     );
@@ -160,7 +158,6 @@ export default function OnlineRelativeBoard({
       <FriseBoard
         placed={placed}
         current={current as any}
-        color={myTurn ? ME_COLOR : OPP_COLOR}
         disabled={!myTurn || sending}
         waitingLabel={t('duo.oppPlacing')}
         reveal={reveal}
@@ -177,11 +174,8 @@ export default function OnlineRelativeBoard({
 }
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10, gap: 10, width: '100%', maxWidth: 620, alignSelf: 'center' },
-  question: { fontSize: 17, fontWeight: '800', textAlign: 'center' },
-  banner: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
-  bannerTxt: { fontSize: 12, fontWeight: '600' },
-  feedback: { fontSize: 15, fontWeight: '700', textAlign: 'center' },
-  continueBtn: { borderRadius: 12, paddingVertical: 13, alignItems: 'center' },
-  continueTxt: { color: '#fff', fontSize: 15, fontWeight: '800' },
+  wrap: { flex: 1, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, gap: 10, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  question: { fontSize: 19, lineHeight: 24, fontWeight: '800' },
+  after: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  feedback: { flex: 1, fontSize: 17, fontWeight: '800' },
 });

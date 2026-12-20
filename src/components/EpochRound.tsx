@@ -1,17 +1,20 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, useWindowDimensions } from 'react-native';
+import { View, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
 import GalleryImage from './GalleryImage';
-import AppIcon from './AppIcon';
+import { AnswerRow } from './ResultFiche';
 import YearPicker from './YearPicker';
-import { ERAS, formatYear, getEraLabel } from '../constants/game';
+import { ERAS, formatYear, getCategoryLabel, getEraLabel } from '../constants/game';
 import ExpandableText from './ExpandableText';
 import { calculateScore, formatYearSpan, effectiveEcart } from '../utils/scoring';
 import { maskYearHints } from '../utils/spoiler';
 import { play as playSound } from '../services/soundService';
 import { hapticResult, hapticTap } from '../utils/modeRuntime';
 import type { GalleryCard } from '../services/imageService';
+import { Text } from '../ui/Text';
+import Fiche from '../ui/Fiche';
+import { Button } from '../ui/kit';
 
 /** Malus de l'indice « époque ». */
 export const LEGEND_HINT_FACTOR = 0.7;
@@ -30,16 +33,15 @@ const eventLine = (card: GalleryCard) => (card.text ?? '').split('\n\n')[0].trim
  * complet et crédits.
  */
 export default function EpochRound({
-  card, color, onAnswered, onNext, nextLabel, disabled,
+  card, onAnswered, onNext, nextLabel, disabled,
 }: {
   card: GalleryCard;
-  color: string;
   onAnswered: (r: EpochResult) => void;
   onNext: () => void;
   nextLabel: string;
   disabled?: boolean;
 }) {
-  const { colors, accent: legible } = useTheme();
+  const { colors } = useTheme();
   const t = useT();
   const { height, fontScale } = useWindowDimensions();
   const compact = height / Math.max(1, fontScale) < 720;
@@ -65,106 +67,82 @@ export default function EpochRound({
   // ===== Après la réponse =====
   if (result) {
     return (
-      <ScrollView style={styles.flex} contentContainerStyle={styles.revealContent}>
-        <GalleryImage card={card} revealed style={{ height: compact ? 190 : 250 }} />
-        <View style={[styles.infoCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Text style={[styles.subject, { color: colors.text }]}>{card.subject}</Text>
-          <View style={styles.yearsRow}>
-            <View style={[styles.yearBox, { borderColor: '#F2994A', backgroundColor: colors.background }]}>
-              <Text style={[styles.yearLbl, { color: colors.textDim }]}>{t('game.yourAnswer').toUpperCase()}</Text>
-              <Text style={[styles.yearVal, { color: colors.warn }]}>{formatYear(result.year)}</Text>
-            </View>
-            <View style={[styles.yearBox, { borderColor: '#2E8B3E', backgroundColor: colors.background }]}>
-              <Text style={[styles.yearLbl, { color: colors.textDim }]}>{t('game.exactAnswer').toUpperCase()}</Text>
-              <Text style={[styles.yearVal, { color: colors.success }]}>{formatYear(card.year)}</Text>
-            </View>
+      <View style={styles.flex}>
+        <ScrollView style={styles.flex}>
+          <GalleryImage card={card} revealed style={{ height: compact ? 190 : 250 }} />
+          <View style={styles.pad}>
+            <Fiche tab={getCategoryLabel(card.category)}>
+              <Text style={[styles.subject, { color: colors.text }]}>{card.subject}</Text>
+              <AnswerRow guess={result.year} truth={card.year} />
+              <Text style={[styles.points, { color: result.points > 0 ? colors.success : colors.danger }]}>
+                {result.points > 0 ? `+${result.points} ${t('common.points')}` : t('game.noPoints')}
+              </Text>
+              <Text style={[styles.gap, { color: colors.text }]}>
+                {result.ecart === 0 ? t('game.exactYear') : t('game.gap', { value: formatYearSpan(result.ecart) })}
+              </Text>
+              {result.hint && <Text style={[styles.note, { color: colors.textDim }]}>{t('gallery.hintUsedNote')}</Text>}
+              {!!card.text && <View style={styles.text}><ExpandableText text={card.text} title={card.subject} lines={5} /></View>}
+            </Fiche>
           </View>
-          <Text style={[styles.points, { color: legible(color) }]}>
-            +{result.points} · {result.ecart === 0 ? t('game.exactYear') : t('game.gap', { value: formatYearSpan(result.ecart) })}
-          </Text>
-          {result.hint && <Text style={[styles.small, { color: colors.textDim }]}>{t('gallery.hintUsedNote')}</Text>}
-          {!!card.text && (
-            <ExpandableText text={card.text} title={card.subject} lines={5} style={[styles.text, { color: colors.textDim }]} accent={color} />
-          )}
-        </View>
-        <TouchableOpacity style={[styles.primary, { backgroundColor: color }]} onPress={onNext} activeOpacity={0.85} accessibilityRole="button">
-          <Text style={styles.primaryTxt}>{nextLabel}</Text>
-        </TouchableOpacity>
-      </ScrollView>
+        </ScrollView>
+        <View style={styles.foot}><Button big label={nextLabel} onPress={onNext} style={styles.flex} /></View>
+      </View>
     );
   }
 
   // ===== Pendant la réflexion =====
   return (
     <View style={styles.flex}>
-      <GalleryImage card={card} revealed={false} style={styles.image} dim={disabled} />
-      {!!event && (
-        <View style={[styles.eventCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Text style={[styles.eventLbl, { color: legible(color) }]}>{t('gallery.eventLabel').toUpperCase()}</Text>
-          <ExpandableText
-            text={maskYearHints(card.text, card.year)}
-            title={t('gallery.eventLabel')}
-            lines={compact ? 2 : 3}
-            style={[styles.eventTxt, { color: colors.text }]}
-            accent={color}
-          />
+      {/* L'image prend la place libre ; sur un petit écran, la page défile et les boutons restent en bas. */}
+      <ScrollView style={styles.flex} contentContainerStyle={styles.grow} bounces={false}>
+        <GalleryImage card={card} revealed={false} style={styles.flex} dim={disabled} />
+        <View style={styles.pad}>
+          {!!event && (
+            <Fiche tab={getCategoryLabel(card.category)} bodyStyle={styles.event}>
+              <ExpandableText
+                text={maskYearHints(card.text, card.year)}
+                lines={compact ? 2 : 3}
+                style={styles.eventTxt}
+              />
+            </Fiche>
+          )}
+          <YearPicker disabled={disabled} onChange={setYear} />
         </View>
-      )}
-      <View style={styles.hintRow}>
-        <Text style={[styles.question, { color: colors.text }]}>{t('gallery.epochQuestion')}</Text>
-        {!hint ? (
-          <TouchableOpacity
-            onPress={() => { hapticTap(); setHint(true); }}
-            disabled={disabled}
-            style={[styles.hintBtn, { borderColor: color }]}
-            accessibilityRole="button"
-          >
-            <AppIcon name="bulb-outline" size={14} color={legible(color)} />
-            <Text style={[styles.hintTxt, { color: legible(color) }]}>{t('gallery.legendHint')}</Text>
-          </TouchableOpacity>
-        ) : (
-          <View style={[styles.eraPill, { borderColor: era?.color ?? color, backgroundColor: (era?.color ?? color) + '22' }]}>
-            <Text style={[styles.hintTxt, { color: colors.text }]}>
-              {t('gallery.eraHintValue', { era: era ? getEraLabel(era.key) : '' })}
-            </Text>
+      </ScrollView>
+      <View style={styles.foot}>
+        {hint ? (
+          <View style={[styles.era, { backgroundColor: colors.card }]}>
+            <Text style={[styles.eraTxt, { color: colors.text }]}>{era ? getEraLabel(era.key) : ''}</Text>
           </View>
+        ) : (
+          <Button big kind="paper" icon="hint" label={t('gallery.legendHint')} onPress={() => { hapticTap(); setHint(true); }} disabled={disabled} />
         )}
+        <Button
+          big
+          kind="stamp"
+          icon="stamp"
+          label={year === null ? t('common.confirm') : t('game.stamp', { year: formatYear(year) })}
+          onPress={validate}
+          disabled={disabled || year === null}
+          style={styles.flex}
+        />
       </View>
-      <YearPicker accent={color} disabled={disabled} onChange={setYear} />
-      <TouchableOpacity
-        style={[styles.primary, { backgroundColor: color, opacity: disabled || year === null ? 0.45 : 1 }]}
-        onPress={validate}
-        disabled={disabled || year === null}
-        activeOpacity={0.85}
-        accessibilityRole="button"
-      >
-        <Text style={styles.primaryTxt}>{year === null ? t('common.confirm') : t('gallery.validateYear', { year: formatYear(year) })}</Text>
-      </TouchableOpacity>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  image: { flex: 1, marginBottom: 8, minHeight: 120 },
-  eventCard: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8, marginBottom: 8, gap: 2 },
-  eventLbl: { fontSize: 10, fontWeight: '800', letterSpacing: 0.6 },
-  eventTxt: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
-  hintRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 },
-  question: { fontSize: 16, fontWeight: '800', flexShrink: 1 },
-  hintBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
-  hintTxt: { fontSize: 12, fontWeight: '700' },
-  eraPill: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
-  primary: { borderRadius: 12, paddingVertical: 13, alignItems: 'center', alignSelf: 'stretch', marginTop: 8 },
-  primaryTxt: { color: '#fff', fontSize: 15, fontWeight: '800' },
-  revealContent: { gap: 10, paddingBottom: 16 },
-  infoCard: { borderRadius: 14, borderWidth: 1, padding: 14, gap: 8 },
-  subject: { fontSize: 17, fontWeight: '800' },
-  yearsRow: { flexDirection: 'row', gap: 10 },
-  yearBox: { flex: 1, borderRadius: 10, borderWidth: 1.5, paddingVertical: 8, alignItems: 'center' },
-  yearLbl: { fontSize: 9, fontWeight: '700', letterSpacing: 0.5 },
-  yearVal: { fontSize: 18, fontWeight: '800', marginTop: 2 },
-  points: { fontSize: 15, fontWeight: '800', textAlign: 'center' },
-  small: { fontSize: 11, textAlign: 'center' },
-  text: { fontSize: 13, lineHeight: 19 },
+  grow: { flexGrow: 1 },
+  pad: { paddingHorizontal: 16, paddingTop: 6, gap: 8, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  event: { paddingVertical: 10, paddingHorizontal: 14 },
+  eventTxt: { fontSize: 15.5, lineHeight: 21, fontWeight: '600' },
+  subject: { fontSize: 19, lineHeight: 23, fontWeight: '800' },
+  points: { fontSize: 20, fontWeight: '800' },
+  gap: { fontSize: 15, fontWeight: '600' },
+  note: { fontSize: 14 },
+  text: { marginTop: 10 },
+  foot: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  era: { minHeight: 56, borderRadius: 4, paddingHorizontal: 14, justifyContent: 'center', maxWidth: 150 },
+  eraTxt: { fontSize: 15, fontWeight: '700' },
 });

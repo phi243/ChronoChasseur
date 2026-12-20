@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, TouchableOpacity, AppState, StatusBar, useColorScheme } from 'react-native';
+import { View, StyleSheet, ActivityIndicator, AppState, StatusBar } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -10,8 +10,7 @@ import AppNavigator from './src/navigation/AppNavigator';
 import { getDatabase } from './src/database/init';
 import { seedDatabase } from './src/database/seed';
 import { ensureEnoughEvents } from './src/services/wikiEventsService';
-import { initSettings, isOnboardingCompleted, getLanguagePref, getThemeMode, getThemeColor } from './src/services/settingsService';
-import { resolveThemeColors } from './src/theme/ThemeContext';
+import { initSettings, isOnboardingCompleted, getLanguagePref } from './src/services/settingsService';
 import { flushPendingDailyScore } from './src/services/dailyOnlineService';
 import {
   setupNotificationHandler,
@@ -19,7 +18,10 @@ import {
   rescheduleDailyReminder,
 } from './src/services/notificationService';
 import { initSounds } from './src/services/soundService';
-import ParchmentBackground from './src/components/ParchmentBackground';
+import { ERA_LOOKS, INK } from './src/constants/eras';
+import { Text } from './src/ui/Text';
+import { Button } from './src/ui/kit';
+import Decor from './src/ui/Decor';
 import { DialogProvider } from './src/components/AppDialog';
 import { TutorialProvider, TutorialOverlay } from './src/tutorial/TutorialContext';
 import { initFirebase, ensureAnonymousAuth } from './src/services/firebaseClient';
@@ -39,8 +41,6 @@ export default function App() {
   const [isReady, setIsReady] = useState(false);
   const [statusText, setStatusText] = useState('');
   const [failed, setFailed] = useState(false);
-  // Avant la lecture des réglages, l'écran de chargement suit le thème du téléphone.
-  const systemDark = useColorScheme() === 'dark';
   const [initialRoute, setInitialRoute] =
     useState<'Onboarding' | 'Accueil'>('Accueil');
 
@@ -92,29 +92,7 @@ export default function App() {
   }, []);
 
   if (!isReady) {
-    const mode = getThemeMode();
-    const dark = mode === 'system' ? systemDark : mode === 'dark';
-    const colors = resolveThemeColors(getThemeColor(), dark ? 'dark' : 'light');
-    const textStyle = [styles.loadingText, { color: colors.text }];
-    return (
-      <View style={[styles.loading, { backgroundColor: colors.background }]}>
-        <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
-        <Text style={[styles.appName, { color: colors.text }]}>Chrono-Chasseur</Text>
-        {failed ? (
-          <>
-            <Text style={textStyle}>{i18n.t('app.startupError')}</Text>
-            <TouchableOpacity style={[styles.retryBtn, { backgroundColor: colors.primaryFill }]} onPress={init} activeOpacity={0.8} accessibilityRole="button">
-              <Text style={styles.retryTxt}>{i18n.t('common.retry')}</Text>
-            </TouchableOpacity>
-          </>
-        ) : (
-          <>
-            <ActivityIndicator size="large" color={colors.primary} />
-            <Text style={textStyle}>{statusText}</Text>
-          </>
-        )}
-      </View>
-    );
+    return <LoadingScreen failed={failed} status={statusText} onRetry={init} />;
   }
 
   return (
@@ -130,8 +108,6 @@ export default function App() {
                   <NavigationContainer onStateChange={() => scheduleCloudBackup(2500)}>
                     <AppNavigator initialRoute={initialRoute} />
                   </NavigationContainer>
-                  {/* Ornements parchemin par-dessus toute la navigation (pointerEvents="none") */}
-                  <ParchmentBackground />
                   {/* Tutoriel guidé : voile et bulle au-dessus de tous les écrans */}
                   <TutorialOverlay host="root" />
                 </View>
@@ -144,28 +120,41 @@ export default function App() {
   );
 }
 
+/**
+ * Chargement : les sept époques en bandes de couleur, et le nom de l'app sur
+ * un bandeau d'encre. Les textes ne touchent jamais les couleurs vives.
+ */
+function LoadingScreen({ failed, status, onRetry }: { failed: boolean; status: string; onRetry: () => void }) {
+  return (
+    <View style={styles.loading}>
+      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
+      {ERA_LOOKS.map((e) => (
+        <Decor key={e.key} era={e.key} height={88} style={styles.band} />
+      ))}
+      <View style={styles.plate}>
+        <Text style={styles.appName}>{i18n.t('app.name')}</Text>
+        {failed ? (
+          <>
+            <Text style={styles.loadingText}>{i18n.t('app.startupError')}</Text>
+            <Button kind="white" label={i18n.t('common.retry')} onPress={onRetry} style={styles.retry} />
+          </>
+        ) : (
+          <View style={styles.loadingRow}>
+            <ActivityIndicator color="#FFFFFF" />
+            <Text style={styles.loadingText}>{status}</Text>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  loading: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  appName: {
-    fontSize: 26,
-    fontWeight: '800',
-    marginBottom: 24,
-  },
-  loadingText: {
-    marginTop: 12,
-    fontSize: 15,
-    textAlign: 'center',
-  },
-  retryBtn: {
-    marginTop: 20,
-    borderRadius: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 28,
-  },
-  retryTxt: { color: '#fff', fontWeight: '700', fontSize: 15 },
+  loading: { flex: 1, backgroundColor: INK },
+  band: { flex: 1 },
+  plate: { backgroundColor: INK, paddingHorizontal: 24, paddingTop: 26, paddingBottom: 48, minHeight: 190 },
+  appName: { color: '#FFFFFF', fontSize: 28, lineHeight: 34, fontWeight: '900', letterSpacing: -0.4 },
+  loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 14, minHeight: 24 },
+  loadingText: { color: '#FFFFFF', fontSize: 15.5, lineHeight: 21, fontWeight: '600', flexShrink: 1 },
+  retry: { marginTop: 16, alignSelf: 'flex-start' },
 });

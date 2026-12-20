@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { Modal, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
+import Sheet from '../ui/Modal';
+import { Text } from '../ui/Text';
+import { Button } from '../ui/kit';
 
-import AppIcon from './AppIcon';
 interface PauseModalProps {
   visible: boolean;
   /** true dès qu'au moins un événement a été joué (« Terminer » a alors un sens). */
@@ -16,129 +18,49 @@ interface PauseModalProps {
   onFinish?: () => void;
 }
 
-type PendingAction = 'restart' | 'home' | null;
-
-/**
- * Menu pause : Reprendre / Terminer et voir le score / Recommencer / Accueil.
- *
- * Les confirmations s'affichent DANS la carte (pas de boîte système grise),
- * pour garder la même apparence que le reste de l'app.
- */
+/** Menu pause. Les confirmations s'affichent dans la même fenêtre. */
 export default function PauseModal({
   visible, canFinish = false, resumable = false, onResume, onRestart, onHome, onFinish,
 }: PauseModalProps) {
   const { colors } = useTheme();
   const t = useT();
-  const [pending, setPending] = useState<PendingAction>(null);
-
+  const [pending, setPending] = useState<'restart' | 'home' | null>(null);
   const close = () => { setPending(null); onResume(); };
   const run = (fn: () => void) => { setPending(null); fn(); };
 
   return (
-    <Modal transparent visible={visible} animationType="fade" statusBarTranslucent onRequestClose={close}>
-      <View style={styles.backdrop}>
-        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={[styles.strip, { backgroundColor: colors.primaryFill }]} />
-          {pending ? (
-            <View style={styles.inner}>
-              <Text style={[styles.title, { color: colors.text }]}>
-                {pending === 'restart' ? t('pause.restart') : t('pause.home')}
-              </Text>
-              <Text style={[styles.message, { color: colors.textDim }]}>
-                {pending === 'restart' ? t('pause.confirmRestart') : t(resumable ? 'pause.confirmHomeDaily' : 'pause.confirmHome')}
-              </Text>
-              <View style={styles.row}>
-                <TouchableOpacity
-                  style={[styles.btn, styles.flex, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}
-                  onPress={() => setPending(null)}
-                  activeOpacity={0.85}
-                  accessibilityRole="button"
-                >
-                  <Text style={[styles.btnText, { color: colors.text }]}>{t('common.cancel')}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.btn, styles.flex, { backgroundColor: colors.primaryFill }]}
-                  onPress={() => run(pending === 'restart' ? onRestart : onHome)}
-                  activeOpacity={0.85}
-                  accessibilityRole="button"
-                >
-                  <Text style={[styles.btnText, { color: '#fff' }]}>{t('common.confirm')}</Text>
-                </TouchableOpacity>
-              </View>
+    <Sheet visible={visible} onClose={close}>
+      <View style={styles.inner}>
+        <Text style={[styles.title, { color: colors.text }]} accessibilityRole="header">
+          {pending ? t(pending === 'restart' ? 'pause.restart' : 'pause.home') : t('pause.title')}
+        </Text>
+        {pending ? (
+          <>
+            <Text style={[styles.message, { color: colors.text }]}>
+              {pending === 'restart' ? t('pause.confirmRestart') : t(resumable ? 'pause.confirmHomeDaily' : 'pause.confirmHome')}
+            </Text>
+            <View style={styles.row}>
+              <Button kind="soft" label={t('common.cancel')} onPress={() => setPending(null)} style={styles.flex} />
+              <Button label={t('common.confirm')} onPress={() => run(pending === 'restart' ? onRestart : onHome)} style={styles.flex} />
             </View>
-          ) : (
-            <View style={styles.inner}>
-              <Text style={[styles.title, { color: colors.text }]}>{t('pause.title')}</Text>
-
-              <TouchableOpacity
-                style={[styles.btn, { backgroundColor: colors.primaryFill }]}
-                onPress={close}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-              >
-                <View style={styles.btnRow}>
-                  <AppIcon name="play" size={18} color="#fff" />
-                  <Text style={[styles.btnText, { color: '#fff' }]}>{t('pause.resume')}</Text>
-                </View>
-              </TouchableOpacity>
-
-              {canFinish && onFinish && (
-                <TouchableOpacity
-                  style={[styles.btn, { backgroundColor: colors.background, borderColor: colors.primary, borderWidth: 1.5 }]}
-                  onPress={() => run(onFinish)}
-                  activeOpacity={0.85}
-                  accessibilityRole="button"
-                >
-                  <View style={styles.btnRow}>
-                    <AppIcon name="flag" size={18} color={colors.primary} />
-                    <Text style={[styles.btnText, { color: colors.primary }]}>{t('pause.finish')}</Text>
-                  </View>
-                </TouchableOpacity>
-              )}
-
-              {!resumable && (
-                <TouchableOpacity
-                  style={[styles.btn, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}
-                  onPress={() => setPending('restart')}
-                  activeOpacity={0.85}
-                  accessibilityRole="button"
-                >
-                  <View style={styles.btnRow}>
-                    <AppIcon name="refresh" size={18} color={colors.text} />
-                    <Text style={[styles.btnText, { color: colors.text }]}>{t('pause.restart')}</Text>
-                  </View>
-                </TouchableOpacity>
-              )}
-
-              <TouchableOpacity
-                style={[styles.btn, { backgroundColor: colors.background, borderColor: colors.border, borderWidth: 1 }]}
-                onPress={() => setPending('home')}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-              >
-                <View style={styles.btnRow}>
-                  <AppIcon name="home-outline" size={18} color={colors.text} />
-                  <Text style={[styles.btnText, { color: colors.text }]}>{t('pause.home')}</Text>
-                </View>
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
+          </>
+        ) : (
+          <>
+            <Button label={t('pause.resume')} onPress={close} />
+            {canFinish && onFinish && <Button kind="soft" label={t('pause.finish')} onPress={() => run(onFinish)} />}
+            {!resumable && <Button kind="soft" label={t('pause.restart')} onPress={() => setPending('restart')} />}
+            <Button kind="soft" label={t('pause.home')} onPress={() => setPending('home')} />
+          </>
+        )}
       </View>
-    </Modal>
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: 'rgba(0,0,0,0.55)' },
-  card: { width: '100%', maxWidth: 360, borderRadius: 20, borderWidth: 1, overflow: 'hidden' },
-  strip: { height: 6, width: '100%' },
-  inner: { padding: 22, gap: 12 },
-  title: { fontSize: 22, fontWeight: '800', textAlign: 'center', marginBottom: 4 },
-  message: { fontSize: 14, lineHeight: 20, textAlign: 'center', marginBottom: 4 },
+  inner: { padding: 20, gap: 10 },
+  title: { fontSize: 26, fontWeight: '900', marginBottom: 4 },
+  message: { fontSize: 15.5, lineHeight: 22, marginBottom: 6 },
   row: { flexDirection: 'row', gap: 10 },
   flex: { flex: 1 },
-  btn: { paddingVertical: 14, paddingHorizontal: 16, borderRadius: 12, alignItems: 'center' },
-  btnText: { fontSize: 16, fontWeight: '700' },
-  btnRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
 });

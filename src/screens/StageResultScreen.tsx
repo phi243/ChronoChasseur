@@ -1,11 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, StatusBar, Animated, BackHandler } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { View, StyleSheet, ScrollView, StatusBar, Animated, BackHandler } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
-import AppIcon, { IconBadge } from '../components/AppIcon';
+import { IconBadge } from '../components/AppIcon';
+import EmptyState from '../components/EmptyState';
+import { INK, eraLook } from '../constants/eras';
+import { Text } from '../ui/Text';
+import StatusBand from '../ui/StatusBand';
+import Glyph from '../ui/Glyph';
+import Decor from '../ui/Decor';
+import { Button, Heading, Seal } from '../ui/kit';
 import { getEraLabel } from '../constants/game';
 import {
   getStage, getProgress, chapterStages, CHAPTERS, isStageUnlocked, sealsCount, weeklyExpedition,
@@ -18,18 +25,18 @@ import { useStageLauncher } from '../components/useStageLauncher';
 type Props = NativeStackScreenProps<RootStackParamList, 'EtapeResultat'>;
 
 /**
- * Résultat d'une étape de campagne ou d'expédition : étoiles, détail, et —
- * à la première victoire contre un Gardien — le sceau gagné avec la suite
- * de l'histoire. Propose l'étape suivante pour garder le fil.
+ * Résultat d'une étape de campagne ou d'expédition : étoiles, détail et, à
+ * la première victoire contre un Gardien, le sceau gagné avec la suite de
+ * l'histoire. Propose l'étape suivante pour garder le fil.
  */
 export default function StageResultScreen({ route, navigation }: Props) {
-  const { colors, theme } = useTheme();
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const t = useT();
   const { launch } = useStageLauncher();
   const { stageId, stars, previousStars, score, detail, newBadges } = route.params;
   const stage = getStage(stageId);
   const chapter = CHAPTERS.find((c) => c.key === stage?.chapter);
-  const color = chapter?.color ?? colors.primary;
   const isWeek = stageId.startsWith('w:');
 
   const [next, setNext] = useState<StageDef | null>(null);
@@ -76,119 +83,103 @@ export default function StageResultScreen({ route, navigation }: Props) {
 
   if (!stage || !chapter) {
     return (
-      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-        <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: colors.primaryFill }]} onPress={backToMap} accessibilityRole="button">
-          <Text style={styles.primaryTxt}>{t('campaign.backToMap')}</Text>
-        </TouchableOpacity>
-      </SafeAreaView>
+      <View style={[styles.flex, { backgroundColor: colors.background }]}>
+        <EmptyState title={t('common.error')} ctaLabel={t('campaign.backToMap')} onCtaPress={backToMap} />
+      </View>
     );
   }
 
   const success = stars > 0;
   const messageKey = !success ? 'campaign.result.fail' : stars === 3 ? 'campaign.result.perfect' : stars === 2 ? 'campaign.result.good' : 'campaign.result.ok';
 
+  const look = eraLook(stage.chapter);
+  const again = () => launch(stage, { replace: true });
+
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
-      <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
+    <View style={[styles.flex, { backgroundColor: colors.background }]}>
+      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
       <ScrollView contentContainerStyle={styles.scroll}>
-        <View style={[styles.band, { backgroundColor: color }]}>
-          <Text style={styles.bandOver}>
-            {(isWeek ? t('campaign.expedition') : getEraLabel(stage.chapter)).toUpperCase()}
-          </Text>
-          <Text style={styles.bandTitle}>{t(`campaign.kinds.${stage.kind}.name`)}</Text>
-          <View style={styles.starsRow} accessible accessibilityLabel={t('campaign.starsA11y', { n: stars })}>
-            {scales.map((v, i) => (
-              <Animated.View key={i} style={{ transform: [{ scale: v }] }}>
-                <AppIcon name={i < stars ? 'star' : 'star-outline'} size={44} color={i < stars ? '#FFD45E' : 'rgba(255,255,255,0.55)'} />
-              </Animated.View>
-            ))}
-          </View>
-          <Text style={styles.bandMsg}>{t(messageKey)}</Text>
-        </View>
-
-        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Text style={[styles.detail, { color: colors.text }]}>{detail}</Text>
-          <Text style={[styles.score, { color: colors.textDim }]}>{t('campaign.scoreLine', { n: score.toLocaleString() })}</Text>
-          {stars > previousStars && previousStars > 0 && (
-            <Text style={[styles.improved, { color }]}>{t('campaign.improved')}</Text>
-          )}
-        </View>
-
-        {sealWon && (
-          <View style={[styles.sealCard, { backgroundColor: colors.surface, borderColor: color }]}>
-            <IconBadge name={chapter.icon} color={color} size={64} filled />
-            <Text style={[styles.sealTitle, { color }]}>{t(`campaign.chapters.${stage.chapter}.seal`)}</Text>
-            <Text style={[styles.sealStory, { color: colors.text }]}>{t(`campaign.chapters.${stage.chapter}.outro`)}</Text>
-            {allSeals && (
-              <Text style={[styles.sealStory, { color: colors.textDim, marginTop: 6 }]}>{t('campaign.epilogue')}</Text>
-            )}
-          </View>
-        )}
-
-        {badges.length > 0 && (
-          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: '#E0B43A' }]}>
-            {badges.map((b) => (
-              <View key={b.id} style={styles.badgeRow}>
-                <IconBadge name={BADGE_ICONS[b.id] ?? 'ribbon'} color="#B8860B" size={36} />
-                <Text style={[styles.badgeTxt, { color: colors.text }]}>{getBadgeName(b)}</Text>
-              </View>
-            ))}
-          </View>
-        )}
-
-        <View style={styles.actions}>
-          {next && success ? (
-            <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: color }]} onPress={() => launch(next, { replace: true, showStory: next.index === 1 })} accessibilityRole="button">
-              <View style={styles.btnRow}>
-                <Text style={styles.primaryTxt}>{t('campaign.nextStage')}</Text>
-                <AppIcon name="arrow-forward" size={18} color="#fff" />
-              </View>
-            </TouchableOpacity>
-          ) : null}
-          <TouchableOpacity
-            style={[styles.secondaryBtn, { borderColor: color, backgroundColor: success && next ? colors.surface : color }]}
-            onPress={() => launch(stage, { replace: true })}
-            accessibilityRole="button"
-          >
-            <View style={styles.btnRow}>
-              <AppIcon name="refresh" size={18} color={success && next ? color : '#fff'} />
-              <Text style={[styles.secondaryTxt, { color: success && next ? color : '#fff' }]}>
-                {stars === 3 ? t('campaign.replay') : t('campaign.retryForStars')}
-              </Text>
+        <View style={{ backgroundColor: look.sky, paddingTop: insets.top + 18 }}>
+          <View style={styles.inner}>
+            <Text style={styles.over}>{isWeek ? t('campaign.expedition') : getEraLabel(stage.chapter)}, {t(`campaign.kinds.${stage.kind}.name`)}</Text>
+            <Text style={styles.title} accessibilityRole="header">{t(messageKey)}</Text>
+            <View style={styles.stars} accessible accessibilityLabel={t('campaign.starsA11y', { n: stars })}>
+              {scales.map((v, i) => (
+                <Animated.View key={i} style={{ transform: [{ scale: v }] }}>
+                  <Glyph name="star" size={46} color={i < stars ? INK : 'rgba(22,19,15,0.2)'} />
+                </Animated.View>
+              ))}
             </View>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.ghostBtn, { borderColor: colors.border }]} onPress={backToMap} accessibilityRole="button">
-            <Text style={[styles.ghostTxt, { color: colors.text }]}>{t('campaign.backToMap')}</Text>
-          </TouchableOpacity>
+          </View>
+          <Decor era={look.key} height={120} style={styles.decor} />
+        </View>
+
+        <View style={styles.inner}>
+          <Text style={[styles.detail, { color: colors.text }]}>{detail}</Text>
+          <Text style={[styles.score, { color: colors.text }]}>{t('campaign.scoreLine', { n: score.toLocaleString() })}</Text>
+          {stars > previousStars && previousStars > 0 && (
+            <Text style={[styles.score, { color: colors.success }]}>{t('campaign.improved')}</Text>
+          )}
+
+          {sealWon && (
+            <View style={[styles.seal, { backgroundColor: colors.surface }]}>
+              <View style={styles.sealHead}>
+                <Seal era={look.key} won size={92} />
+                <Text style={[styles.sealName, { color: colors.text }]}>{t(`campaign.chapters.${stage.chapter}.seal`)}</Text>
+              </View>
+              <Text style={[styles.story, { color: colors.text }]}>{t(`campaign.chapters.${stage.chapter}.outro`)}</Text>
+              {allSeals && <Text style={[styles.story, { color: colors.text }]}>{t('campaign.epilogue')}</Text>}
+            </View>
+          )}
+
+          {badges.length > 0 && <Heading style={styles.gap}>{t('end.newBadgesUnlocked')}</Heading>}
+          {badges.map((b) => (
+            <View key={b.id} style={styles.badge}>
+              <IconBadge name={BADGE_ICONS[b.id] ?? 'ribbon'} color="#F3BD52" filled size={46} />
+              <Text style={[styles.badgeName, { color: colors.text }]}>{getBadgeName(b)}</Text>
+            </View>
+          ))}
         </View>
       </ScrollView>
-    </SafeAreaView>
+      <StatusBand color={look.sky} />
+
+      <View style={[styles.inner, styles.foot, { paddingBottom: insets.bottom + 14 }]}>
+        {next && success ? (
+          <>
+            <Button big label={t('campaign.nextStage')} onPress={() => launch(next, { replace: true, showStory: next.index === 1 })} />
+            <View style={styles.row}>
+              <Button kind="soft" label={t('campaign.backToMap')} onPress={backToMap} style={styles.flex} />
+              <Button kind="soft" label={stars === 3 ? t('campaign.replay') : t('campaign.retryForStars')} onPress={again} style={styles.flex} />
+            </View>
+          </>
+        ) : (
+          <View style={styles.row}>
+            <Button big kind="soft" label={t('campaign.backToMap')} onPress={backToMap} style={styles.flex} />
+            <Button big label={stars === 3 ? t('campaign.replay') : t('campaign.retryForStars')} onPress={again} style={styles.flex} />
+          </View>
+        )}
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  scroll: { padding: 16, gap: 14, paddingBottom: 32, width: '100%', maxWidth: 620, alignSelf: 'center' },
-  band: { borderRadius: 22, paddingVertical: 24, paddingHorizontal: 16, alignItems: 'center' },
-  bandOver: { color: 'rgba(255,255,255,0.85)', fontSize: 12, fontWeight: '800', letterSpacing: 1 },
-  bandTitle: { color: '#fff', fontSize: 22, fontWeight: '800', marginTop: 4, textAlign: 'center' },
-  starsRow: { flexDirection: 'row', gap: 8, marginVertical: 14 },
-  bandMsg: { color: '#fff', fontSize: 15, fontWeight: '600', textAlign: 'center' },
-  card: { borderRadius: 16, borderWidth: 1, padding: 16, gap: 6, alignItems: 'center' },
-  detail: { fontSize: 16, fontWeight: '700', textAlign: 'center' },
-  score: { fontSize: 13 },
-  improved: { fontSize: 13, fontWeight: '700' },
-  sealCard: { borderRadius: 18, borderWidth: 2, padding: 18, alignItems: 'center', gap: 10 },
-  sealTitle: { fontSize: 18, fontWeight: '800', textAlign: 'center' },
-  sealStory: { fontSize: 14, lineHeight: 21, textAlign: 'center' },
-  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'stretch' },
-  badgeTxt: { fontSize: 15, fontWeight: '700' },
-  actions: { gap: 10 },
-  btnRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  primaryBtn: { borderRadius: 14, paddingVertical: 15, alignItems: 'center' },
-  primaryTxt: { color: '#fff', fontSize: 16, fontWeight: '800' },
-  secondaryBtn: { borderRadius: 14, paddingVertical: 14, alignItems: 'center', borderWidth: 1.5 },
-  secondaryTxt: { fontSize: 15, fontWeight: '700' },
-  ghostBtn: { borderRadius: 14, paddingVertical: 13, alignItems: 'center', borderWidth: 1 },
-  ghostTxt: { fontSize: 15, fontWeight: '600' },
+  flex: { flex: 1 },
+  scroll: { paddingBottom: 20 },
+  inner: { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 18 },
+  over: { color: INK, fontSize: 16.5, lineHeight: 22, fontWeight: '700' },
+  title: { color: INK, fontSize: 31, lineHeight: 36, fontWeight: '900', letterSpacing: -0.5, marginTop: 8 },
+  stars: { flexDirection: 'row', gap: 10, marginTop: 14, marginBottom: 6 },
+  decor: { height: 120 },
+  detail: { fontSize: 18, lineHeight: 24, fontWeight: '700', marginTop: 18 },
+  score: { fontSize: 16, lineHeight: 22, fontWeight: '600', marginTop: 2 },
+  seal: { borderRadius: 4, padding: 16, marginTop: 18, gap: 12 },
+  sealHead: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  sealName: { flex: 1, fontSize: 24, lineHeight: 29, fontWeight: '900' },
+  story: { fontSize: 16, lineHeight: 24 },
+  gap: { marginTop: 22 },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 13, paddingTop: 10 },
+  badgeName: { flex: 1, fontSize: 16.5, fontWeight: '700' },
+  foot: { paddingTop: 10, gap: 10 },
+  row: { flexDirection: 'row', gap: 10 },
 });

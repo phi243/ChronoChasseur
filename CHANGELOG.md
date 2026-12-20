@@ -1,5 +1,34 @@
 # Journal des versions — Chrono-Chasseur
 
+## 2.0.0 (build 47)
+
+Nouveau visage : chaque époque a son affiche, et l'histoire défile comme un paysage. Aucune fonctionnalité n'a été retirée.
+
+**Le panorama**
+- On date un événement en faisant **glisser le paysage** sous un repère, de l'Antiquité à aujourd'hui. La loupe (×4, ×12) ou un pincement étale la règle pour viser juste ; + et − changent d'une année.
+- **La date exacte se tape toujours au clavier** : bouton « Saisir une date », visible en permanence, dans tous les jeux où l'on donne une année (seul, à deux, en ligne, jeux d'images).
+- Après la réponse, les repères de chacun et la bonne date s'affichent ensemble sur la frise.
+
+**Quatre onglets**
+- **Accueil** : défi du jour, campagne, révision, dernière partie à rejouer en un toucher.
+- **Jeux** : les huit jeux, rangés par ce qu'on y fait (trouver la date, comparer, regarder une image).
+- **Collection** : les fiches découvertes, dans un tiroir par époque ou par pays, avec la recherche, les sceaux et les badges.
+- **Moi** : niveau, statistiques, records et classement, compte, réglages, tutoriel.
+
+**Lancer une partie**
+- Un seul écran : avec qui (solo, à deux, en ligne) et avec quelles fiches (toutes, un thème, un siècle, un pays). Les derniers choix sont retenus, jeu par jeu.
+
+**À ton goût**
+- **Décor de l'accueil** au choix parmi les sept époques, ou un nouveau chaque jour (remplace les quatre couleurs et le parchemin).
+- **Icône de l'application** au choix : montgolfière, fiche, sceau ou sablier (Moi, puis Réglages ; Android).
+
+**Lisibilité**
+- Plus aucun texte posé sur une image ou un paysage. Contraste mesuré d'au moins 4,5 pour 1 partout, en clair comme en sombre.
+- Plus de texte minuscule ni de titres tout en capitales.
+- Les descriptions qui répétaient le titre ont disparu (plus de 300 textes en moins par langue).
+
+**Statistiques** : nouvel écart moyen par époque.
+
 ## 1.13.0 (build 46)
 
 Version de fond : les 25 problèmes relevés par l'audit de décembre 2026 sont corrigés. L'apparence change peu ; la refonte visuelle viendra ensuite.

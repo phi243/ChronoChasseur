@@ -1,17 +1,18 @@
 import React from 'react';
-import {
-  Modal, View, Text, ScrollView, TouchableOpacity, StyleSheet, Linking, Platform,
-} from 'react-native';
+import { Modal, View, ScrollView, StyleSheet, Linking, TouchableOpacity } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeContext';
-import { getCategoryLabel, getCategoryColor, formatYear } from '../constants/game';
+import { formatYear, getCategoryLabel } from '../constants/game';
+import { INK, eraLookAt } from '../constants/eras';
 import { formatYearSpan } from '../utils/scoring';
 import { useT } from '../i18n/LanguageContext';
 import { isTrustedUrl } from '../utils/links';
 import { bodyWithoutTitle } from '../utils/headline';
-
-/**
- * Modal de détail d'un événement (L16) — Défilement fluide et fermeture par clic extérieur
- */
+import { Text } from '../ui/Text';
+import Glyph from '../ui/Glyph';
+import Decor from '../ui/Decor';
+import Fiche, { Stamp } from '../ui/Fiche';
+import { Button, TextLink } from '../ui/kit';
 
 interface EventLike {
   title: string;
@@ -22,113 +23,63 @@ interface EventLike {
   _source?: 'local' | 'wiki';
 }
 
-interface Props {
+/** Une fiche ouverte : la date dans son époque, le texte entier, la source. */
+export default function EventDetailModal({ visible, event, ecart, note, onClose }: {
   visible: boolean;
   event: EventLike | null;
   /** Écart du joueur en années ; null si la fiche n'a jamais été datée. */
   ecart: number | null;
+  /** Précision sous le titre (« Jouée 3 fois »). */
+  note?: string;
   onClose: () => void;
-}
-
-export default function EventDetailModal({ visible, event, ecart, onClose }: Props) {
-  const { colors, accent } = useTheme();
+}) {
+  const { colors } = useTheme();
   const t = useT();
+  const insets = useSafeAreaInsets();
   if (!event) return null;
 
-  const catLabel = getCategoryLabel(event.category);
-  const catColor = accent(getCategoryColor(event.category));
-
-  const ecartLabel = ecart === null
-    ? ''
-    : ecart === 0
-      ? t('eventDetail.exact')
-      : t('eventDetail.gap', { value: formatYearSpan(ecart) });
-
+  const look = eraLookAt(event.year);
   const body = bodyWithoutTitle(event.title, event.desc);
-
-  const handleOpenSource = async () => {
-    if (!event.source) return;
-    // Uniquement Wikipédia et ses sites frères : jamais un autre lien venu
-    // d'une source externe ou d'un autre joueur.
-    if (!isTrustedUrl(event.source)) return;
-    try {
-      await Linking.openURL(event.source);
-    } catch {
-      // silent fail
-    }
-  };
+  const hasSource = isTrustedUrl(event.source);
 
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      presentationStyle="overFullScreen"
-      transparent={true}
-      onRequestClose={onClose}
-      statusBarTranslucent={Platform.OS === 'android'}
-    >
-      <View style={styles.backdrop}>
-        {/* Zone de clic extérieure invisible pour fermer instantanément le modal */}
-        <TouchableOpacity 
-          style={StyleSheet.absoluteFillObject} 
-          onPress={onClose} 
-          activeOpacity={1} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
-
-        <View style={[styles.sheet, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={styles.handleBar} />
-
-          <ScrollView
-            style={styles.scrollContainer}
-            contentContainerStyle={styles.scrollContent}
-            nestedScrollEnabled={true}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={true}
-          >
-            <View style={[styles.categoryPill, { backgroundColor: catColor + '22', borderColor: catColor }]}>
-              <Text style={[styles.categoryText, { color: catColor }]}>{catLabel.toUpperCase()}</Text>
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+      <View style={[styles.page, { backgroundColor: colors.desk }]} accessibilityViewIsModal>
+        <View style={{ backgroundColor: look.sky, paddingTop: insets.top + 4 }}>
+          <View style={styles.top}>
+            <Text style={styles.year} adjustsFontSizeToFit numberOfLines={1} maxFontSizeMultiplier={1.1}>{formatYear(event.year)}</Text>
+            <TouchableOpacity onPress={onClose} hitSlop={12} style={styles.close} accessibilityRole="button" accessibilityLabel={t('common.close')}>
+              <Glyph name="close" size={24} color={INK} />
+            </TouchableOpacity>
+          </View>
+          <Decor era={look.key} height={132} style={{ height: 132 }} />
+        </View>
+        <ScrollView style={styles.flex} contentContainerStyle={styles.scroll}>
+          <Fiche tab={getCategoryLabel(event.category)} style={styles.fiche}>
+            <View style={styles.head}>
+              <Text style={[styles.title, { color: colors.text }]} accessibilityRole="header">{event.title}</Text>
+              {ecart !== null && (
+                ecart === 0
+                  ? <Stamp value={t('eventDetail.exact')} size={16} />
+                  : <Stamp label={t('eventDetail.gapShort')} value={formatYearSpan(ecart)} size={18} />
+              )}
             </View>
-
-            <Text style={[styles.year, { color: colors.text }]}>{formatYear(event.year)}</Text>
-            <Text style={[styles.title, { color: colors.text }]}>{event.title}</Text>
-            {ecartLabel ? <Text style={[styles.ecart, { color: colors.textDim }]}>{ecartLabel}</Text> : null}
-
-            {body !== '' && (
-              <>
-                <View style={[styles.divider, { backgroundColor: colors.border }]} />
-                <Text style={[styles.descLabel, { color: colors.textDim }]}>{t('eventDetail.inDetail').toUpperCase()}</Text>
-                <Text style={[styles.desc, { color: colors.text }]}>{body}</Text>
-              </>
+            {note ? <Text style={[styles.note, { color: colors.textDim }]}>{note}</Text> : null}
+            {body !== '' && <Text style={[styles.text, { color: colors.text }]} selectable>{body}</Text>}
+            {hasSource && (
+              <View style={[styles.source, { borderTopColor: colors.border }]}>
+                <TextLink
+                  label={t('eventDetail.readWikipedia')}
+                  onPress={() => { Linking.openURL(event.source!).catch(() => {}); }}
+                />
+                {/* Attribution exigée par la licence des textes Wikipédia. */}
+                {event._source === 'wiki' && <Text style={[styles.license, { color: colors.textDim }]}>{t('eventDetail.wikiLicense')}</Text>}
+              </View>
             )}
-
-            {isTrustedUrl(event.source) ? (
-              <TouchableOpacity
-                style={[styles.sourceBtn, { borderColor: colors.border, backgroundColor: colors.background }]}
-                onPress={handleOpenSource}
-                activeOpacity={0.7}
-                accessibilityRole="button"
-              >
-                <Text style={[styles.sourceBtnTxt, { color: colors.primary }]}>
-                  {event._source === 'wiki' ? t('eventDetail.readWikipedia') : t('eventDetail.learnMore')}
-                </Text>
-                <Text style={[styles.sourceBtnSub, { color: colors.textDim }]} numberOfLines={1}>
-                  {event.source!.replace(/^https?:\/\//, '')}
-                </Text>
-              </TouchableOpacity>
-            ) : null}
-            {/* Attribution exigée par la licence des textes Wikipédia. */}
-            {event._source === 'wiki' && (
-              <Text style={[styles.license, { color: colors.textDim }]}>{t('eventDetail.wikiLicense')}</Text>
-            )}
-          </ScrollView>
-
-          <TouchableOpacity
-            style={[styles.closeBtn, { backgroundColor: colors.primaryFill }]}
-            onPress={onClose}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-          >
-            <Text style={styles.closeBtnTxt}>{t('common.close')}</Text>
-          </TouchableOpacity>
+          </Fiche>
+        </ScrollView>
+        <View style={[styles.foot, { paddingBottom: insets.bottom + 14 }]}>
+          <Button big label={t('common.close')} onPress={onClose} />
         </View>
       </View>
     </Modal>
@@ -136,63 +87,18 @@ export default function EventDetailModal({ visible, event, ecart, onClose }: Pro
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    paddingTop: 8,
-    paddingBottom: 18,
-    maxHeight: '82%',
-    borderTopWidth: 1,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-  },
-  handleBar: {
-    width: 44, height: 4, borderRadius: 2,
-    backgroundColor: 'rgba(128,128,128,0.4)',
-    alignSelf: 'center', marginVertical: 8,
-  },
-  scrollContainer: { width: '100%' },
-  scrollContent: {
-    paddingHorizontal: 22,
-    paddingTop: 4,
-    paddingBottom: 20,
-  },
-  categoryPill: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-    borderWidth: 1,
-    marginBottom: 12,
-  },
-  categoryText: { fontSize: 10, fontWeight: '700', letterSpacing: 0.6 },
-  year: { fontSize: 30, fontWeight: '800', marginBottom: 6 },
-  title: { fontSize: 19, fontWeight: '700', marginBottom: 6, lineHeight: 24 },
-  ecart: { fontSize: 13, fontWeight: '500', marginBottom: 16 },
-  divider: { height: 1, marginBottom: 16 },
-  descLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 0.8, marginBottom: 8 },
-  desc: { fontSize: 14, lineHeight: 21, marginBottom: 18 },
-  sourceBtn: {
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    marginBottom: 8,
-  },
-  sourceBtnTxt: { fontSize: 14, fontWeight: '700' },
-  sourceBtnSub: { fontSize: 11, marginTop: 2 },
-  license: { fontSize: 11, marginTop: 8, textAlign: 'center' },
-  closeBtn: {
-    marginHorizontal: 22,
-    marginTop: 6,
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  closeBtnTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  flex: { flex: 1 },
+  page: { flex: 1 },
+  top: { flexDirection: 'row', alignItems: 'flex-start', paddingHorizontal: 18, paddingTop: 10, gap: 12 },
+  year: { flex: 1, color: INK, fontSize: 56, lineHeight: 64, fontWeight: '900', letterSpacing: -1 },
+  close: { padding: 8 },
+  scroll: { padding: 16, paddingTop: 12, maxWidth: 720, width: '100%', alignSelf: 'center' },
+  fiche: {},
+  head: { flexDirection: 'row', gap: 14, alignItems: 'flex-start', justifyContent: 'space-between' },
+  title: { flex: 1, fontSize: 21, lineHeight: 26, fontWeight: '800' },
+  note: { fontSize: 14.5, fontWeight: '600', marginTop: 6 },
+  text: { fontSize: 16, lineHeight: 24, marginTop: 12 },
+  source: { borderTopWidth: 1, marginTop: 16, paddingTop: 10 },
+  license: { fontSize: 13, marginTop: 4 },
+  foot: { paddingHorizontal: 16, paddingTop: 8 },
 });

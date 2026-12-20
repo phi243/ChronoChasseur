@@ -1,18 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import {
-  View, Text, StyleSheet, ScrollView,
-  TouchableOpacity, ActivityIndicator,
-} from 'react-native';
+import { View, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeContext';
 import { useT, useLanguage } from '../i18n/LanguageContext';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { getDatabase } from '../database/init';
 import Heatmap from '../components/Heatmap';
 import ScoreLineChart from '../components/ScoreLineChart';
-import { getCategoryLabel, getCategoryColor } from '../constants/game';
+import { getCategoryLabel, getEraLabel } from '../constants/game';
+import { ERA_LOOKS } from '../constants/eras';
 import EmptyState from '../components/EmptyState';
-import AppIcon, { type IconName } from '../components/AppIcon';
-import { RELATIVE_MODES, modeFilterSql, GALLERY_COLOR } from '../constants/modes';
+import { RELATIVE_MODES, modeFilterSql } from '../constants/modes';
+import { getEraAccuracyFromHistory } from '../services/badgeService';
+import { formatYearSpan } from '../utils/scoring';
+import { Text } from '../ui/Text';
+import { Chip, Heading, Segmented } from '../ui/kit';
 import { useRoute, type RouteProp } from '@react-navigation/native';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 
@@ -24,7 +26,8 @@ import type { RootStackParamList } from '../navigation/AppNavigator';
  *    score, précision = part des écarts ≤ 20 ans, meilleure série) ;
  *  - calendrier d'activité (`event_history.mode`) ;
  *  - évolution du score (30 dernières parties du mode) ;
- *  - répartition des écarts, du vert (exact) au rouge (très loin) ;
+ *  - répartition des écarts, du plus juste au plus loin ;
+ *  - écart moyen par époque ;
  *  - catégories les plus jouées (événements intégrés ET Wikipédia).
  *
  * Les graphiques sont dessinés par l'app (vues + SVG) pour s'adapter à toutes
@@ -40,25 +43,25 @@ const LOCALE_FOR_LANG: Record<string, string> = {
   tr: 'tr-TR',
 };
 
-/** Modes des jeux de frise (mêmes couleurs que sur l'accueil). */
+/** Jeux de dates et de comparaison. */
 const EVENT_MODES = [
-  { key: 'all',        tabKey: 'stats.modeAll',              color: '#5F6B7C' },
-  { key: 'marathon',   tabKey: 'modes.marathon.name',        color: '#188462' },
-  { key: 'sprint',     tabKey: 'modes.sprint.name',          color: '#C64E25' },
-  { key: 'quotidien',  tabKey: 'stats.modeDaily',            color: '#655DBF' },
-  { key: 'expert',     tabKey: 'modes.expert.name',          color: '#B7461F' },
+  { key: 'all', tabKey: 'stats.modeAll' },
+  { key: 'marathon', tabKey: 'modes.marathon.name' },
+  { key: 'sprint', tabKey: 'modes.sprint.name' },
+  { key: 'quotidien', tabKey: 'home.dailyTitle' },
+  { key: 'expert', tabKey: 'modes.expert.name' },
   // Comprend les anciens modes « Thématique », « Siècle ciblé » et « Pays ciblé ».
-  { key: 'libre',      tabKey: 'modes.free.name',            color: '#137863' },
-  { key: 'revision',   tabKey: 'home.modeReview',            color: '#1E6CB9' },
-  { key: 'frise',      tabKey: 'modes.frise.name',           color: '#925F2D' },
-  { key: 'avantapres', tabKey: 'modes.avantApres.name',      color: '#B63C6F' },
+  { key: 'libre', tabKey: 'modes.free.name' },
+  { key: 'revision', tabKey: 'home.modeReview' },
+  { key: 'frise', tabKey: 'modes.frise.name' },
+  { key: 'avantapres', tabKey: 'modes.avantApres.name' },
 ];
 
-/** Modes de la Galerie (statistiques séparées). */
+/** Jeux d'images (statistiques séparées). */
 const IMAGE_MODE_TABS = [
-  { key: 'all_images', tabKey: 'stats.modeAll',        color: GALLERY_COLOR },
-  { key: 'img_epoque', tabKey: 'modes.imgEpoch.name',  color: '#1F7A8C' },
-  { key: 'img_quiz',   tabKey: 'modes.imgQuiz.name',   color: '#9A4F96' },
+  { key: 'all_images', tabKey: 'stats.modeAll' },
+  { key: 'img_epoque', tabKey: 'modes.imgEpoch.name' },
+  { key: 'img_quiz', tabKey: 'modes.imgQuiz.name' },
 ];
 
 /** Modes notés « juste / faux » (taux de réussite plutôt qu'un écart en années). */
@@ -281,6 +284,7 @@ async function loadStats(mode: string): Promise<AggregatedStats> {
 
 export default function StatsScreen() {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const t = useT();
   const { language } = useLanguage();
   const locale = LOCALE_FOR_LANG[language] ?? 'fr-FR';
@@ -297,6 +301,8 @@ export default function StatsScreen() {
   };
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<AggregatedStats>(EMPTY_STATS);
+  const [eras, setEras] = useState<{ era: string; realEcart: number }[]>([]);
+  useEffect(() => { getEraAccuracyFromHistory().then(setEras).catch(() => {}); }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -310,286 +316,147 @@ export default function StatsScreen() {
 
   const isEmpty = stats.totalGames === 0 && stats.totalPlacements === 0;
   const isFilteredEmpty = isEmpty && mode !== allKey;
-  const tileProps = { color: colors.text, dim: colors.textDim, surface: colors.surface, border: colors.border, accent: colors.primary };
+  const tiles = [
+    [stats.totalGames.toLocaleString(locale), t('stats.totalGames')],
+    [stats.totalPlacements.toLocaleString(locale), family === 'images' ? t('end.imagesPlayed') : t('stats.totalPlacements')],
+    [stats.totalGames > 0 ? stats.avgScore.toLocaleString(locale) : '0', family === 'images' ? t('end.avgScorePerImage') : t('end.avgScorePerEvent')],
+    [stats.totalGames > 0 ? stats.bestScore.toLocaleString(locale) : '0', t('stats.bestScore')],
+    [
+      `${stats.accuracyPct} %`,
+      `${stats.isRelative ? t('stats.successRate') : t('stats.accuracy')} (${mode === 'all_images' ? t('stats.imageSuccessHint') : stats.isRelative ? t('stats.successRateHint') : t('stats.accuracyHint')})`,
+    ],
+    [stats.bestStreak.toLocaleString(locale), t('end.bestStreak')],
+  ];
+  const worst = Math.max(1, ...eras.map((e) => e.realEcart));
 
   return (
-    <View style={[styles.safe, { backgroundColor: colors.background }]}>
-      <ScrollView contentContainerStyle={styles.scroll}>
-
-        {/* Jeux de frise / Galerie */}
-        <View style={[styles.segment, { backgroundColor: colors.surface, borderColor: colors.border }]} accessibilityRole="tablist">
-          {(['events', 'images'] as const).map((f) => {
-            const active = f === family;
-            return (
-              <TouchableOpacity
-                key={f}
-                style={[styles.segmentBtn, active && { backgroundColor: f === 'images' ? GALLERY_COLOR : colors.primaryFill }]}
-                onPress={() => switchFamily(f)}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-              >
-                <AppIcon name={f === 'images' ? 'images-outline' : 'git-commit-outline'} size={16} color={active ? '#fff' : colors.textDim} />
-                <Text style={[styles.segmentTxt, { color: active ? '#fff' : colors.text }]}>
-                  {t(f === 'images' ? 'stats.familyImages' : 'stats.familyEvents')}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
-        {/* Filtre par mode : une ligne qui défile (toujours visible, même sans partie). */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipsRow}
-        >
-          {MODES.map((m) => {
-            const active = m.key === mode;
-            return (
-              <TouchableOpacity
-                key={m.key}
-                onPress={() => setMode(m.key)}
-                style={[
-                  styles.chip,
-                  { backgroundColor: active ? m.color : colors.surface, borderColor: active ? m.color : colors.border },
-                ]}
-                activeOpacity={0.75}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-              >
-                <Text style={[styles.chipTxt, { color: active ? '#fff' : colors.text, fontWeight: active ? '700' : '500' }]}>
-                  {t(m.tabKey)}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-
-        {loading ? (
-          <View style={{ paddingVertical: 48 }}>
-            <ActivityIndicator color={colors.primary} />
-          </View>
-        ) : isEmpty ? (
-          <EmptyState
-            icon="stats-chart-outline"
-            title={isFilteredEmpty ? t('stats.emptyModeTitle') : t('stats.emptyTitle')}
-            description={isFilteredEmpty ? t('stats.emptyModeDesc') : t('stats.emptyDesc')}
-            ctaLabel={isFilteredEmpty ? t('stats.seeAllModes') : undefined}
-            onCtaPress={isFilteredEmpty ? () => setMode(allKey) : undefined}
-            accent={colors.primary}
-          />
-        ) : (
-          <>
-            {/* Chiffres clés : 3 rangées de 2 tuiles de même largeur. */}
-            <View style={styles.grid}>
-              <View style={styles.gridRow}>
-                <StatTile icon="game-controller-outline" label={t('stats.totalGames')} value={stats.totalGames.toLocaleString(locale)} {...tileProps} />
-                <StatTile icon="flag-outline" label={family === 'images' ? t('end.imagesPlayed') : t('stats.totalPlacements')} value={stats.totalPlacements.toLocaleString(locale)} {...tileProps} />
-              </View>
-              <View style={styles.gridRow}>
-                <StatTile icon="speedometer-outline" label={family === 'images' ? t('end.avgScorePerImage') : t('end.avgScorePerEvent')} value={stats.totalGames > 0 ? stats.avgScore.toLocaleString(locale) : '—'} {...tileProps} />
-                <StatTile icon="trophy-outline" label={t('stats.bestScore')} value={stats.totalGames > 0 ? stats.bestScore.toLocaleString(locale) : '—'} {...tileProps} />
-              </View>
-              <View style={styles.gridRow}>
-                <StatTile
-                  icon="locate-outline"
-                  label={stats.isRelative ? t('stats.successRate') : t('stats.accuracy')}
-                  hint={mode === 'all_images' ? t('stats.imageSuccessHint') : stats.isRelative ? t('stats.successRateHint') : t('stats.accuracyHint')}
-                  value={`${stats.accuracyPct} %`}
-                  {...tileProps}
-                />
-                <StatTile icon="flame-outline" label={t('end.bestStreak')} value={stats.bestStreak.toLocaleString(locale)} {...tileProps} />
-              </View>
-            </View>
-
-            {/* Calendrier d'activité (filtré par mode). */}
-            <Heatmap mode={mode} />
-
-            {/* Évolution du score */}
-            <Section title={t('stats.scoreEvolution')} subtitle={t('stats.evolutionHint')} colors={colors}>
-              {stats.recentScores.length >= 2 ? (
-                <ScoreLineChart
-                  values={stats.recentScores.map((p) => p.y)}
-                  color={colors.primary}
-                  gridColor={colors.border}
-                  labelColor={colors.textDim}
-                  locale={locale}
-                />
-              ) : (
-                <Text style={[styles.helper, { color: colors.textDim }]}>{t('stats.evolutionEmpty')}</Text>
-              )}
-            </Section>
-
-            {/* Distribution des écarts (sans objet pour les modes relatifs) */}
-            {!stats.isRelative && (
-              <Section title={t('stats.distribution')} subtitle={t('stats.distributionSub')} colors={colors}>
-                <DistributionBars
-                  values={stats.distribution}
-                  labels={ECART_BUCKETS.map((b) => t(b.key))}
-                  text={colors.text}
-                  dim={colors.textDim}
-                  track={colors.border}
-                  locale={locale}
-                />
-              </Section>
-            )}
-
-            {/* Catégories les plus jouées */}
-            <Section title={t('stats.topCategories')} subtitle={t('stats.categoriesHint')} colors={colors}>
-              {stats.topCategories.length > 0 ? (
-                <CategoryBars
-                  items={stats.topCategories}
-                  total={stats.topCategories.reduce((a, c) => a + c.count, 0)}
-                  text={colors.text}
-                  dim={colors.textDim}
-                  track={colors.border}
-                  locale={locale}
-                />
-              ) : (
-                <Text style={[styles.helper, { color: colors.textDim }]}>{t('stats.noData')}</Text>
-              )}
-            </Section>
-          </>
-        )}
+    <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 28 }]}>
+      <Segmented
+        options={[{ key: 'events', label: t('stats.familyEvents') }, { key: 'images', label: t('stats.familyImages') }]}
+        value={family}
+        onChange={switchFamily}
+      />
+      {/* Filtre par jeu (toujours visible, même sans partie). */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.chips}>
+        {MODES.map((m) => <Chip key={m.key} label={t(m.tabKey)} on={m.key === mode} onPress={() => setMode(m.key)} />)}
       </ScrollView>
-    </View>
+
+      {loading ? <ActivityIndicator color={colors.text} style={styles.wait} /> : isEmpty ? (
+        <EmptyState
+          title={isFilteredEmpty ? t('stats.emptyModeTitle') : t('stats.emptyTitle')}
+          ctaLabel={isFilteredEmpty ? t('stats.seeAllModes') : undefined}
+          onCtaPress={isFilteredEmpty ? () => setMode(allKey) : undefined}
+        />
+      ) : (
+        <>
+          <View style={styles.grid}>
+            {tiles.map(([value, label]) => (
+              <View key={label} style={[styles.tile, { backgroundColor: colors.surface }]} accessible>
+                <Text style={[styles.tileVal, { color: colors.text }]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+                <Text style={[styles.tileLbl, { color: colors.text }]}>{label}</Text>
+              </View>
+            ))}
+          </View>
+
+          <Heatmap mode={mode} />
+
+          <Heading style={styles.section} right={t('stats.evolutionHint')}>{t('stats.scoreEvolution')}</Heading>
+          {stats.recentScores.length >= 2 ? (
+            <ScoreLineChart
+              values={stats.recentScores.map((p) => p.y)}
+              color={colors.text}
+              paper={colors.background}
+              gridColor={colors.border}
+              labelColor={colors.text}
+              locale={locale}
+            />
+          ) : <Text style={[styles.body, { color: colors.text }]}>{t('stats.evolutionEmpty')}</Text>}
+
+          {/* Répartition des écarts (sans objet pour les jeux notés juste ou faux). */}
+          {!stats.isRelative && (
+            <>
+              <Heading style={styles.section} right={t('stats.distributionUnit')}>{t('stats.distribution')}</Heading>
+              <DistributionBars values={stats.distribution} labels={ECART_BUCKETS.map((b) => t(b.key))} locale={locale} />
+            </>
+          )}
+
+          {family === 'events' && mode === 'all' && eras.length > 0 && (
+            <>
+              <Heading style={styles.section}>{t('stats.byEra')}</Heading>
+              {ERA_LOOKS.filter((l) => eras.some((e) => e.era === l.key)).map((look) => {
+                const e = eras.find((x) => x.era === look.key)!;
+                return <Bar key={look.key} label={getEraLabel(look.key)} value={formatYearSpan(e.realEcart)} part={e.realEcart / worst} color={look.sky} />;
+              })}
+            </>
+          )}
+
+          {stats.topCategories.length > 0 && (
+            <>
+              <Heading style={styles.section}>{t('stats.topCategories')}</Heading>
+              {stats.topCategories.map((c) => (
+                <Bar key={c.key} label={c.name} value={c.count.toLocaleString(locale)} part={c.count / Math.max(1, stats.topCategories[0].count)} color={colors.text} />
+              ))}
+            </>
+          )}
+        </>
+      )}
+    </ScrollView>
   );
 }
 
-/** Bloc titré, dans une carte aux couleurs de l'app. */
-function Section({
-  title, subtitle, colors, children,
-}: { title: string; subtitle?: string; colors: any; children: React.ReactNode }) {
+/** Barre horizontale, avec son nom et sa valeur au-dessus. */
+function Bar({ label, value, part, color }: { label: string; value: string; part: number; color: string }) {
+  const { colors } = useTheme();
   return (
-    <View style={styles.section}>
-      <Text style={[styles.sectionTitle, { color: colors.textDim }]}>{title}</Text>
-      <View style={[styles.sectionCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        {subtitle ? <Text style={[styles.sectionSub, { color: colors.textDim }]}>{subtitle}</Text> : null}
-        {children}
+    <View style={styles.bar} accessible>
+      <View style={styles.barHead}>
+        <Text style={[styles.barName, { color: colors.text }]} numberOfLines={1}>{label}</Text>
+        <Text style={[styles.barVal, { color: colors.text }]}>{value}</Text>
+      </View>
+      <View style={[styles.track, { backgroundColor: colors.surface }]}>
+        <View style={{ width: `${Math.max(2, Math.round(part * 100))}%`, height: '100%', backgroundColor: color }} />
       </View>
     </View>
   );
 }
 
-function StatTile({
-  icon, label, hint, value, color, dim, surface, border, accent,
-}: {
-  icon: IconName; label: string; hint?: string; value: string;
-  color: string; dim: string; surface: string; border: string; accent: string;
-}) {
-  return (
-    <View style={[styles.tile, { backgroundColor: surface, borderColor: border }]}>
-      <AppIcon name={icon} size={16} color={accent} />
-      <Text style={[styles.tileVal, { color }]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
-      <Text style={[styles.tileLbl, { color: dim }]} numberOfLines={2}>{label}</Text>
-      {hint ? <Text style={[styles.tileHint, { color: dim }]} numberOfLines={1}>{hint}</Text> : null}
-    </View>
-  );
-}
-
-/** Couleur d'une tranche d'écart : du vert (exact) au rouge (très loin). */
-const BUCKET_COLORS = ['#188462', '#3BAF7C', '#8DBF4A', '#E0A23B', '#D8742F', '#C0392B'];
-
-/** Histogramme vertical simple : valeur au-dessus, tranche en dessous. */
-function DistributionBars({
-  values, labels, text, dim, track, locale,
-}: { values: number[]; labels: string[]; text: string; dim: string; track: string; locale: string }) {
+/** Histogramme vertical : valeur au-dessus, tranche d'écart en dessous. */
+function DistributionBars({ values, labels, locale }: { values: number[]; labels: string[]; locale: string }) {
+  const { colors } = useTheme();
   const max = Math.max(1, ...values);
-  const BAR_H = 120;
   return (
-    <View style={styles.distRow}>
+    <View style={styles.dist}>
       {values.map((v, i) => (
-        <View key={i} style={styles.distCol}>
-          <Text style={[styles.distVal, { color: v > 0 ? text : dim }]}>{v.toLocaleString(locale)}</Text>
-          <View style={[styles.distTrack, { height: BAR_H, backgroundColor: track + '55' }]}>
-            <View
-              style={{
-                height: v > 0 ? Math.max(4, (v / max) * BAR_H) : 0,
-                backgroundColor: BUCKET_COLORS[i] ?? BUCKET_COLORS[BUCKET_COLORS.length - 1],
-                borderRadius: 6,
-              }}
-            />
+        <View key={labels[i]} style={styles.distCol} accessible accessibilityLabel={`${labels[i]} : ${v}`}>
+          <Text style={[styles.distTxt, { color: colors.text }]} maxFontSizeMultiplier={1.2}>{v.toLocaleString(locale)}</Text>
+          <View style={[styles.distTrack, { backgroundColor: colors.surface }]}>
+            <View style={{ height: v > 0 ? Math.max(4, (v / max) * 120) : 0, backgroundColor: colors.text }} />
           </View>
-          <Text style={[styles.distLbl, { color: dim }]} numberOfLines={1} adjustsFontSizeToFit>{labels[i]}</Text>
+          <Text style={[styles.distTxt, { color: colors.text }]} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.2}>{labels[i]}</Text>
         </View>
       ))}
     </View>
   );
 }
 
-/** Catégories : barres horizontales avec la couleur de chaque catégorie. */
-function CategoryBars({
-  items, total, text, dim, track, locale,
-}: {
-  items: { key: string; name: string; count: number }[]; total: number;
-  text: string; dim: string; track: string; locale: string;
-}) {
-  const max = Math.max(1, ...items.map((c) => c.count));
-  return (
-    <View style={{ gap: 12 }}>
-      {items.map((c) => {
-        const color = getCategoryColor(c.key);
-        const pct = total > 0 ? Math.round((c.count / total) * 100) : 0;
-        return (
-          <View key={c.key}>
-            <View style={styles.catHead}>
-              <View style={[styles.catDot, { backgroundColor: color }]} />
-              <Text style={[styles.catName, { color: text }]} numberOfLines={1}>{c.name}</Text>
-              <Text style={[styles.catCount, { color: dim }]}>
-                {c.count.toLocaleString(locale)} · {pct} %
-              </Text>
-            </View>
-            <View style={[styles.catTrack, { backgroundColor: track + '66' }]}>
-              <View style={{ width: `${(c.count / max) * 100}%`, height: '100%', borderRadius: 4, backgroundColor: color }} />
-            </View>
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  scroll: { paddingBottom: 32, width: '100%', maxWidth: 720, alignSelf: 'center' },
-  segment: { flexDirection: 'row', marginHorizontal: 16, marginTop: 14, borderRadius: 12, borderWidth: 1, padding: 4, gap: 4 },
-  segmentBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 9, paddingVertical: 9 },
-  segmentTxt: { fontSize: 13, fontWeight: '700' },
-  chipsRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 14 },
-  chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1 },
-  chipTxt: { fontSize: 13 },
-
-  grid: { paddingHorizontal: 16, gap: 10 },
-  gridRow: { flexDirection: 'row', gap: 10 },
-  tile: {
-    flex: 1, borderRadius: 14, borderWidth: 1,
-    paddingVertical: 12, paddingHorizontal: 10, alignItems: 'center',
-  },
-  tileVal: { fontSize: 24, fontWeight: '800', marginTop: 4 },
-  tileLbl: {
-    fontSize: 10, fontWeight: '700', marginTop: 2,
-    textTransform: 'uppercase', letterSpacing: 0.6, textAlign: 'center',
-  },
-  tileHint: { fontSize: 10, marginTop: 2 },
-
-  section: { marginTop: 22, paddingHorizontal: 16 },
-  sectionTitle: {
-    paddingBottom: 8, fontSize: 11, fontWeight: '700',
-    letterSpacing: 0.8, textTransform: 'uppercase',
-  },
-  sectionCard: { borderRadius: 14, borderWidth: 1, padding: 14, overflow: 'hidden' },
-  sectionSub: { fontSize: 12, marginBottom: 12 },
-  helper: { fontSize: 13, fontStyle: 'italic', paddingVertical: 12, textAlign: 'center' },
-
-  distRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  distCol: { flex: 1, alignItems: 'center' },
-  distVal: { fontSize: 12, fontWeight: '700', marginBottom: 4 },
-  distTrack: { width: '100%', borderRadius: 6, justifyContent: 'flex-end', overflow: 'hidden' },
-  distLbl: { fontSize: 11, marginTop: 6, fontWeight: '600' },
-
-  catHead: { flexDirection: 'row', alignItems: 'center', marginBottom: 6, gap: 8 },
-  catDot: { width: 10, height: 10, borderRadius: 5 },
-  catName: { flex: 1, fontSize: 14, fontWeight: '600' },
-  catCount: { fontSize: 12, fontWeight: '600' },
-  catTrack: { height: 8, borderRadius: 4, overflow: 'hidden' },
+  scroll: { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 8 },
+  bleed: { marginHorizontal: -18 },
+  chips: { gap: 8, paddingHorizontal: 18, paddingVertical: 12 },
+  wait: { marginTop: 48 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tile: { width: '48%', flexGrow: 1, borderRadius: 4, paddingHorizontal: 13, paddingVertical: 11 },
+  tileVal: { fontSize: 28, lineHeight: 34, fontWeight: '900' },
+  tileLbl: { fontSize: 14, lineHeight: 18 },
+  section: { marginTop: 30, marginBottom: 12 },
+  body: { fontSize: 15.5, lineHeight: 22 },
+  bar: { marginBottom: 12 },
+  barHead: { flexDirection: 'row', justifyContent: 'space-between', gap: 10, marginBottom: 5 },
+  barName: { fontSize: 15.5, fontWeight: '600', flexShrink: 1 },
+  barVal: { fontSize: 15.5, fontWeight: '700' },
+  track: { height: 14, borderRadius: 2, overflow: 'hidden' },
+  dist: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  distCol: { flex: 1, alignItems: 'center', gap: 5 },
+  distTrack: { width: '100%', height: 120, borderRadius: 2, justifyContent: 'flex-end', overflow: 'hidden' },
+  distTxt: { fontSize: 13.5, fontWeight: '600' },
 });

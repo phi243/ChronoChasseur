@@ -1,18 +1,24 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, StatusBar } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { View, StyleSheet, ActivityIndicator } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme } from '../theme/ThemeContext';
 import { useT, useLanguage } from '../i18n/LanguageContext';
 import { useDialog } from '../components/AppDialog';
-import AppIcon from '../components/AppIcon';
+import EmptyState from '../components/EmptyState';
+import ModeHeader from '../components/ModeHeader';
+import DuelEnd from '../components/DuelEnd';
 import PairBoard from '../components/PairBoard';
 import FriseBoard, { type FriseCard } from '../components/FriseBoard';
 import { getEventPool, recordEventHistory, type EventData } from '../utils/events';
 import { buildDuoPairs, olderIndex } from '../utils/pairs';
 import { formatYear } from '../constants/game';
 import { modeInfo } from '../constants/modes';
+import { FAMILY, INK, PLAYER_INK } from '../constants/eras';
+import { Text } from '../ui/Text';
+import GameFrame from '../ui/GameFrame';
+import Versus from '../ui/Versus';
+import { Button } from '../ui/kit';
 import { play as playSound } from '../services/soundService';
 import { hapticResult, hapticTap } from '../utils/modeRuntime';
 import type { WikiLang } from '../services/wikiEventsService';
@@ -34,14 +40,12 @@ import { cleanFilters, withFilterLabel } from '../utils/gameFilters';
 type Props = NativeStackScreenProps<RootStackParamList, 'DuoLocal'>;
 type Player = 1 | 2;
 
-const P1_COLOR = '#188462';
-const P2_COLOR = '#C64E25';
 const AA_ROUNDS = 8;
 const FRISE_CARDS = 12;
 const AA_POINTS = 100;
 
 export default function DuoLocalScreen({ route, navigation }: Props) {
-  const { colors, theme, accent } = useTheme();
+  const { colors } = useTheme();
   const t = useT();
   const dialog = useDialog();
   const { language } = useLanguage();
@@ -69,7 +73,7 @@ export default function DuoLocalScreen({ route, navigation }: Props) {
   const leavingRef = useRef(false);
   const totalTurns = mode === 'avantapres' ? pairs.length : Math.min(FRISE_CARDS, deck.length);
   const player: Player = (turn % 2 === 0 ? 1 : 2);
-  const pColor = (p: Player) => (p === 1 ? P1_COLOR : P2_COLOR);
+  const pColor = (p: Player) => PLAYER_INK[p - 1];
   const pName = (p: Player) => t(p === 1 ? 'duel.player1' : 'duel.player2');
 
   // ----- Chargement -----
@@ -176,67 +180,32 @@ export default function DuoLocalScreen({ route, navigation }: Props) {
 
   // ----- Rendu -----
   if (loading) {
-    return (
-      <SafeAreaView style={[styles.safe, styles.center, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={info.color} />
-      </SafeAreaView>
-    );
+    return <View style={[styles.center, { backgroundColor: colors.background }]}><ActivityIndicator size="large" color={colors.text} /></View>;
   }
   if (totalTurns < 2) {
     return (
-      <SafeAreaView style={[styles.safe, styles.center, { backgroundColor: colors.background, padding: 32 }]}>
-        <AppIcon name="cloud-download-outline" size={44} color={info.color} />
-        <Text style={[styles.emptyTitle, { color: colors.text }]}>{t('avantApres.emptyTitle')}</Text>
-        <Text style={[styles.emptyBody, { color: colors.textDim }]}>{t('avantApres.emptyBody')}</Text>
-        <TouchableOpacity style={[styles.bigBtn, { backgroundColor: info.color }]} onPress={() => { leavingRef.current = true; navigation.goBack(); }} accessibilityRole="button">
-          <Text style={styles.bigBtnTxt}>{t('common.back')}</Text>
-        </TouchableOpacity>
-      </SafeAreaView>
+      <View style={[styles.flex, { backgroundColor: colors.background }]}>
+        <EmptyState
+          title={t('avantApres.emptyTitle')}
+          description={t('avantApres.emptyBody')}
+          ctaLabel={t('common.back')}
+          onCtaPress={() => { leavingRef.current = true; navigation.goBack(); }}
+        />
+      </View>
     );
   }
 
   if (finished) {
-    const winner: Player | null = scores[0] > scores[1] ? 1 : scores[1] > scores[0] ? 2 : null;
+    const detail = (n: 0 | 1) => t(mode === 'avantapres' ? 'duo.correctPairs' : 'duo.correctCards', { n: correct[n], total: Math.ceil(totalTurns / 2) });
     return (
-      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-        <View style={[styles.center, { flex: 1, padding: 24 }]}>
-          <Text style={[styles.overline, { color: accent(info.color) }]}>{modeLabel.toUpperCase()}</Text>
-          <Text style={[styles.finalTitle, { color: colors.text }]}>
-            {winner ? t('duel.wins', { player: pName(winner) }) : t('duel.tie')}
-          </Text>
-          <View style={{ width: '100%', gap: 12, marginBottom: 28 }}>
-            {([1, 2] as const).map((n) => (
-              <View key={n} style={[styles.finalCard, {
-                backgroundColor: colors.surface, borderColor: winner === n ? pColor(n) : colors.border,
-                borderWidth: winner === n ? 2 : 1,
-              }]}>
-                <View>
-                  <Text style={{ fontSize: 15, fontWeight: '700', color: colors.text }}>{pName(n)}</Text>
-                  <Text style={{ fontSize: 12, color: colors.textDim, marginTop: 2 }}>
-                    {t(mode === 'avantapres' ? 'duo.correctPairs' : 'duo.correctCards', { n: correct[n - 1], total: Math.ceil(totalTurns / 2) })}
-                  </Text>
-                </View>
-                <Text style={{ fontSize: 22, fontWeight: '800', color: pColor(n) }}>
-                  {scores[n - 1].toLocaleString()} {t('multiplayer.game.ptsSuffix')}
-                </Text>
-              </View>
-            ))}
-          </View>
-          <TouchableOpacity style={[styles.bigBtn, { backgroundColor: info.color, width: '100%' }]} onPress={() => navigation.replace('DuoLocal', { mode, filters })} accessibilityRole="button">
-            <View style={styles.rowCenter}>
-              <AppIcon name="refresh" size={18} color="#fff" />
-              <Text style={styles.bigBtnTxt}>{t('duel.replay')}</Text>
-            </View>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.bigBtn, styles.ghostBtn, { borderColor: colors.border, backgroundColor: colors.surface, width: '100%' }]}
-            onPress={() => navigation.popToTop()}
-            accessibilityRole="button"
-          >
-            <Text style={[styles.bigBtnTxt, { color: colors.text }]}>{t('pause.home')}</Text>
-          </TouchableOpacity>
-        </View>
-      </SafeAreaView>
+      <DuelEnd
+        tint={FAMILY.compare}
+        label={modeLabel}
+        scores={scores}
+        details={[detail(0), detail(1)]}
+        onReplay={() => navigation.replace('DuoLocal', { mode, filters })}
+        onHome={() => navigation.popToTop()}
+      />
     );
   }
 
@@ -247,42 +216,23 @@ export default function DuoLocalScreen({ route, navigation }: Props) {
   const isLast = turn + 1 >= totalTurns;
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
-      <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
-
-      {/* Scores : le joueur dont c'est le tour est encadré */}
-      <View style={[styles.header, { borderBottomColor: info.color }]}>
-        {([1, 2] as const).map((n) => (
-          <View
-            key={n}
-            style={[styles.playerBadge, {
-              borderColor: player === n ? pColor(n) : colors.border,
-              backgroundColor: player === n ? pColor(n) + '18' : 'transparent',
-              alignItems: n === 1 ? 'flex-start' : 'flex-end',
-            }]}
-          >
-            <Text style={[styles.playerScore, { color: pColor(n) }]}>{scores[n - 1].toLocaleString()}</Text>
-            <Text style={[styles.playerLabel, { color: colors.textDim }]}>{t(n === 1 ? 'duel.p1Short' : 'duel.p2Short')}</Text>
-          </View>
-        )).reduce<React.ReactNode[]>((acc, el, i) => {
-          if (i === 1) {
-            acc.push(
-              <View key="mid" style={{ alignItems: 'center', flex: 1 }}>
-                <Text style={[styles.modeTxt, { color: accent(info.color) }]} numberOfLines={1}>{modeLabel.toUpperCase()}</Text>
-                <Text style={{ color: colors.text, fontSize: 16, fontWeight: '700' }}>{t('duel.round', { n: round, total: rounds })}</Text>
-              </View>,
-            );
-          }
-          acc.push(el);
-          return acc;
-        }, [])}
-      </View>
-
+    <GameFrame
+      tint={FAMILY.compare}
+      header={(
+        <>
+          <ModeHeader
+            label={modeLabel}
+            onQuit={() => navigation.goBack()}
+            center={<Text style={styles.round} maxFontSizeMultiplier={1.25}>{t('duel.round', { n: round, total: rounds })}</Text>}
+          />
+          <Versus
+            left={{ name: pName(1), score: scores[0], active: player === 1 }}
+            right={{ name: pName(2), score: scores[1], active: player === 2 }}
+          />
+        </>
+      )}
+    >
       <View style={styles.body}>
-        <View style={[styles.turnPill, { backgroundColor: pColor(player) }]}>
-          <Text style={styles.turnTxt}>{t('duel.turnOf', { player: pName(player) })}</Text>
-        </View>
-
         {mode === 'avantapres' && pairs[turn] && (
           <>
             <Text style={[styles.question, { color: colors.text }]}>{t('avantApres.question')}</Text>
@@ -294,7 +244,6 @@ export default function DuoLocalScreen({ route, navigation }: Props) {
           <FriseBoard
             placed={placed}
             current={deck[turn] ?? null}
-            color={pColor(player)}
             onPlace={placeCard}
             reveal={reveal ? {
               ok: reveal.ok,
@@ -307,36 +256,17 @@ export default function DuoLocalScreen({ route, navigation }: Props) {
         )}
 
         {answered && (
-          <TouchableOpacity style={[styles.bigBtn, { backgroundColor: isLast ? info.color : pColor(nextPlayer) }]} onPress={nextTurn} accessibilityRole="button">
-            <Text style={styles.bigBtnTxt}>
-              {isLast ? t('game.seeResults') : t('duo.handTo', { player: pName(nextPlayer) })}
-            </Text>
-          </TouchableOpacity>
+          <Button big label={isLast ? t('game.seeResults') : t('duo.handTo', { player: pName(nextPlayer) })} onPress={nextTurn} />
         )}
       </View>
-    </SafeAreaView>
+    </GameFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  center: { justifyContent: 'center', alignItems: 'center' },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 2, gap: 8 },
-  playerBadge: { borderWidth: 1.5, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6, minWidth: 84 },
-  playerScore: { fontSize: 18, fontWeight: '800' },
-  playerLabel: { fontSize: 10, fontWeight: '600', letterSpacing: 0.6, marginTop: 2 },
-  modeTxt: { fontSize: 10, fontWeight: '800', letterSpacing: 0.6 },
-  body: { flex: 1, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10, gap: 10, width: '100%', maxWidth: 620, alignSelf: 'center' },
-  turnPill: { alignSelf: 'center', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5 },
-  turnTxt: { color: '#fff', fontWeight: '800', fontSize: 13 },
-  question: { fontSize: 17, fontWeight: '800', textAlign: 'center' },
-  rowCenter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  bigBtn: { borderRadius: 12, paddingVertical: 14, alignItems: 'center', paddingHorizontal: 16 },
-  ghostBtn: { borderWidth: 1, marginTop: 10 },
-  bigBtnTxt: { color: '#fff', fontWeight: '800', fontSize: 15 },
-  overline: { fontSize: 12, fontWeight: '800', letterSpacing: 1, marginBottom: 6 },
-  finalTitle: { fontSize: 24, fontWeight: '800', marginBottom: 22, textAlign: 'center' },
-  finalCard: { borderRadius: 12, padding: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  emptyTitle: { fontSize: 18, fontWeight: '800', marginTop: 14, textAlign: 'center' },
-  emptyBody: { fontSize: 14, lineHeight: 20, marginTop: 8, marginBottom: 20, textAlign: 'center' },
+  flex: { flex: 1 },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  body: { flex: 1, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, gap: 10, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  round: { color: INK, fontSize: 16, fontWeight: '700' },
+  question: { fontSize: 19, lineHeight: 24, fontWeight: '800' },
 });

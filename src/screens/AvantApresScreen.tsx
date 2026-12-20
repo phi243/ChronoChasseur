@@ -1,19 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, StatusBar, BackHandler,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { View, StyleSheet, ActivityIndicator, BackHandler } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme } from '../theme/ThemeContext';
 import { useT, useLanguage } from '../i18n/LanguageContext';
 import { useDialog } from '../components/AppDialog';
 import ModeHeader from '../components/ModeHeader';
-import AppIcon from '../components/AppIcon';
+import EmptyState from '../components/EmptyState';
 import PairBoard from '../components/PairBoard';
 import { getEventPool, recordEventHistory, type EventData } from '../utils/events';
 import { getEraLabel } from '../constants/game';
-import { modeInfo } from '../constants/modes';
+import { FAMILY, INK, eraLook } from '../constants/eras';
+import { Text } from '../ui/Text';
+import GameFrame from '../ui/GameFrame';
+import { Button } from '../ui/kit';
 import { getStage, starsForPairs, CHAPTERS } from '../services/campaignService';
 import { addExperience } from '../services/levelService';
 import { play as playSound } from '../services/soundService';
@@ -52,7 +52,7 @@ const LEVELS = PAIR_LEVELS;
 const LEVEL_EVERY = 4;
 
 export default function AvantApresScreen({ route, navigation }: Props) {
-  const { colors, theme } = useTheme();
+  const { colors } = useTheme();
   const t = useT();
   const dialog = useDialog();
   const { language } = useLanguage();
@@ -65,9 +65,7 @@ export default function AvantApresScreen({ route, navigation }: Props) {
   usePracticeTour('practice.avantapres', practice);
   // Partie « À la carte » : un thème, un siècle ou un pays (jamais pour une étape).
   const filters = useMemo(() => (stage ? {} : cleanFilters(route.params?.filters)), [stage, route.params?.filters]);
-  const color = isStage
-    ? CHAPTERS.find((c) => c.key === stage!.chapter)?.color ?? modeInfo('avantapres').color
-    : modeInfo('avantapres').color;
+  const tint = stage ? eraLook(stage.chapter).sky : FAMILY.compare;
 
   const [pool, setPool] = useState<EventData[] | null>(null);
   const [pair, setPair] = useState<[EventData, EventData] | null>(null);
@@ -249,7 +247,6 @@ export default function AvantApresScreen({ route, navigation }: Props) {
   const onQuit = useCallback(async () => {
     pausedRef.current = true;
     const ok = await dialog.confirm({
-      icon: 'exit-outline',
       title: t('common.quit'),
       message: isStage ? t('avantApres.quitStage') : t('avantApres.quitFree'),
       confirmText: t('common.quit'),
@@ -265,41 +262,15 @@ export default function AvantApresScreen({ route, navigation }: Props) {
     return () => sub.remove();
   }, [onQuit]);
 
-  const headerCenter = useMemo(() => {
-    if (!timed) {
-      const count = isStage ? stage!.count : PRACTICE_ROUNDS.avantapres;
-      return (
-        <Text style={[styles.progress, { color: colors.text }]}>
-          {Math.min(answered + (chosen === null ? 1 : 0), count)} / {count}
-        </Text>
-      );
-    }
-    const urgent = timeLeft <= 10;
-    return (
-      <View style={[styles.timer, { backgroundColor: urgent ? '#C0392B' : '#1B2A44' }]}>
-        <Text style={styles.timerTxt}>{`${Math.floor(Math.max(0, timeLeft) / 60)}:${String(Math.max(0, timeLeft) % 60).padStart(2, '0')}`}</Text>
-      </View>
-    );
-  }, [timed, isStage, answered, chosen, stage, timeLeft, colors.text]);
-
   // ----- Rendu -----
   if (!pool || (pool.length >= 6 && !pair)) {
-    return (
-      <SafeAreaView style={[styles.safe, styles.centerAll, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={color} />
-      </SafeAreaView>
-    );
+    return <View style={[styles.center, { backgroundColor: colors.background }]}><ActivityIndicator size="large" color={colors.text} /></View>;
   }
   if (pool.length < 6 || !pair) {
     return (
-      <SafeAreaView style={[styles.safe, styles.centerAll, { backgroundColor: colors.background, padding: 32 }]}>
-        <AppIcon name="cloud-download-outline" size={44} color={color} />
-        <Text style={[styles.emptyTitle, { color: colors.text }]}>{t('avantApres.emptyTitle')}</Text>
-        <Text style={[styles.emptyBody, { color: colors.textDim }]}>{t('avantApres.emptyBody')}</Text>
-        <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: color }]} onPress={() => navigation.goBack()} accessibilityRole="button">
-          <Text style={styles.primaryTxt}>{t('common.back')}</Text>
-        </TouchableOpacity>
-      </SafeAreaView>
+      <View style={[styles.flex, { backgroundColor: colors.background }]}>
+        <EmptyState title={t('avantApres.emptyTitle')} description={t('avantApres.emptyBody')} ctaLabel={t('common.back')} onCtaPress={() => navigation.goBack()} />
+      </View>
     );
   }
 
@@ -312,95 +283,75 @@ export default function AvantApresScreen({ route, navigation }: Props) {
       ? `${t('tutorial.practiceLabel')} · ${t('modes.avantApres.name')}`
       : withFilterLabel(t('modes.avantApres.name'), filters, t);
 
-  return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
-      <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
-      <ModeHeader color={color} label={label} onQuit={onQuit} center={headerCenter} score={score} />
+  const count = stage ? stage.count : PRACTICE_ROUNDS.avantapres;
+  const left = Math.max(0, timeLeft);
+  const center = timed ? (
+    <View style={[styles.timer, left <= 10 && styles.timerUrgent]} accessible accessibilityLabel={t('game.timeLeft', { n: left })}>
+      <Text style={styles.timerTxt} maxFontSizeMultiplier={1.2}>{`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}</Text>
+    </View>
+  ) : (
+    <Text style={styles.progress} maxFontSizeMultiplier={1.25}>{Math.min(answered + (chosen === null ? 1 : 0), count)} / {count}</Text>
+  );
 
+  return (
+    <GameFrame tint={tint} header={<ModeHeader label={label} onQuit={onQuit} center={center} score={score} />}>
       <View style={styles.body}>
-        <View style={styles.questionRow}>
+        <View style={styles.ask}>
           <Text style={[styles.question, { color: colors.text }]}>{t('avantApres.question')}</Text>
           {!isStage && (
-            <View style={styles.levelRow}>
-              {LEVELS.map((_, i) => (
-                <View key={i} style={[styles.levelDot, { backgroundColor: i <= level ? color : colors.border }]} />
-              ))}
-              <Text style={[styles.levelTxt, { color: colors.textDim }]}>
-                {t('avantApres.level', { n: level + 1 })}
-              </Text>
+            <View style={styles.levels} accessible accessibilityLabel={t('avantApres.level', { n: level + 1 })}>
+              {LEVELS.map((_, i) => <View key={i} style={[styles.level, { backgroundColor: i <= level ? colors.text : colors.border }]} />)}
             </View>
           )}
         </View>
 
-        <TutorialTarget id="aa.pair" style={styles.pairWrap}>
+        <TutorialTarget id="aa.pair" style={styles.flex}>
           <PairBoard pair={pair} chosen={chosen} onAnswer={answer} />
         </TutorialTarget>
 
         <TutorialTarget id="aa.footer" style={styles.footer}>
           {revealed ? (
             <>
-              <Text style={[styles.feedback, { color: wasRight ? colors.success : colors.danger }]}>
-                {wasRight
-                  ? t('avantApres.right', { n: lastPoints ?? 0 })
-                  : t('avantApres.wrong', { gap: Math.abs(pair[0].year - pair[1].year) })}
-              </Text>
-              {timed && (
-                <Text style={[styles.timeNote, { color: colors.textDim }]}>
-                  {wasRight && timeBonus ? t('avantApres.timeBack', { n: timeBonus }) : t('avantApres.timeLost', { n: WRONG_PENALTY })}
+              <View style={styles.flex}>
+                <Text style={[styles.feedback, { color: wasRight ? colors.success : colors.danger }]}>
+                  {wasRight
+                    ? t('avantApres.right', { n: lastPoints ?? 0 })
+                    : t('avantApres.wrong', { gap: Math.abs(pair[0].year - pair[1].year) })}
                 </Text>
-              )}
-              <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: color }]} onPress={() => goNext()} accessibilityRole="button">
-                <Text style={styles.primaryTxt}>
-                  {isStage && answered >= stage!.count ? t('avantApres.seeResult') : t('common.next')}
-                </Text>
-              </TouchableOpacity>
+                {timed && (
+                  <Text style={[styles.small, { color: colors.text }]}>
+                    {wasRight && timeBonus ? t('avantApres.timeBack', { n: timeBonus }) : t('avantApres.timeLost', { n: WRONG_PENALTY })}
+                  </Text>
+                )}
+              </View>
+              <Button big label={isStage && answered >= stage!.count ? t('avantApres.seeResult') : t('common.next')} onPress={() => goNext()} />
             </>
           ) : (
-            <View style={styles.streakRow}>
-              {streak >= 2 && <AppIcon name="flame" size={16} color="#E07B24" />}
-              <Text style={[styles.streakTxt, { color: colors.textDim }]}>
-                {isStage
-                  ? t('avantApres.stageProgress', { n: correctCount })
-                  : streak >= 2 ? t('avantApres.streak', { n: streak }) : t('avantApres.hint')}
-              </Text>
-            </View>
+            <Text style={[styles.small, { color: colors.text }]}>
+              {isStage
+                ? t('avantApres.stageProgress', { n: correctCount })
+                : streak >= 2 ? t('avantApres.streak', { n: streak }) : ''}
+            </Text>
           )}
         </TutorialTarget>
       </View>
-    </SafeAreaView>
+    </GameFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  centerAll: { justifyContent: 'center', alignItems: 'center' },
-  body: { flex: 1, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, gap: 12, width: '100%', maxWidth: 620, alignSelf: 'center' },
-  questionRow: { alignItems: 'center', gap: 6 },
-  question: { fontSize: 18, fontWeight: '800', textAlign: 'center' },
-  levelRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  levelDot: { width: 16, height: 5, borderRadius: 3 },
-  levelTxt: { fontSize: 11, fontWeight: '600', marginLeft: 4 },
-  card: { flex: 1, borderRadius: 16, padding: 14, gap: 8, justifyContent: 'flex-start' },
-  cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  catPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, borderWidth: 1 },
-  catTxt: { fontSize: 9, fontWeight: '700', letterSpacing: 0.5 },
-  yearBadge: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4 },
-  yearTxt: { fontSize: 15, fontWeight: '800' },
-  title: { fontSize: 16, fontWeight: '700', lineHeight: 21 },
-  desc: { fontSize: 13, lineHeight: 18 },
-  firstTag: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 'auto' },
-  firstTagTxt: { fontSize: 13, fontWeight: '700' },
-  footer: { minHeight: 92, alignItems: 'center', justifyContent: 'center', gap: 8 },
-  pairWrap: { flex: 1 },
-  feedback: { fontSize: 15, fontWeight: '700', textAlign: 'center' },
-  streakRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  timeNote: { fontSize: 13, fontWeight: '700', textAlign: 'center', marginTop: -4 },
-  streakTxt: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
-  primaryBtn: { borderRadius: 12, paddingVertical: 13, paddingHorizontal: 36, alignItems: 'center', minWidth: 200 },
-  primaryTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
-  progress: { fontSize: 18, fontWeight: '800' },
-  timer: { borderRadius: 999, paddingHorizontal: 16, paddingVertical: 6 },
-  timerTxt: { color: '#fff', fontSize: 18, fontWeight: '800' },
-  emptyTitle: { fontSize: 18, fontWeight: '800', marginTop: 14, textAlign: 'center' },
-  emptyBody: { fontSize: 14, lineHeight: 20, marginTop: 8, marginBottom: 20, textAlign: 'center' },
+  flex: { flex: 1 },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  body: { flex: 1, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, gap: 10, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  ask: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  question: { fontSize: 19, lineHeight: 24, fontWeight: '800', flexShrink: 1 },
+  levels: { flexDirection: 'row', gap: 3 },
+  level: { width: 16, height: 9 },
+  footer: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  feedback: { fontSize: 17, fontWeight: '800' },
+  small: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
+  timer: { backgroundColor: INK, borderRadius: 4, paddingHorizontal: 12, paddingVertical: 3 },
+  timerUrgent: { backgroundColor: '#B92C1C' },
+  timerTxt: { color: '#FFFFFF', fontSize: 22, fontWeight: '800' },
+  progress: { color: INK, fontSize: 17, fontWeight: '700' },
 });

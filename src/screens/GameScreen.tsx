@@ -1,24 +1,28 @@
-import React, { useRef, useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, StatusBar, ActivityIndicator, useWindowDimensions } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
+import { View, StyleSheet, StatusBar, ActivityIndicator, BackHandler, ScrollView } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import Slider from '@react-native-community/slider';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList, GameFilters } from '../navigation/AppNavigator';
-import Timeline, { TimelineHandle } from '../components/Timeline';
-import DraggableEventCard from '../components/DraggableEventCard';
-import ScorePopup from '../components/ScorePopup';
+import Panorama, { MARK_GUESS, MARK_TRUTH } from '../ui/Panorama';
+import EventFiche from '../ui/EventFiche';
+import { Text } from '../ui/Text';
+import Glyph from '../ui/Glyph';
+import Sheet from '../ui/Modal';
+import { Button, Lives } from '../ui/kit';
+import ModeHeader from '../components/ModeHeader';
+import ResultFiche from '../components/ResultFiche';
+import EmptyState from '../components/EmptyState';
 import EventDetailModal from '../components/EventDetailModal';
 import PauseModal from '../components/PauseModal';
 import ConfettiOverlay from '../components/ConfettiOverlay';
-import DateInputModal from '../components/DateInputModal';
 import { saveSession, getBestScore } from '../database/sessions';
 import {
   getRandomEvent, getRandomEventForCountry, recordEventHistory, EventData,
 } from '../utils/events';
 import {
   calculateScore, applyStreakMultiplier, applyHintPenalty, applySpeedBonus,
-  getScoreColor, getScoreLabel, getStreakMultiplier, HintType,
+  getScoreLabel, getStreakMultiplier, HintType,
   STREAK_MAX_ECART, STREAK_BONUS_1, ERROR_ECART, MARATHON_LIVES, EXPERT_MULTIPLIER, effectiveEcart,
 } from '../utils/scoring';
 import {
@@ -28,7 +32,8 @@ import { getDailyProgress, saveDailyProgress, clearDailyProgress } from '../serv
 import { localDateString } from '../utils/date';
 import type { WikiLang } from '../services/wikiEventsService';
 import { useTheme } from '../theme/ThemeContext';
-import { START_YEAR, END_YEAR, formatYear } from '../constants/game';
+import { formatYear, getEraLabel } from '../constants/game';
+import { INK, eraLookAt } from '../constants/eras';
 import { addExperience } from '../services/levelService';
 import { checkAndUnlockBadges } from '../services/badgeService';
 import { scheduleCloudBackup } from '../services/cloudSyncService';
@@ -40,10 +45,8 @@ import { play as playSound } from '../services/soundService';
 import { getCountryLabelTranslated } from '../utils/country';
 import { useT, useLanguage } from '../i18n/LanguageContext';
 
-import AppIcon, { IconBadge } from '../components/AppIcon';
-import { getStage, starsForPlacement, placementLimits, CHAPTERS } from '../services/campaignService';
+import { getStage, starsForPlacement, placementLimits } from '../services/campaignService';
 import { finishStage } from '../utils/modeRuntime';
-import { getEraLabel } from '../constants/game';
 import { LEGACY_FILTER_MODES, sessionModeKey, withFilterLabel } from '../utils/gameFilters';
 import { TutorialTarget, useTutorial, usePracticeTour } from '../tutorial/TutorialContext';
 import { PRACTICE_ROUNDS } from '../tutorial/tours';
@@ -56,22 +59,21 @@ interface ModeCfg {
   /** Nombre d'erreurs autorisées (null = illimité). */
   lives: number | null;
   labelKey: string;
-  color: string;
   noHint?: boolean;
   noCategory?: boolean;
   scoreMultiplier?: number;
 }
 
 const MODE_CONFIG: Record<string, ModeCfg> = {
-  marathon:   { maxEvents: Infinity, timerSec: null, lives: MARATHON_LIVES, labelKey: 'modes.marathon.name',        color: '#188462' },
-  sprint:     { maxEvents: Infinity, timerSec: 90,   lives: null, labelKey: 'modes.sprint.name',          color: '#C64E25' },
-  quotidien:  { maxEvents: 7,        timerSec: null, lives: null, labelKey: 'modes.daily.name',           color: '#655DBF' },
-  expert:     { maxEvents: Infinity, timerSec: null, lives: MARATHON_LIVES, labelKey: 'modes.expert.name', color: '#B7461F', noHint: true, noCategory: true, scoreMultiplier: EXPERT_MULTIPLIER },
+  marathon:   { maxEvents: Infinity, timerSec: null, lives: MARATHON_LIVES, labelKey: 'modes.marathon.name' },
+  sprint:     { maxEvents: Infinity, timerSec: 90,   lives: null, labelKey: 'modes.sprint.name' },
+  quotidien:  { maxEvents: 7,        timerSec: null, lives: null, labelKey: 'modes.daily.name' },
+  expert:     { maxEvents: Infinity, timerSec: null, lives: MARATHON_LIVES, labelKey: 'modes.expert.name', noHint: true, noCategory: true, scoreMultiplier: EXPERT_MULTIPLIER },
   // Entraînement libre : sans vies ni chrono (anciens modes « Thématique », « Siècle ciblé », « Pays ciblé »).
-  libre:      { maxEvents: Infinity, timerSec: null, lives: null, labelKey: 'modes.free.name',             color: '#137863' },
-  revision:   { maxEvents: 20,       timerSec: null, lives: null, labelKey: 'home.modeReview',            color: '#1E6CB9' },
+  libre:      { maxEvents: Infinity, timerSec: null, lives: null, labelKey: 'modes.free.name' },
+  revision:   { maxEvents: 20,       timerSec: null, lives: null, labelKey: 'home.modeReview' },
   // Étapes « Reconnaissance » / « Le Gardien » de la campagne (réglées par l'étape).
-  campagne:   { maxEvents: 5,        timerSec: null, lives: null, labelKey: 'modes.campaign.name',        color: '#376DA2' },
+  campagne:   { maxEvents: 5,        timerSec: null, lives: null, labelKey: 'modes.campaign.name' },
 };
 
 function formatTime(sec: number) { return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; }
@@ -95,10 +97,14 @@ function playRevealSound(ecart: number) {
   else playSound('click');
 }
 
+/** Le panorama s'ouvre au milieu de l'histoire. */
+const START_AT = 1000;
+
 type EmptyReason = 'country' | 'generic' | 'review' | 'daily' | 'dailyDone';
 
 export default function GameScreen({ route, navigation }: Props) {
-  const { colors, theme, accent } = useTheme();
+  const { colors, theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const t = useT();
   const { language } = useLanguage();
   const lang = language as WikiLang;
@@ -127,14 +133,11 @@ export default function GameScreen({ route, navigation }: Props) {
     ? {
         ...baseConfig,
         maxEvents: stage.count,
-        color: CHAPTERS.find((c) => c.key === stage.chapter)?.color ?? baseConfig.color,
         noHint: stage.kind === 'gardien',
         noCategory: stage.kind === 'gardien',
       }
     : baseConfig;
   const isDark = theme === 'dark';
-  /** Couleur du mode pour les textes et les icônes (toujours lisible sur le thème). */
-  const modeColor = accent(config.color);
   const isDaily = modeKey === 'quotidien';
   const animsReduced = areAnimationsReduced();
 
@@ -148,19 +151,15 @@ export default function GameScreen({ route, navigation }: Props) {
     return t('game.decade', { n: decade });
   };
 
-  const timelineRef = useRef<TimelineHandle>(null);
+
 
   const [currentEvent, setCurrentEvent] = useState<EventData | null>(null);
   const [loadingEvent, setLoadingEvent] = useState(true);
   const [emptyReason, setEmptyReason] = useState<EmptyReason | null>(null);
-  const [gameState, setGameState] = useState<'playing' | 'confirming' | 'result'>('playing');
-  const [overDropZone, setOverDropZone] = useState(false);
-  // Écran court (petit téléphone) : mise en page resserrée pour que la carte tienne.
-  // (taille de texte du système comprise : un grand texte prend plus de place)
-  const { height: windowHeight, fontScale } = useWindowDimensions();
-  const compact = windowHeight / Math.max(1, fontScale) < 700;
-  const [estimatedYear, setEstimatedYear] = useState<number | null>(null);
-  const [linkColor, setLinkColor] = useState('#188462');
+  const [gameState, setGameState] = useState<'playing' | 'result'>('playing');
+  /** Année sous le repère. */
+  const [year, setYear] = useState(START_AT);
+  const [hintsOpen, setHintsOpen] = useState(false);
   const [roundScore, setRoundScore] = useState(0);
   const [roundEcart, setRoundEcart] = useState(0);
   const [roundLabel, setRoundLabel] = useState('');
@@ -179,7 +178,6 @@ export default function GameScreen({ route, navigation }: Props) {
 
   const [confettiTrigger, setConfettiTrigger] = useState(false);
   const [confettiIntensity, setConfettiIntensity] = useState<'low' | 'medium' | 'high'>('medium');
-  const [dateInputVisible, setDateInputVisible] = useState(false);
 
   const [totalScore, setTotalScore] = useState(0);
   const [eventsPlayed, setEventsPlayed] = useState(0);
@@ -214,17 +212,12 @@ export default function GameScreen({ route, navigation }: Props) {
     if (filters.yearMin !== undefined && filters.yearMax !== undefined) {
       return Math.round((filters.yearMin + filters.yearMax) / 2);
     }
-    return 1000;
+    return START_AT;
   };
 
   useEffect(() => {
+    setYear(computeInitialYear());
     loadNextEvent();
-    const tm = setTimeout(() => {
-      // Étape de campagne : la frise s'ouvre cadrée sur l'époque.
-      if (stage) timelineRef.current?.showYears(stage.yearMin, stage.yearMax);
-      else timelineRef.current?.scrollToYear(computeInitialYear());
-    }, 300);
-    return () => clearTimeout(tm);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -375,11 +368,10 @@ export default function GameScreen({ route, navigation }: Props) {
     // posé AVANT le setState pour que l'effet du chrono le voie au rendu suivant.
     if (config.timerSec !== null && !endingRef.current) timerRunning.current = true;
     setCurrentEvent(ev);
+    setYear(computeInitialYear());
     setGameState('playing');
-    setEstimatedYear(null);
     setHintUsed(null);
     setHintLabel(null);
-    setOverDropZone(false);
     eventStartRef.current = Date.now();
     return true;
   };
@@ -397,46 +389,26 @@ export default function GameScreen({ route, navigation }: Props) {
     setLoadingMoreCountry(false);
   };
 
-  const handleDragMove = (_x: number, y: number) => {
-    if (!timelineRef.current || gameState !== 'playing' || paused) return;
-    timelineRef.current.getLayout().then((layout) => {
-      setOverDropZone(y >= layout.y - 50 && y <= layout.y + layout.height + 50);
-    });
-  };
-
-  const handleDrop = async (absX: number, absY: number) => {
-    if (!timelineRef.current || !currentEvent || gameState !== 'playing' || paused) return;
-    const layout = await timelineRef.current.getLayout();
-    const { x, y, height, scrollX } = layout;
-    if (absY >= y - 50 && absY <= y + height + 50) {
-      const relX = absX - x + scrollX;
-      const year = timelineRef.current.getYearForX(relX);
-      const clamped = Math.min(END_YEAR, Math.max(START_YEAR, year));
-      lightHaptic();
-      playSound('click');
-      setEstimatedYear(clamped);
-      setGameState('confirming');
-      timelineRef.current?.scrollToYear(clamped);
-      tutorial.signal('game.placed');
-    }
-    setOverDropZone(false);
-  };
+  /** Le joueur a déplacé le repère (paysage, boutons ou clavier). */
+  const onYear = useCallback((y: number) => {
+    setYear(y);
+    tutorial.signal('game.placed');
+  }, [tutorial]);
 
   const handleHint = (type: HintType) => {
+    setHintsOpen(false);
     if (hintUsed || !currentEvent) return;
     lightHaptic();
     playSound('click');
     setHintUsed(type);
-    setHintLabel(type === 'decade'
-      ? t('game.hintDecadeValue', { value: getDecadeLabel(currentEvent.year) })
-      : t('game.hintCenturyValue', { value: getCenturyLabel(currentEvent.year) }));
+    setHintLabel(type === 'decade' ? getDecadeLabel(currentEvent.year) : getCenturyLabel(currentEvent.year));
   };
 
   const handleConfirm = async () => {
-    if (!currentEvent || estimatedYear === null || confirmingRef.current) return;
+    if (!currentEvent || confirmingRef.current || gameState !== 'playing') return;
     confirmingRef.current = true;
     try {
-      const ecartCalc = Math.abs(estimatedYear - currentEvent.year);
+      const ecartCalc = Math.abs(year - currentEvent.year);
       // Barème adapté à l'époque (l'écart réel reste affiché et enregistré).
       const ecartEff = effectiveEcart(ecartCalc, currentEvent.year);
       ecartSumRef.current += ecartCalc;
@@ -508,15 +480,12 @@ export default function GameScreen({ route, navigation }: Props) {
       setRoundElapsedSec(elapsedSec);
       setRoundSpeedBonus(speedBonusApplied);
       setRoundLifeLost(lifeLost);
-      setLinkColor(getScoreColor(ecartEff));
       setStreak(newStreak);
       setMaxStreak(newMaxStreak);
       setTotalScore(newTotal);
       setEventsPlayed(newPlayed);
       setGameState('result');
       tutorial.signal('game.confirmed');
-      // Montre à la fois le placement du joueur et la bonne réponse.
-      timelineRef.current?.showYears(estimatedYear, currentEvent.year);
 
       // Écritures en base après l'affichage du résultat (n'ajoutent pas de latence).
       const evSource = currentEvent._source ?? 'local';
@@ -527,20 +496,6 @@ export default function GameScreen({ route, navigation }: Props) {
     } finally {
       confirmingRef.current = false;
     }
-  };
-
-  const handleChange = () => { setGameState('playing'); setEstimatedYear(null); };
-
-  const handleDateInputConfirmed = (year: number) => {
-    if (gameState !== 'playing' || paused) return;
-    const clamped = Math.min(END_YEAR, Math.max(START_YEAR, year));
-    setDateInputVisible(false);
-    lightHaptic();
-    playSound('click');
-    setEstimatedYear(clamped);
-    setGameState('confirming');
-    timelineRef.current?.scrollToYear(clamped);
-    tutorial.signal('game.placed');
   };
 
   const isOutOfLives = livesLeft !== null && livesLeft <= 0;
@@ -555,18 +510,17 @@ export default function GameScreen({ route, navigation }: Props) {
     loadNextEvent();
   };
 
-  const adjustYear = (delta: number) => {
-    if (estimatedYear === null) return;
-    const next = Math.min(END_YEAR, Math.max(START_YEAR, estimatedYear + delta));
-    setEstimatedYear(next);
-    timelineRef.current?.scrollToYear(next);
-  };
-
   // Le temps passé en pause ne compte ni pour le bonus de rapidité, ni pour le chrono.
   const onPauseOpen = () => {
     pausedAtRef.current = Date.now();
     setPaused(true);
   };
+  // Retour Android : la partie se met en pause, elle ne s'arrête pas d'un coup.
+  useEffect(() => {
+    if (emptyReason) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { onPauseOpen(); return true; });
+    return () => sub.remove();
+  }, [emptyReason]);
   const onResume = () => {
     if (pausedAtRef.current !== null) {
       eventStartRef.current += Date.now() - pausedAtRef.current;
@@ -616,307 +570,147 @@ export default function GameScreen({ route, navigation }: Props) {
       : emptyReason === 'dailyDone' ? 'home.dailyComeBack'
       : 'game.noEventsBody';
     return (
-      <SafeAreaView
-        style={[styles.safe, styles.emptyWrap, { backgroundColor: colors.background }]}
-        edges={['top', 'bottom']}
-      >
-        <Text style={[styles.emptyTitle, { color: colors.text }]}>{t(titleKey)}</Text>
-        <Text style={[styles.emptyBody, { color: colors.textDim }]}>{t(bodyKey)}</Text>
-
-        {isCountry && (loadingMoreCountry ? (
-          <View style={{ alignItems: 'center', marginBottom: 24 }}>
-            <ActivityIndicator size="large" color={modeColor} />
-            <Text style={[styles.emptyHint, { color: colors.textDim }]}>{t('country.loadingMore')}</Text>
-            {loadProgress.daysTried > 0 && (
-              <Text style={{ color: colors.textDim, fontSize: 11, marginTop: 6 }}>
-                {t('country.loadingProgress', { days: loadProgress.daysTried, matched: loadProgress.matched })}
-              </Text>
-            )}
-          </View>
-        ) : (
-          <TouchableOpacity
-            onPress={handleLoadMoreCountry}
-            style={[styles.emptyPrimaryBtn, { backgroundColor: config.color }]}
-            activeOpacity={0.75}
-            accessibilityRole="button"
-          >
-            <Text style={styles.emptyPrimaryTxt}>
-              {countryLabel ? t('country.loadMoreFor', { country: countryLabel }) : t('country.loadMore')}
-            </Text>
-          </TouchableOpacity>
-        ))}
-
+      <View style={[styles.safe, { backgroundColor: colors.background, paddingTop: insets.top, paddingBottom: insets.bottom + 16 }]}>
+        <EmptyState
+          title={t(titleKey)}
+          description={loadingMoreCountry && loadProgress.daysTried > 0
+            ? t('country.loadingProgress', { days: loadProgress.daysTried, matched: loadProgress.matched })
+            : t(bodyKey)}
+          ctaLabel={isCountry ? (countryLabel ? t('country.loadMoreFor', { country: countryLabel }) : t('country.loadMore')) : undefined}
+          onCtaPress={isCountry && !loadingMoreCountry ? handleLoadMoreCountry : undefined}
+        />
         {!loadingMoreCountry && (
-          <TouchableOpacity
-            onPress={() => navigation.goBack()}
-            style={[styles.emptySecondaryBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
-            activeOpacity={0.75}
-            accessibilityRole="button"
-          >
-            <Text style={{ color: colors.text, fontSize: 14, fontWeight: '700' }}>{t('game.countryNoEventsCta')}</Text>
-          </TouchableOpacity>
+          <View style={styles.pad}><Button kind="soft" label={t('game.countryNoEventsCta')} onPress={() => navigation.goBack()} /></View>
         )}
-      </SafeAreaView>
+      </View>
     );
   }
 
   const isUrgent = config.timerSec !== null && timeLeft <= 15;
   // Pendant l'affichage du résultat, on reste sur le numéro de la carte jouée.
   const currentNumber = gameState === 'result' ? eventsPlayed : eventsPlayed + 1;
-  const showHintBtns = !config.noHint && !hintUsed && gameState === 'playing';
-  const showCategory = !config.noCategory;
+  const cote = Number.isFinite(config.maxEvents)
+    ? `${Math.min(currentNumber, config.maxEvents)} / ${config.maxEvents}`
+    : t('game.cardNumber', { n: currentNumber });
   const streakMult = getStreakMultiplier(streak);
+  const showing = gameState === 'result' && currentEvent ? currentEvent.year : year;
+  const look = eraLookAt(showing);
+  // Le bureau prend la teinte de l'époque sous le repère.
+  const desk = isDark ? look.night : look.pale;
 
-  const hintCenturyBg     = isDark ? '#2D1A0A' : '#FFF4E6';
-  const hintCenturyBorder = '#F2994A';
-  const hintCenturyText   = isDark ? '#F2994A' : '#B25A10';
-  const hintDecadeBg      = isDark ? '#2D0A0A' : '#FFEAEA';
-  const hintDecadeBorder  = '#FC8181';
-  const hintDecadeText    = isDark ? '#FC8181' : '#B23A3A';
-  const hintLabelBg       = isDark ? '#2D1A0A' : '#FFF4E6';
-  const hintLabelText     = isDark ? '#F6AD55' : '#B25A10';
+  const header = (
+    <ModeHeader
+      pause
+      label={headerLabel}
+      onQuit={onPauseOpen}
+      score={totalScore}
+      wrapQuit={(node) => <TutorialTarget id="game.pause">{node}</TutorialTarget>}
+      center={(
+        <>
+          {config.timerSec !== null && (
+            <View style={[styles.timer, isUrgent && styles.timerUrgent]} accessible accessibilityLabel={t('game.timeLeft', { n: Math.max(0, timeLeft) })}>
+              <Text style={styles.timerTxt} maxFontSizeMultiplier={1.2}>{formatTime(Math.max(0, timeLeft))}</Text>
+            </View>
+          )}
+          {livesLeft !== null && <Lives left={livesLeft} total={config.lives ?? 0} label={t('game.livesA11y', { n: livesLeft })} />}
+          {streak >= 3 && (
+            <Text style={styles.streak} accessibilityLabel={t('leaderboard.streakShort', { n: streak })}>
+              {t('leaderboard.streakShort', { n: streak })}{streakMult > 1 ? ` ×${streakMult.toLocaleString()}` : ''}
+            </Text>
+          )}
+        </>
+      )}
+    />
+  );
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
-      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
+    <View style={[styles.safe, { backgroundColor: desk }]}>
+      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
 
-      <View style={[styles.header, { borderBottomColor: config.color }]}>
-        <View style={{ flex: 1 }}>
-          <View style={styles.modeRow}>
-            <TutorialTarget id="game.pause">
-            <TouchableOpacity
-              onPress={onPauseOpen}
-              hitSlop={10}
-              style={styles.pauseBtn}
-              accessibilityRole="button"
-              accessibilityLabel={t('pause.title')}
-            >
-              <AppIcon name="pause" size={20} color={modeColor} />
-            </TouchableOpacity>
-            </TutorialTarget>
-            <Text style={[styles.modeLabel, { color: modeColor }]} numberOfLines={1}>
-              {headerLabel.toUpperCase()}
-            </Text>
-          </View>
-          <Text style={[styles.counter, { color: colors.text }]}>
-            {Number.isFinite(config.maxEvents)
-              ? `${Math.min(currentNumber, config.maxEvents)} / ${config.maxEvents}`
-              : `#${currentNumber}`}
-          </Text>
-        </View>
-        <View style={styles.headerCenter}>
-          {config.timerSec !== null && (
-            <View style={[styles.timerBadge, isUrgent && styles.timerUrgent]}>
-              <Text style={[styles.timerText, isUrgent && styles.timerTextUrgent]}>{formatTime(Math.max(0, timeLeft))}</Text>
-            </View>
-          )}
-          {livesLeft !== null && (
-            <View
-              style={styles.livesRow}
-              accessible
-              accessibilityLabel={t('game.livesA11y', { n: livesLeft })}
-            >
-              {Array.from({ length: config.lives ?? 0 }, (_, i) => (
-                <AppIcon
-                  key={i}
-                  name={i < livesLeft ? 'heart' : 'heart-outline'}
-                  size={18}
-                  color={i < livesLeft ? colors.danger : colors.textDim}
+      <TutorialTarget id="game.panorama">
+        <Panorama
+          year={year}
+          onYear={onYear}
+          enabled={gameState === 'playing' && !paused}
+          header={header}
+          marks={gameState === 'result' && currentEvent ? [
+            { year: currentEvent.year, label: t('panorama.truth', { year: formatYear(currentEvent.year) }), color: MARK_TRUTH },
+            { year, label: t('panorama.you', { year: formatYear(year) }), color: MARK_GUESS },
+          ] : null}
+          wrapTyping={(node) => <TutorialTarget id="game.keyboard" style={styles.typing}>{node}</TutorialTarget>}
+        />
+      </TutorialTarget>
+
+      {!currentEvent || loadingEvent ? (
+        <View style={styles.loading}><ActivityIndicator size="large" color={colors.text} /></View>
+      ) : (
+        <>
+          <ScrollView style={styles.safe} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+            {gameState === 'result' ? (
+              <TutorialTarget id="game.result">
+                <ResultFiche
+                  title={currentEvent.title}
+                  category={currentEvent.category}
+                  cote={cote}
+                  hole={desk}
+                  score={roundScore}
+                  ecart={roundEcart}
+                  label={roundLabel}
+                  streak={streak}
+                  hintUsed={hintUsed}
+                  elapsedSec={roundElapsedSec}
+                  speedBonus={roundSpeedBonus}
+                  perfectStreak={perfectStreak}
+                  trueYear={currentEvent.year}
+                  guessYear={year}
+                  lifeLost={roundLifeLost}
+                  livesLeft={livesLeft}
+                  expertBonus={!!config.scoreMultiplier}
+                  onShowDetails={() => setDetailVisible(true)}
                 />
-              ))}
-            </View>
-          )}
-          {streak >= 3 && (
-            <View style={styles.streakBadge}>
-              <AppIcon name="flame" size={13} color="#F6AD55" />
-              <Text style={styles.streakText}>
-                {streak}{streakMult > 1 ? ` · ×${streakMult.toFixed(1)}` : ''}
-              </Text>
-            </View>
-          )}
-          {perfectStreak >= 3 && (
-            <View style={[styles.streakBadge, styles.perfectBadge]}>
-              <AppIcon name="locate" size={13} color="#0E9F6E" />
-              <Text style={[styles.streakText, { color: '#0E9F6E' }]}>{perfectStreak}</Text>
-            </View>
-          )}
-        </View>
-        <View style={{ flex: 1, alignItems: 'flex-end' }}>
-          <Text style={[styles.scoreLbl, { color: colors.textDim }]}>{t('common.score').toUpperCase()}</Text>
-          <Text style={[styles.scoreVal, { color: modeColor }]}>{totalScore.toLocaleString()}</Text>
-        </View>
-      </View>
+              </TutorialTarget>
+            ) : (
+              <TutorialTarget id="game.card">
+                <EventFiche event={currentEvent} cote={cote} showCategory={!config.noCategory} hole={desk} />
+              </TutorialTarget>
+            )}
+          </ScrollView>
 
-      <Timeline
-        ref={timelineRef}
-        highlight={overDropZone}
-        playerYear={estimatedYear}
-        trueYear={gameState === 'result' && currentEvent ? currentEvent.year : null}
-        linkColor={linkColor}
-        showResult={gameState === 'result'}
-        allowDragMarker={gameState === 'confirming'}
-        onPlayerYearChange={(year) => setEstimatedYear(year)}
-      />
-
-      <View style={[styles.bottomArea, compact && styles.bottomAreaCompact]}>
-        {!currentEvent || loadingEvent ? (
-          <ActivityIndicator size="large" color={modeColor} />
-        ) : gameState === 'result' ? (
-          // Résultat affiché SOUS la frise : placement et bonne réponse restent visibles.
-          <TutorialTarget id="game.result" style={styles.resultWrap}>
-          <ScorePopup
-            score={roundScore}
-            ecart={roundEcart}
-            label={roundLabel}
-            streak={streak}
-            hintUsed={hintUsed}
-            isLast={isLastEvent}
-            elapsedSec={roundElapsedSec}
-            speedBonus={roundSpeedBonus}
-            perfectStreak={perfectStreak}
-            trueYear={currentEvent.year}
-            guessYear={estimatedYear}
-            lifeLost={roundLifeLost}
-            livesLeft={livesLeft}
-            expertBonus={!!config.scoreMultiplier}
-            onNext={handleNextEvent}
-            onShowDetails={() => setDetailVisible(true)}
-          />
-          </TutorialTarget>
-        ) : (
-          <>
-            <View style={styles.instructionZone}>
-              {gameState === 'playing' && (
-                <>
-                  {!compact && (
-                    <View style={[styles.dropZone, { borderColor: colors.border }, overDropZone && styles.dropZoneActive]}>
-                      <Text style={[styles.dropText, { color: colors.textDim }, overDropZone && { color: '#F2994A' }]}>
-                        {overDropZone ? t('game.dropHere') : t('game.dragHint')}
-                      </Text>
-                    </View>
-                  )}
-                  <TutorialTarget id="game.keyboard">
-                  <TouchableOpacity
-                    style={[styles.keyboardBtn, compact && { marginTop: 0 }, { backgroundColor: colors.surface, borderColor: modeColor }]}
-                    onPress={() => setDateInputVisible(true)}
-                    activeOpacity={0.8}
-                    accessibilityRole="button"
-                  >
-                    <View style={styles.keyboardRow}>
-                      <AppIcon name="keypad-outline" size={16} color={modeColor} />
-                      <Text style={[styles.keyboardBtnTxt, { color: modeColor }]}>
-                        {t('game.enterDate.button')}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                  </TutorialTarget>
-                  {hintLabel && (
-                    <View style={[styles.hintBox, { backgroundColor: hintLabelBg }]}>
-                      <Text style={[styles.hintText, { color: hintLabelText }]}>{hintLabel}</Text>
-                    </View>
-                  )}
-                </>
-              )}
-
-              {gameState === 'confirming' && estimatedYear !== null && (
-                <TutorialTarget id="game.confirm" style={{ width: '100%' }}>
-                <View style={[styles.confirmBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                  <Text style={[styles.confirmSub, { color: colors.textDim }]}>{t('game.confirmTitle')}</Text>
-                  <View style={styles.yearRow}>
-                    <TouchableOpacity
-                      style={[styles.adjBtn, { backgroundColor: colors.background }]}
-                      onPress={() => adjustYear(-1)}
-                      accessibilityRole="button"
-                      accessibilityLabel={t('game.yearMinus')}
-                    >
-                      <Text style={[styles.adjBtnTxt, { color: colors.text }]}>−</Text>
-                    </TouchableOpacity>
-                    <Text style={[styles.confirmYear, { color: modeColor }]}>{formatYear(estimatedYear)}</Text>
-                    <TouchableOpacity
-                      style={[styles.adjBtn, { backgroundColor: colors.background }]}
-                      onPress={() => adjustYear(1)}
-                      accessibilityRole="button"
-                      accessibilityLabel={t('game.yearPlus')}
-                    >
-                      <Text style={[styles.adjBtnTxt, { color: colors.text }]}>+</Text>
-                    </TouchableOpacity>
-                  </View>
-                  <Slider
-                    style={{ width: '100%', height: 36, marginBottom: 12 }}
-                    minimumValue={START_YEAR}
-                    maximumValue={END_YEAR}
-                    step={1}
-                    value={estimatedYear}
-                    onValueChange={(v) => {
-                      const rounded = Math.round(v);
-                      setEstimatedYear(rounded);
-                      timelineRef.current?.scrollToYear(rounded);
-                    }}
-                    minimumTrackTintColor={modeColor}
-                    maximumTrackTintColor={colors.border}
-                    thumbTintColor={modeColor}
-                    accessibilityLabel={t('game.confirmTitle')}
-                    accessibilityValue={{ text: formatYear(estimatedYear) }}
-                  />
-                  <View style={styles.confirmBtns}>
-                    <TouchableOpacity style={[styles.changeBtn, { backgroundColor: colors.background }]} onPress={handleChange} accessibilityRole="button">
-                      <Text style={[styles.changeTxt, { color: colors.textDim }]}>{t('game.changePosition')}</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={[styles.confirmBtn, { backgroundColor: config.color }]} onPress={handleConfirm} accessibilityRole="button">
-                      <Text style={styles.confirmTxt}>{t('common.confirm')}</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-                </TutorialTarget>
-              )}
-            </View>
-
-            {/* La carte reste visible pendant le réglage de l'année : on peut la relire avant de valider. */}
-              <View style={styles.cardArea}>
-                {showHintBtns && (
+          <View style={[styles.actions, { paddingBottom: insets.bottom + 14 }]}>
+            {gameState === 'result' ? (
+              <Button big label={isLastEvent ? t('game.seeResults') : t('game.nextCard')} onPress={handleNextEvent} style={styles.grow} />
+            ) : (
+              <>
+                {!config.noHint && (
                   <TutorialTarget id="game.hints">
-                  <View style={styles.hintRow}>
-                    <TouchableOpacity
-                      style={[styles.hintBtn, { backgroundColor: hintCenturyBg, borderColor: hintCenturyBorder }]}
-                      onPress={() => handleHint('century')}
-                      accessibilityRole="button"
-                    >
-                      <Text style={[styles.hintBtnTxt, { color: hintCenturyText }]}>{t('game.hintCentury')}</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.hintBtn, { backgroundColor: hintDecadeBg, borderColor: hintDecadeBorder }]}
-                      onPress={() => handleHint('decade')}
-                      accessibilityRole="button"
-                    >
-                      <Text style={[styles.hintBtnTxt, { color: hintDecadeText }]}>{t('game.hintDecade')}</Text>
-                    </TouchableOpacity>
-                  </View>
+                    {hintLabel
+                      ? <View style={[styles.hintDone, { backgroundColor: colors.card }]}><Text style={[styles.hintTxt, { color: colors.text }]}>{hintLabel}</Text></View>
+                      : <Button big kind="paper" icon="hint" label={t('game.hint')} onPress={() => setHintsOpen(true)} />}
                   </TutorialTarget>
                 )}
-                <TutorialTarget id="game.card" style={{ width: '100%', alignItems: 'center' }}>
-                <DraggableEventCard
-                  event={currentEvent}
-                  onDrop={handleDrop}
-                  onDragMove={handleDragMove}
-                  disabled={gameState !== 'playing' || paused}
-                  showCategory={showCategory && gameState === 'playing'}
-                  showHint={compact}
-                  resting={gameState === 'confirming'}
-                />
+                <TutorialTarget id="game.confirm" style={styles.grow}>
+                  <Button big kind="stamp" icon="stamp" label={t('game.stamp', { year: formatYear(year) })} onPress={handleConfirm} />
                 </TutorialTarget>
-              </View>
-          </>
-        )}
-      </View>
+              </>
+            )}
+          </View>
+        </>
+      )}
 
       <ConfettiOverlay trigger={confettiTrigger} intensity={confettiIntensity} />
 
-      <EventDetailModal
-        visible={detailVisible}
-        event={currentEvent}
-        ecart={roundEcart}
-        onClose={() => setDetailVisible(false)}
-      />
+      <Sheet visible={hintsOpen} onClose={() => setHintsOpen(false)}>
+        <View style={styles.hints}>
+          <View style={styles.hintHead}>
+            <Glyph name="hint" size={22} color={colors.text} />
+            <Text style={[styles.hintTitle, { color: colors.text }]}>{t('game.hint')}</Text>
+          </View>
+          <Button kind="soft" label={t('game.hintCentury')} onPress={() => handleHint('century')} />
+          <Button kind="soft" label={t('game.hintDecade')} onPress={() => handleHint('decade')} />
+        </View>
+      </Sheet>
+
+      <EventDetailModal visible={detailVisible} event={currentEvent} ecart={roundEcart} onClose={() => setDetailVisible(false)} />
 
       <PauseModal
         visible={paused}
@@ -927,86 +721,25 @@ export default function GameScreen({ route, navigation }: Props) {
         onHome={onHome}
         onFinish={onFinish}
       />
-
-      <DateInputModal
-        visible={dateInputVisible}
-        minYear={START_YEAR}
-        maxYear={END_YEAR}
-        accent={config.color}
-        colors={colors}
-        t={t}
-        onConfirm={handleDateInputConfirmed}
-        onClose={() => setDateInputVisible(false)}
-      />
-    </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  header: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 2,
-  },
-  modeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  pauseBtn: { paddingVertical: 2, paddingHorizontal: 6, borderRadius: 6 },
-  pauseTxt: { fontSize: 18, fontWeight: '800' },
-  modeLabel: { fontSize: 10, fontWeight: '600', letterSpacing: 0.6, flexShrink: 1 },
-  counter: { fontSize: 17, fontWeight: '700', marginTop: 2 },
-  headerCenter: { alignItems: 'center', gap: 4 },
-  timerBadge: { backgroundColor: '#1A365D', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 5 },
-  timerUrgent: { backgroundColor: '#5A1A1A' },
-  timerText: { fontSize: 17, fontWeight: '700', color: '#63B3ED' },
-  timerTextUrgent: { color: '#FC8181' },
-  livesRow: { flexDirection: 'row', gap: 2 },
-  streakBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#2D1A0A', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 3 },
-  streakText: { fontSize: 12, fontWeight: '600', color: '#F6AD55' },
-  perfectBadge: { backgroundColor: '#D8F0E2', borderWidth: 1, borderColor: '#0E9F6E' },
-  scoreLbl: { fontSize: 10, fontWeight: '600', letterSpacing: 0.6, textAlign: 'right' },
-  scoreVal: { fontSize: 18, fontWeight: '700', marginTop: 2 },
-  bottomArea: { flex: 1, justifyContent: 'space-evenly', alignItems: 'center', paddingVertical: 10 },
-  bottomAreaCompact: { paddingVertical: 4, gap: 6 },
-  // Largeur plafonnée : lignes lisibles sur tablette, rien ne change sur téléphone.
-  instructionZone: { width: '100%', maxWidth: 620, paddingHorizontal: 16, alignItems: 'center' },
-  dropZone: {
-    width: '100%', height: 56, borderWidth: 2, borderStyle: 'dashed',
-    borderRadius: 12, justifyContent: 'center', alignItems: 'center',
-  },
-  dropZoneActive: { borderColor: '#F2994A', backgroundColor: 'rgba(242,153,74,0.08)' },
-  dropText: { fontSize: 15, fontWeight: '600' },
-  hintBox: { marginTop: 8, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 6 },
-  hintText: { fontSize: 13, fontWeight: '500' },
-  confirmBox: { width: '100%', borderRadius: 12, padding: 14, alignItems: 'center', borderWidth: 1 },
-  confirmSub: { fontSize: 11, marginBottom: 2, textTransform: 'uppercase', letterSpacing: 0.5 },
-  yearRow: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 8 },
-  adjBtn: { width: 44, height: 44, borderRadius: 8, justifyContent: 'center', alignItems: 'center' },
-  adjBtnTxt: { fontSize: 22, fontWeight: '700' },
-  confirmYear: { fontSize: 30, fontWeight: '800', minWidth: 120, textAlign: 'center' },
-  confirmBtns: { flexDirection: 'row', gap: 10, width: '100%' },
-  changeBtn: { flex: 1, paddingVertical: 12, borderRadius: 8, alignItems: 'center' },
-  changeTxt: { fontWeight: '600' },
-  confirmBtn: { flex: 1, paddingVertical: 12, borderRadius: 8, alignItems: 'center' },
-  confirmTxt: { color: '#fff', fontWeight: '700' },
-  cardArea: { width: '100%', maxWidth: 620, alignItems: 'center', gap: 10, paddingHorizontal: 16 },
-  hintRow: { flexDirection: 'row', gap: 8, justifyContent: 'center', flexWrap: 'wrap' },
-  hintBtn: {
-    borderRadius: 20, borderWidth: 0.5,
-    paddingHorizontal: 14, paddingVertical: 8,
-  },
-  hintBtnTxt: { fontSize: 12, fontWeight: '500' },
-  keyboardBtn: {
-    marginTop: 10, alignSelf: 'center',
-    paddingVertical: 8, paddingHorizontal: 16,
-    borderRadius: 8, borderWidth: 1,
-  },
-  keyboardBtnTxt: { fontSize: 13, fontWeight: '700' },
-  keyboardRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  emptyWrap: { justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32 },
-  resultWrap: { width: '100%', alignItems: 'center', flexShrink: 1 },
-  emptyTitle: { fontSize: 20, fontWeight: '700', marginBottom: 12, textAlign: 'center' },
-  emptyBody: { fontSize: 14, marginBottom: 24, textAlign: 'center', lineHeight: 20 },
-  emptyHint: { fontSize: 13, marginTop: 12, textAlign: 'center' },
-  emptyPrimaryBtn: { paddingVertical: 14, paddingHorizontal: 28, borderRadius: 10, marginBottom: 12 },
-  emptyPrimaryTxt: { color: '#fff', fontSize: 14, fontWeight: '700', textAlign: 'center' },
-  emptySecondaryBtn: { borderWidth: 1, paddingVertical: 12, paddingHorizontal: 28, borderRadius: 10 },
+  pad: { paddingHorizontal: 18 },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  typing: { alignSelf: 'flex-start' },
+  timer: { backgroundColor: INK, borderRadius: 4, paddingHorizontal: 10, paddingVertical: 3 },
+  timerUrgent: { backgroundColor: '#B92C1C' },
+  timerTxt: { color: '#FFFFFF', fontSize: 20, fontWeight: '800' },
+  streak: { color: INK, fontSize: 14, fontWeight: '700' },
+  scroll: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  actions: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 8, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  grow: { flex: 1 },
+  hintDone: { minHeight: 56, borderRadius: 4, paddingHorizontal: 14, justifyContent: 'center', maxWidth: 150 },
+  hintTxt: { fontSize: 15, fontWeight: '700' },
+  hints: { padding: 20, gap: 10 },
+  hintHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 4 },
+  hintTitle: { fontSize: 22, fontWeight: '800' },
 });

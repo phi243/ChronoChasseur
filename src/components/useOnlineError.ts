@@ -12,11 +12,10 @@ export function useOnlineError(): (err: unknown, playOffline?: () => void) => vo
   const t = useT();
   return useCallback((err: unknown, playOffline?: () => void) => {
     if (!isNetworkError(err)) {
-      dialog.show({ icon: 'alert-circle', title: t('common.error'), message: t(multiplayerErrorKey(err)) });
+      dialog.show({ title: t('common.error'), message: t(multiplayerErrorKey(err)) });
       return;
     }
     dialog.show({
-      icon: 'cloud-offline-outline',
       title: t('multiplayer.offlineTitle'),
       message: playOffline ? t('multiplayer.offlineBodyPlay') : t('multiplayer.errOffline'),
       buttons: playOffline

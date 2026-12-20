@@ -1,13 +1,12 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { useTheme } from '../theme/ThemeContext';
+import { View, StyleSheet } from 'react-native';
 import { useT } from '../i18n/LanguageContext';
-import AppIcon from './AppIcon';
+import Notice from './Notice';
 import GalleryImage from './GalleryImage';
 import EpochRound from './EpochRound';
 import QuizRound from './QuizRound';
 import { formatYear } from '../constants/game';
-import { modeInfo } from '../constants/modes';
+import { MUSEUM } from '../constants/eras';
 import type { GameState } from '../services/multiplayerGameService';
 import type { MultiplayerEvent } from '../services/multiplayerEventsService';
 import type { GalleryCard } from '../services/imageService';
@@ -43,10 +42,8 @@ export default function OnlineImageBoard({
   role: 'host' | 'guest';
   onSubmit: (eventIndex: number, guessed: number, correct: boolean, points: number) => Promise<void>;
 }) {
-  const { colors } = useTheme();
   const t = useT();
   const kind = gameState.kind as 'img_epoque' | 'img_quiz';
-  const color = modeInfo(kind).color;
   const turn = gameState.currentTurn;
   const myTurn = gameState.activePlayer === role;
   const oppRole = role === 'host' ? 'guest' : 'host';
@@ -83,13 +80,10 @@ export default function OnlineImageBoard({
   if (shownTurn === null) {
     const ev = gameState.events[turn];
     return (
-      <View style={styles.wrap}>
-        {oppBanner && <Banner ok={oppBanner.ok} text={oppBanner.text} />}
-        {ev && <GalleryImage card={toCard(ev)} revealed={false} dim style={styles.image} />}
-        <View style={[styles.waiting, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <AppIcon name="hourglass-outline" size={18} color={colors.textDim} />
-          <Text style={[styles.waitingTxt, { color: colors.textDim }]}>{t('gallery.oppObserving')}</Text>
-        </View>
+      <View style={styles.flex}>
+        {oppBanner && <View style={styles.banner}><Notice ok={oppBanner.ok} text={oppBanner.text} /></View>}
+        {ev && <GalleryImage card={toCard(ev)} revealed={false} dim style={styles.flex} />}
+        <View style={styles.wait}><Notice text={t('gallery.oppObserving')} /></View>
       </View>
     );
   }
@@ -100,13 +94,12 @@ export default function OnlineImageBoard({
   const card = toCard(ev);
   const done = () => setAnsweredTurn(null);
   return (
-    <View style={styles.wrap}>
-      {oppBanner && answeredTurn === null && <Banner ok={oppBanner.ok} text={oppBanner.text} />}
+    <View style={styles.flex}>
+      {oppBanner && answeredTurn === null && <View style={styles.banner}><Notice ok={oppBanner.ok} text={oppBanner.text} /></View>}
       {kind === 'img_epoque' ? (
         <EpochRound
           key={ev.id}
           card={card}
-          color={color}
           nextLabel={t('gallery.continue')}
           onNext={done}
           onAnswered={(r) => submit(r.year, r.ecart <= 20, r.points)}
@@ -118,7 +111,6 @@ export default function OnlineImageBoard({
           choices={(ev.choices ?? []).map((c) => ({ subject: c.s, year: c.y }))}
           answer={ev.answer ?? 0}
           eraChoices={ev.eraChoices ?? []}
-          color={color}
           nextLabel={t('gallery.continue')}
           onNext={done}
           onAnswered={(r) => submit(r.choice * 10 + r.era, r.subjectOk, r.points)}
@@ -128,21 +120,8 @@ export default function OnlineImageBoard({
   );
 }
 
-function Banner({ ok, text }: { ok: boolean; text: string }) {
-  const { colors } = useTheme();
-  return (
-    <View style={[styles.banner, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-      <AppIcon name={ok ? 'checkmark-circle' : 'close-circle'} size={16} color={ok ? colors.success : colors.danger} />
-      <Text style={[styles.bannerTxt, { color: colors.textDim }]} numberOfLines={2}>{text}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  wrap: { flex: 1, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 8, gap: 8, width: '100%', maxWidth: 620, alignSelf: 'center' },
-  image: { flex: 1 },
-  waiting: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderRadius: 12, paddingVertical: 12 },
-  waitingTxt: { fontSize: 14, fontWeight: '600' },
-  banner: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'center', borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, maxWidth: '100%' },
-  bannerTxt: { fontSize: 12, fontWeight: '600', flexShrink: 1 },
+  flex: { flex: 1 },
+  banner: { backgroundColor: MUSEUM.wall, paddingHorizontal: 16, paddingBottom: 8 },
+  wait: { paddingHorizontal: 16, paddingVertical: 14, width: '100%', maxWidth: 720, alignSelf: 'center' },
 });

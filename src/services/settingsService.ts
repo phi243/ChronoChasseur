@@ -9,9 +9,7 @@ import { detectDeviceLanguage } from '../i18n';
  *   - `animationsReduced`   : bool — true = animations réduites (accessibilité).
  *   - `lastCountryFilter`   : pays choisi en dernier dans le mode « Pays ciblé ».
  *
- * L12 ajoute :
- *   - `parchmentEnabled`    : bool (default true) — active le décor parchemin
- *     (fond beige + ornements de coin).
+ * Décor de l'accueil : `homeDecor`, une époque fixe ou « une par jour ».
  *
  * L13 ajoute :
  *   - `multiplayerPseudo`   : string — pseudonyme affiché aux autres joueurs
@@ -20,7 +18,9 @@ import { detectDeviceLanguage } from '../i18n';
  */
 
 export type ThemeMode      = 'system' | 'light' | 'dark';
-export type ThemeColorKey  = 'green' | 'blue' | 'purple' | 'amber';
+/** Décor de l'accueil : une époque par jour, ou toujours la même. */
+export type HomeDecor = 'daily' | 'antiquite' | 'moyenage' | 'renaissance' | 'lumieres' | 'xix' | 'xx' | 'xxi';
+const HOME_DECORS: HomeDecor[] = ['daily', 'antiquite', 'moyenage', 'renaissance', 'lumieres', 'xix', 'xx', 'xxi'];
 export type EraDistribution = 'equitable' | 'naturel';
 export type LangCode       = 'fr' | 'en' | 'es' | 'zh' | 'tr';
 
@@ -32,13 +32,11 @@ export interface AppSettings {
   dailyReminderMinute: number;
   onboardingCompleted: boolean;
   themeMode: ThemeMode;
-  themeColor: ThemeColorKey;
+  homeDecor: HomeDecor;
   eraDistribution: EraDistribution;
   language: LangCode;
   animationsReduced: boolean;
   lastCountryFilter: string | null;
-  /** L12 — décor parchemin (fond beige + ornements). Default true. */
-  parchmentEnabled: boolean;
   /** L13 — pseudonyme multijoueur (vide = jamais saisi). Max 16 caractères. */
   multiplayerPseudo: string;
   /** Le rappel quotidien a déjà été proposé au joueur (pour ne pas insister). */
@@ -51,7 +49,16 @@ export interface AppSettings {
   tutorialBannerHidden: boolean;
   /** Joueurs signalés : leur pseudo n'apparaît plus dans le classement. */
   hiddenPlayers: string[];
+  /** Derniers choix pour chaque jeu (avec qui, quelles fiches), et dernier jeu lancé. */
+  launchChoices: LaunchMemory;
 }
+
+export type PlayWith = 'solo' | 'local' | 'online';
+export interface LaunchChoice {
+  who: PlayWith;
+  filters?: { category?: string; yearMin?: number; yearMax?: number; countryKey?: string };
+}
+export interface LaunchMemory { last: string | null; games: Record<string, LaunchChoice> }
 
 const DEFAULTS: AppSettings = {
   hapticsEnabled: true,
@@ -61,18 +68,18 @@ const DEFAULTS: AppSettings = {
   dailyReminderMinute: 0,
   onboardingCompleted: false,
   themeMode: 'system',
-  themeColor: 'green',
+  homeDecor: 'daily',
   eraDistribution: 'equitable',
   language: 'fr',
   animationsReduced: false,
   lastCountryFilter: null,
-  parchmentEnabled: true,
   multiplayerPseudo: '',
   reminderOffered: false,
   showSensitiveImages: false,
   tutorialDone: [],
   tutorialBannerHidden: false,
   hiddenPlayers: [],
+  launchChoices: { last: null, games: {} },
 };
 
 let cache: AppSettings = { ...DEFAULTS };
@@ -85,12 +92,11 @@ const KEY_DAILY_HOUR      = 'daily_reminder_hour';
 const KEY_DAILY_MINUTE    = 'daily_reminder_minute';
 const KEY_ONBOARDING      = 'onboarding_completed';
 const KEY_THEME_MODE      = 'theme_mode';
-const KEY_THEME_COLOR     = 'theme_color';
+const KEY_HOME_DECOR      = 'home_decor';
 const KEY_ERA_DISTRIB     = 'era_distribution';
 const KEY_LANGUAGE        = 'language';
 const KEY_ANIM_REDUCED    = 'animations_reduced';
 const KEY_LAST_COUNTRY    = 'last_country_filter';
-const KEY_PARCHMENT       = 'parchment_enabled';
 const KEY_MP_PSEUDO       = 'multiplayer_pseudo';
 const KEY_REMINDER_OFFER  = 'reminder_offered';
 const KEY_PREFS_UPDATED   = 'prefs_updated_at';
@@ -98,6 +104,7 @@ const KEY_SENSITIVE_IMG   = 'show_sensitive_images';
 const KEY_TUTORIAL_DONE   = 'tutorial_done';
 const KEY_TUTORIAL_BANNER = 'tutorial_banner_hidden';
 const KEY_HIDDEN_PLAYERS  = 'hidden_players';
+const KEY_LAUNCH          = 'launch_choices';
 
 /**
  * Réglages sauvegardés avec le compte en ligne (et donc retrouvés sur un autre
@@ -107,8 +114,8 @@ const KEY_HIDDEN_PLAYERS  = 'hidden_players';
  */
 const SYNCED_KEYS = new Set<string>([
   KEY_HAPTICS, KEY_SOUND, KEY_DAILY_HOUR, KEY_DAILY_MINUTE,
-  KEY_THEME_MODE, KEY_THEME_COLOR, KEY_ERA_DISTRIB, KEY_LANGUAGE,
-  KEY_ANIM_REDUCED, KEY_LAST_COUNTRY, KEY_PARCHMENT, KEY_MP_PSEUDO, KEY_SENSITIVE_IMG,
+  KEY_THEME_MODE, KEY_HOME_DECOR, KEY_ERA_DISTRIB, KEY_LANGUAGE,
+  KEY_ANIM_REDUCED, KEY_LAST_COUNTRY, KEY_MP_PSEUDO, KEY_SENSITIVE_IMG,
 ]);
 
 function parseBool(v: string | null | undefined, fallback: boolean): boolean {
@@ -127,6 +134,14 @@ function parseList(v: string | null | undefined): string[] {
   }
 }
 
+function parseLaunch(v: string | null | undefined): LaunchMemory {
+  try {
+    const m = JSON.parse(v ?? 'null');
+    if (m && typeof m === 'object' && m.games) return { last: typeof m.last === 'string' ? m.last : null, games: m.games };
+  } catch {}
+  return { last: null, games: {} };
+}
+
 function parseInt0(v: string | null | undefined, fallback: number): number {
   if (v === null || v === undefined) return fallback;
   const n = Number.parseInt(v, 10);
@@ -138,9 +153,8 @@ function parseThemeMode(v: string | null | undefined, fallback: ThemeMode): Them
   return fallback;
 }
 
-function parseThemeColor(v: string | null | undefined, fallback: ThemeColorKey): ThemeColorKey {
-  if (v === 'green' || v === 'blue' || v === 'purple' || v === 'amber') return v;
-  return fallback;
+function parseHomeDecor(v: string | null | undefined): HomeDecor {
+  return HOME_DECORS.find((d) => d === v) ?? DEFAULTS.homeDecor;
 }
 
 function parseEraDistribution(v: string | null | undefined, fallback: EraDistribution): EraDistribution {
@@ -242,18 +256,18 @@ export async function initSettings(): Promise<AppSettings> {
     dailyReminderMinute:   parseInt0(await readRaw(KEY_DAILY_MINUTE), DEFAULTS.dailyReminderMinute),
     onboardingCompleted:   parseBool(await readRaw(KEY_ONBOARDING), DEFAULTS.onboardingCompleted),
     themeMode:             parseThemeMode(await readRaw(KEY_THEME_MODE), DEFAULTS.themeMode),
-    themeColor:            parseThemeColor(await readRaw(KEY_THEME_COLOR), DEFAULTS.themeColor),
+    homeDecor:             parseHomeDecor(await readRaw(KEY_HOME_DECOR)),
     eraDistribution:       parseEraDistribution(await readRaw(KEY_ERA_DISTRIB), DEFAULTS.eraDistribution),
     language:              parseLang(storedLanguage, detectedLanguage),
     animationsReduced:     parseBool(await readRaw(KEY_ANIM_REDUCED), DEFAULTS.animationsReduced),
     lastCountryFilter:     (await readRaw(KEY_LAST_COUNTRY)) ?? DEFAULTS.lastCountryFilter,
-    parchmentEnabled:      parseBool(await readRaw(KEY_PARCHMENT), DEFAULTS.parchmentEnabled),
     multiplayerPseudo:     (await readRaw(KEY_MP_PSEUDO)) ?? DEFAULTS.multiplayerPseudo,
     reminderOffered:       parseBool(await readRaw(KEY_REMINDER_OFFER), DEFAULTS.reminderOffered),
     showSensitiveImages:   parseBool(await readRaw(KEY_SENSITIVE_IMG), DEFAULTS.showSensitiveImages),
     tutorialDone:          parseList(await readRaw(KEY_TUTORIAL_DONE)),
     tutorialBannerHidden:  parseBool(await readRaw(KEY_TUTORIAL_BANNER), DEFAULTS.tutorialBannerHidden),
     hiddenPlayers:         parseList(await readRaw(KEY_HIDDEN_PLAYERS)),
+    launchChoices:         parseLaunch(await readRaw(KEY_LAUNCH)),
   };
   initialized = true;
   return cache;
@@ -272,13 +286,11 @@ export function getReminderTime(): { hour: number; minute: number } {
   return { hour: cache.dailyReminderHour, minute: cache.dailyReminderMinute };
 }
 export function getThemeMode(): ThemeMode             { return cache.themeMode; }
-export function getThemeColor(): ThemeColorKey        { return cache.themeColor; }
+export function getHomeDecor(): HomeDecor             { return cache.homeDecor; }
 export function getEraDistribution(): EraDistribution { return cache.eraDistribution; }
 export function getLanguagePref(): LangCode           { return cache.language; }
 export function areAnimationsReduced(): boolean       { return cache.animationsReduced; }
 export function getLastCountryFilter(): string | null { return cache.lastCountryFilter; }
-/** L12 — Lecture synchrone de l'état du décor parchemin. */
-export function isParchmentEnabled(): boolean         { return cache.parchmentEnabled; }
 /** L13 — Lecture synchrone du pseudo multijoueur (vide = jamais saisi). */
 export function getMultiplayerPseudo(): string        { return cache.multiplayerPseudo; }
 
@@ -317,9 +329,9 @@ export async function setThemeMode(m: ThemeMode): Promise<void> {
   await writeRaw(KEY_THEME_MODE, m);
 }
 
-export async function setThemeColor(c: ThemeColorKey): Promise<void> {
-  cache.themeColor = c;
-  await writeRaw(KEY_THEME_COLOR, c);
+export async function setHomeDecor(d: HomeDecor): Promise<void> {
+  cache.homeDecor = d;
+  await writeRaw(KEY_HOME_DECOR, d);
 }
 
 export async function setEraDistribution(d: EraDistribution): Promise<void> {
@@ -348,12 +360,6 @@ export async function setLastCountryFilter(country: string | null): Promise<void
   }
 }
 
-/** L12 — Toggle du décor parchemin. */
-export async function setParchmentEnabled(v: boolean): Promise<void> {
-  cache.parchmentEnabled = v;
-  await writeRaw(KEY_PARCHMENT, v ? '1' : '0');
-}
-
 /** L13 — Met à jour le pseudonyme multijoueur (tronqué à 16 caractères). */
 export async function setMultiplayerPseudo(pseudo: string): Promise<void> {
   const trimmed = (pseudo || '').trim().slice(0, 16);
@@ -362,6 +368,13 @@ export async function setMultiplayerPseudo(pseudo: string): Promise<void> {
 }
 
 export function wasReminderOffered(): boolean { return cache.reminderOffered; }
+
+/** Derniers choix de lancement, par jeu. */
+export function getLaunchMemory(): LaunchMemory { return cache.launchChoices; }
+export async function rememberLaunch(game: string, choice: LaunchChoice): Promise<void> {
+  cache.launchChoices = { last: game, games: { ...cache.launchChoices.games, [game]: choice } };
+  await writeRaw(KEY_LAUNCH, JSON.stringify(cache.launchChoices));
+}
 
 /** Joueurs signalés depuis ce téléphone (identifiants anonymes). */
 export function getHiddenPlayers(): string[] { return cache.hiddenPlayers; }
@@ -443,7 +456,7 @@ export async function eraseLocalPersonalData(): Promise<void> {
   const db = await getDatabase();
   for (const key of [
     KEY_MP_PSEUDO, KEY_LAST_COUNTRY, KEY_PREFS_UPDATED,
-    'cloud_last_backup', 'cloud_last_fingerprint', 'cloud_sync_state', 'cloud_overwrite_uid',
+    KEY_LAUNCH, 'cloud_last_backup', 'cloud_last_fingerprint', 'cloud_sync_state', 'cloud_overwrite_uid',
   ]) {
     await db.runAsync('DELETE FROM settings WHERE key = ?', [key]);
   }

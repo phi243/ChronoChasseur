@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, StatusBar, Share } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { View, StyleSheet, ScrollView, StatusBar, Share } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme } from '../theme/ThemeContext';
@@ -11,13 +11,16 @@ import { useT } from '../i18n/LanguageContext';
 import { useDialog } from '../components/AppDialog';
 import { useReminderPermission } from '../hooks/useReminderPermission';
 
-import AppIcon, { IconBadge } from '../components/AppIcon';
+import { IconBadge } from '../components/AppIcon';
+import { INK } from '../constants/eras';
+import { gameArt } from '../constants/gameArt';
+import { Text } from '../ui/Text';
+import StatusBand from '../ui/StatusBand';
+import { Button, Gauge, Heading, Stars } from '../ui/kit';
 import { modeInfo } from '../constants/modes';
 import { cleanFilters, withFilterLabel } from '../utils/gameFilters';
 import { getTotalExperience, getLevel, getTitleKey, getXPForLevel } from '../services/levelService';
 type Props = NativeStackScreenProps<RootStackParamList, 'Resultat'>;
-
-// Libellés : référentiel commun des modes (constants/modes).
 
 /**
  * Appréciation de la partie (0 à 3 étoiles, comme les étapes de la campagne),
@@ -38,7 +41,8 @@ function getPartyStars(mode: string, score: number, events: number): number {
 }
 
 export default function EndScreen({ route, navigation }: Props) {
-  const { colors, theme } = useTheme();
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const t = useT();
   const dialog = useDialog();
   const { offerReminderOnce } = useReminderPermission();
@@ -105,7 +109,7 @@ export default function EndScreen({ route, navigation }: Props) {
   const handleShare = async () => {
     try {
       const lines = [
-        `${t('app.name')} — ${modeLabel}`,
+        `${t('app.name')}, ${modeLabel}`,
         t('end.shareSummary', { score: totalScore, n: eventsPlayed }),
         `${t('end.bestStreak')} : ${maxStreak} · ${mention}`,
       ];
@@ -119,153 +123,104 @@ export default function EndScreen({ route, navigation }: Props) {
     }
   };
 
+  const art = gameArt(mode);
+  const from = level !== null ? getXPForLevel(level) : 0;
+  const to = level !== null ? getXPForLevel(level + 1) : 1;
+
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
-      <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <View style={[styles.topBand, { backgroundColor: modeInfo(mode).color }]}>
-          <Text style={styles.topMode}>{modeLabel}</Text>
-          <Text style={styles.topTitle}>{t('end.gameOver')}</Text>
-          <Text style={styles.topScore}>{totalScore.toLocaleString()}</Text>
-          <Text style={styles.topScoreLbl}>{t('end.totalPoints')}</Text>
-          {isNewBest && (
-            <View style={styles.newBestPill}>
-              <View style={styles.rowCenter}>
-                <AppIcon name="star" size={14} color="#fff" />
-                <Text style={styles.newBestTxt}>{t('end.bestScoreNew')}</Text>
-              </View>
+    <View style={[styles.flex, { backgroundColor: colors.background }]}>
+      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
+      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        <View style={{ backgroundColor: art.color, paddingTop: insets.top + 18 }}>
+          <View style={[styles.inner, styles.poster]}>
+            <Text style={styles.mode}>{modeLabel}</Text>
+            <Text
+              style={styles.score}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              maxFontSizeMultiplier={1.1}
+              accessibilityLabel={`${totalScore.toLocaleString()} ${t('end.totalPoints')}`}
+            >
+              {totalScore.toLocaleString()}
+            </Text>
+            <View style={styles.between}>
+              <Text style={styles.mention} accessibilityRole="header">{mention}</Text>
+              <Stars n={stars} size={26} color={INK} empty="rgba(22,19,15,0.22)" label={t('campaign.starsA11y', { n: stars })} />
             </View>
-          )}
+            {isNewBest && <View style={styles.best}><Text style={styles.bestTxt}>{t('end.bestScoreNew')}</Text></View>}
+          </View>
         </View>
 
-        {unlockedDetails.length > 0 && (
-          <View style={[styles.badgeUnlockContainer, { backgroundColor: '#FFD70020', borderColor: '#FFD700' }]}>
-            <View style={[styles.rowCenter, { marginBottom: 12 }]}>
-              <AppIcon name="trophy" size={16} color="#B8860B" />
-              <Text style={[styles.badgeUnlockTitle, { marginBottom: 0 }]}>{t('end.newBadgesUnlocked')}</Text>
-            </View>
-            {unlockedDetails.map((b) => (
-              <View key={b.id} style={styles.badgeUnlockRow}>
-                <IconBadge name={BADGE_ICONS[b.id] ?? 'ribbon'} color="#B8860B" size={44} style={styles.badgeUnlockIcon} />
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.badgeUnlockLabel, { color: colors.text }]}>{getBadgeName(b)}</Text>
-                  <Text style={[styles.badgeUnlockDesc, { color: colors.textDim }]}>{getBadgeDescription(b)}</Text>
+        <View style={styles.inner}>
+          {unlockedDetails.length > 0 && (
+            <>
+              <Heading style={styles.gap}>{t('end.newBadgesUnlocked')}</Heading>
+              {unlockedDetails.map((b) => (
+                <View key={b.id} style={styles.badge}>
+                  <IconBadge name={BADGE_ICONS[b.id] ?? 'ribbon'} color="#F3BD52" filled size={48} />
+                  <View style={styles.flex}>
+                    <Text style={[styles.badgeName, { color: colors.text }]}>{getBadgeName(b)}</Text>
+                    <Text style={[styles.small, { color: colors.textDim }]}>{getBadgeDescription(b)}</Text>
+                  </View>
                 </View>
+              ))}
+            </>
+          )}
+
+          <View style={styles.gap}>
+            {STATS.map((s) => (
+              <View key={s.label} style={[styles.stat, { borderBottomColor: colors.border }]}>
+                <Text style={[styles.statLbl, { color: colors.text }]}>{s.label}</Text>
+                <Text style={[styles.statVal, { color: colors.text }]}>{s.value}</Text>
               </View>
             ))}
           </View>
-        )}
 
-        {/* Appréciation de la partie */}
-        <View style={[styles.rankBox, { backgroundColor: colors.surface, borderColor: colors.border, marginTop: unlockedDetails.length > 0 ? 10 : 20 }]}>
-          <View style={styles.starsRow} accessible accessibilityLabel={t('campaign.starsA11y', { n: stars })}>
-            {[0, 1, 2].map((i) => (
-              <AppIcon key={i} name={i < stars ? 'star' : 'star-outline'} size={30} color={i < stars ? '#E0A800' : colors.border} />
-            ))}
-          </View>
-          <Text style={[styles.rankVal, { color: colors.text }]}>{mention}</Text>
-          {/* Rang de chroniqueur (niveau) */}
+          {/* Rang d'archiviste (niveau, partie après partie). */}
           {level !== null && xp !== null && (
-            <View style={[styles.guild, { borderTopColor: colors.border }]}>
-              <Text style={[styles.rankLbl, { color: colors.textDim }]}>{t('end.guildRank').toUpperCase()}</Text>
-              <Text style={[styles.guildTitle, { color: colors.primary }]}>{t('home.levelTitle', { level, title: rankTitle })}</Text>
-              <View style={[styles.track, { backgroundColor: colors.border }]}>
-                <View style={[styles.fill, {
-                  backgroundColor: colors.primaryFill,
-                  width: `${Math.round(Math.min(1, (xp - getXPForLevel(level)) / Math.max(1, getXPForLevel(level + 1) - getXPForLevel(level))) * 100)}%`,
-                }]} />
-              </View>
-              <Text style={[styles.guildSub, { color: colors.textDim }]}>
-                {t('home.xpToNext', { n: Math.max(0, getXPForLevel(level + 1) - xp), level: level + 1 })}
-              </Text>
+            <View style={[styles.rank, { backgroundColor: colors.surface }]}>
+              <Text style={[styles.rankName, { color: colors.text }]}>{t('home.levelTitle', { level, title: rankTitle })}</Text>
+              <Gauge value={(xp - from) / Math.max(1, to - from)} track={colors.border} style={styles.gauge} />
+              <Text style={[styles.small, { color: colors.textDim }]}>{t('home.xpToNext', { n: Math.max(0, to - xp).toLocaleString(), level: level + 1 })}</Text>
             </View>
           )}
-        </View>
 
-        <View style={[styles.statsCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          {STATS.map((s, i) => (
-            <View
-              key={s.label}
-              style={[styles.statRow, { borderBottomColor: colors.border, borderBottomWidth: i < STATS.length - 1 ? 1 : 0 }]}
-            >
-              <Text style={[styles.statLabel, { color: colors.textDim }]}>{s.label}</Text>
-              <Text style={[styles.statValue, { color: colors.text }]}>{s.value}</Text>
-            </View>
-          ))}
-        </View>
-
-        <View style={styles.btns}>
-          <TouchableOpacity style={[styles.shareBtn, { borderColor: colors.primary }]} onPress={handleShare} accessibilityRole="button">
-            <View style={styles.rowCenter}>
-              <AppIcon name="share-social-outline" size={18} color={colors.primary} />
-              <Text style={[styles.shareBtnTxt, { color: colors.primary }]}>{t('end.share')}</Text>
-            </View>
-          </TouchableOpacity>
-          {canReplay && (
-            <TouchableOpacity
-              style={[styles.replayBtn, { backgroundColor: colors.primaryFill }]}
-              onPress={replay}
-              accessibilityRole="button"
-            >
-              <View style={styles.rowCenter}>
-                <AppIcon name="refresh" size={18} color="#fff" />
-                <Text style={styles.replayBtnTxt}>{t('end.replay')}</Text>
-              </View>
-            </TouchableOpacity>
-          )}
-          <TouchableOpacity
-            style={[styles.homeBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
-            onPress={() => navigation.popToTop()}
-            accessibilityRole="button"
-          >
-            <Text style={[styles.homeBtnTxt, { color: colors.text }]}>{t('pause.home')}</Text>
-          </TouchableOpacity>
+          <Button kind="soft" icon="share" label={t('end.share')} onPress={handleShare} style={styles.share} />
         </View>
       </ScrollView>
-    </SafeAreaView>
+      <StatusBand color={art.color} />
+
+      <View style={[styles.inner, styles.foot, { paddingBottom: insets.bottom + 14 }]}>
+        <Button big kind="soft" label={t('pause.home')} onPress={() => navigation.popToTop()} style={styles.flex} />
+        {canReplay
+          ? <Button big label={t('campaign.replay')} onPress={replay} style={styles.flex} />
+          : <Button big label={t('home.ranking')} onPress={() => navigation.navigate('Classement', { daily: true })} style={styles.flex} />}
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  scrollContent: { paddingBottom: 48, flexGrow: 1 },
-  topBand: { alignItems: 'center', paddingTop: 32, paddingBottom: 36, paddingHorizontal: 20, marginHorizontal: 16, marginTop: 12, borderRadius: 20 },
-  topMode: { fontSize: 12, color: 'rgba(255,255,255,0.8)', fontWeight: '600', letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 6 },
-  topTitle: { fontSize: 18, color: '#fff', fontWeight: '500', marginBottom: 16 },
-  topScore: { fontSize: 56, color: '#fff', fontWeight: '800', lineHeight: 60 },
-  topScoreLbl: { fontSize: 14, color: 'rgba(255,255,255,0.8)', marginTop: 4 },
-  newBestPill: { marginTop: 14, backgroundColor: 'rgba(255,255,255,0.22)', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 },
-  newBestTxt: { color: '#fff', fontWeight: '800', fontSize: 13 },
-
-  badgeUnlockContainer: { marginHorizontal: 20, marginTop: 20, borderRadius: 14, padding: 16, borderWidth: 1 },
-  badgeUnlockTitle: { fontSize: 14, fontWeight: '800', color: '#B8860B', marginBottom: 12, textAlign: 'center' },
-  badgeUnlockRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
-  badgeUnlockIcon: { marginRight: 12 },
-  rowCenter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  badgeUnlockLabel: { fontSize: 15, fontWeight: '700' },
-  badgeUnlockDesc: { fontSize: 11 },
-
-  rankBox: { marginHorizontal: 20, borderRadius: 14, padding: 18, alignItems: 'center', borderWidth: 1 },
-  rankLbl: { fontSize: 11, fontWeight: '600', letterSpacing: 0.6, marginBottom: 6 },
-  rankVal: { fontSize: 20, fontWeight: '800', textAlign: 'center' },
-  starsRow: { flexDirection: 'row', gap: 6, marginBottom: 6 },
-  guild: { alignSelf: 'stretch', alignItems: 'center', borderTopWidth: 1, marginTop: 14, paddingTop: 12, gap: 6 },
-  guildTitle: { fontSize: 15, fontWeight: '800', textAlign: 'center' },
-  guildSub: { fontSize: 12 },
-  track: { alignSelf: 'stretch', height: 6, borderRadius: 3, overflow: 'hidden' },
-  fill: { height: '100%', borderRadius: 3 },
-  statsCard: { marginHorizontal: 20, marginTop: 16, borderRadius: 14, borderWidth: 1, overflow: 'hidden' },
-  statRow: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingHorizontal: 18, paddingVertical: 14,
-  },
-  statLabel: { fontSize: 14 },
-  statValue: { fontSize: 14, fontWeight: '600' },
-  btns: { marginTop: 24, paddingHorizontal: 20, gap: 10 },
-  shareBtn: { borderRadius: 12, borderWidth: 1.5, paddingVertical: 13, alignItems: 'center' },
-  shareBtnTxt: { fontSize: 14, fontWeight: '700' },
-  replayBtn: { borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
-  replayBtnTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
-  homeBtn: { borderRadius: 12, borderWidth: 1, paddingVertical: 14, alignItems: 'center' },
-  homeBtnTxt: { fontSize: 15, fontWeight: '600' },
+  flex: { flex: 1 },
+  scroll: { paddingBottom: 20 },
+  inner: { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 18 },
+  poster: { paddingBottom: 20 },
+  mode: { color: INK, fontSize: 17, lineHeight: 22, fontWeight: '700' },
+  score: { color: INK, fontSize: 78, lineHeight: 88, fontWeight: '900', letterSpacing: -2, marginTop: 4 },
+  between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' },
+  mention: { color: INK, fontSize: 20, fontWeight: '800', flexShrink: 1 },
+  best: { alignSelf: 'flex-start', backgroundColor: INK, borderRadius: 4, paddingHorizontal: 12, paddingVertical: 7, marginTop: 14 },
+  bestTxt: { color: '#FFFFFF', fontSize: 15.5, fontWeight: '700' },
+  gap: { marginTop: 18 },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 13, paddingTop: 12 },
+  badgeName: { fontSize: 16.5, fontWeight: '700' },
+  small: { fontSize: 14, lineHeight: 19 },
+  stat: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderBottomWidth: 1, minHeight: 50 },
+  statLbl: { fontSize: 16, flexShrink: 1 },
+  statVal: { fontSize: 18, fontWeight: '800' },
+  rank: { borderRadius: 4, padding: 14, marginTop: 18 },
+  rankName: { fontSize: 16.5, fontWeight: '700' },
+  gauge: { marginTop: 9, marginBottom: 6 },
+  share: { marginTop: 14 },
+  foot: { flexDirection: 'row', gap: 10, paddingTop: 10 },
 });

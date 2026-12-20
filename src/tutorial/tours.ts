@@ -10,11 +10,9 @@
  *   - 'signal' : l'écran prévient quand le geste demandé est fait
  *                (carte posée, réponse donnée…).
  * `passive` : l'écran reste utilisable (entraînements) ; seule une bulle s'affiche.
- * `host`    : 'modal' pour un élément d'une fenêtre (choix du jeu, Solo / En ligne).
+ * `host`    : 'modal' pour un élément d'une fenêtre.
  */
-import type { IconName } from '../components/AppIcon';
-
-export type HomeTab = 'play' | 'gallery' | 'learn' | 'progress' | 'profile';
+export type HomeTab = 'home' | 'games' | 'collection' | 'me';
 
 export interface TourStep {
   target?: string;
@@ -23,6 +21,8 @@ export interface TourStep {
   signal?: string;
   host?: 'root' | 'modal';
   passive?: boolean;
+  /** Bulle juste au-dessus des boutons du bas (l'élément montré laisse la fiche visible). */
+  dock?: boolean;
   /** Onglet de l'accueil à afficher avant l'étape. */
   homeTab?: HomeTab;
 }
@@ -40,8 +40,6 @@ export type PracticeKind = 'classic' | 'avantapres' | 'frise' | 'img_epoque';
 
 export interface Chapter {
   id: ChapterId;
-  icon: IconName;
-  color: string;
   /** Visite guidée de l'interface. */
   tour?: string;
   /** Entraînement sur une vraie partie courte. */
@@ -50,14 +48,14 @@ export interface Chapter {
 
 /** Ordre conseillé : on joue d'abord, on découvre ensuite le reste de l'app. */
 export const CHAPTERS: Chapter[] = [
-  { id: 'basics',     icon: 'locate-outline',      color: '#188462', practice: 'classic' },
-  { id: 'home',       icon: 'home-outline',        color: '#376DA2', tour: 'home' },
-  { id: 'avantapres', icon: 'swap-vertical',       color: '#B63C6F', practice: 'avantapres' },
-  { id: 'frise',      icon: 'git-commit-outline',  color: '#925F2D', practice: 'frise' },
-  { id: 'custom',     icon: 'options-outline',     color: '#137863', tour: 'custom' },
-  { id: 'gallery',    icon: 'images-outline',      color: '#1F7A8C', tour: 'gallery', practice: 'img_epoque' },
-  { id: 'friends',    icon: 'people-outline',      color: '#985D19', tour: 'friends' },
-  { id: 'learn',      icon: 'library-outline',     color: '#1E6CB9', tour: 'learn' },
+  { id: 'basics', practice: 'classic' },
+  { id: 'home', tour: 'home' },
+  { id: 'avantapres', practice: 'avantapres' },
+  { id: 'frise', practice: 'frise' },
+  { id: 'custom', tour: 'custom' },
+  { id: 'gallery', tour: 'gallery', practice: 'img_epoque' },
+  { id: 'friends', tour: 'friends' },
+  { id: 'learn', tour: 'learn' },
 ];
 
 const k = (s: string) => `tour.${s}`;
@@ -68,12 +66,9 @@ export const TOURS: Record<string, Tour> = {
     id: 'home',
     chapter: 'home',
     steps: [
-      { textKey: k('home.welcome'), homeTab: 'play' },
-      { target: 'home.daily', textKey: k('home.daily'), homeTab: 'play' },
+      { target: 'home.daily', textKey: k('home.daily'), homeTab: 'home' },
       { target: 'home.campaign', textKey: k('home.campaign') },
-      { target: 'home.quick', textKey: k('home.quick') },
-      { target: 'home.custom', textKey: k('home.custom') },
-      { target: 'home.friends', textKey: k('home.friends') },
+      { target: 'home.review', textKey: k('home.review') },
       { target: 'home.tabbar', textKey: k('home.tabbar') },
     ],
   },
@@ -81,46 +76,44 @@ export const TOURS: Record<string, Tour> = {
     id: 'custom',
     chapter: 'custom',
     steps: [
-      { target: 'home.custom', textKey: k('custom.open'), advance: 'tap', homeTab: 'play' },
-      { target: 'sheet.option.marathon', textKey: k('custom.game'), advance: 'tap', host: 'modal' },
-      { target: 'sheet.option.thematique', textKey: k('custom.filter'), advance: 'tap', host: 'modal' },
-      { target: 'modeSelect.list', textKey: k('custom.pick'), advance: 'tap' },
-      { target: 'playChoice.buttons', textKey: k('custom.how'), host: 'modal' },
+      { target: 'home.tab.games', textKey: k('custom.open'), advance: 'tap', homeTab: 'home' },
+      { target: 'games.marathon', textKey: k('custom.game'), advance: 'tap' },
+      { target: 'launch.who', textKey: k('custom.who') },
+      { target: 'launch.cards', textKey: k('custom.cards') },
+      { target: 'launch.play', textKey: k('custom.play') },
     ],
   },
   gallery: {
     id: 'gallery',
     chapter: 'gallery',
     steps: [
-      { target: 'home.tab.gallery', textKey: k('gallery.open'), advance: 'tap', homeTab: 'play' },
-      { target: 'gallery.img_epoque', textKey: k('gallery.epoch') },
-      { target: 'gallery.img_quiz', textKey: k('gallery.quiz') },
-      { textKey: k('gallery.how') },
+      { target: 'home.tab.games', textKey: k('custom.open'), advance: 'tap', homeTab: 'home' },
+      { target: 'games.img_epoque', textKey: k('gallery.epoch') },
+      { target: 'games.img_quiz', textKey: k('gallery.quiz') },
     ],
   },
   friends: {
     id: 'friends',
     chapter: 'friends',
     steps: [
-      { target: 'home.friends', textKey: k('friends.open'), advance: 'tap', homeTab: 'play' },
-      { target: 'sheet.option.duel', textKey: k('friends.local'), host: 'modal' },
-      { target: 'sheet.option.online', textKey: k('friends.online'), host: 'modal' },
+      { target: 'home.tab.games', textKey: k('custom.open'), advance: 'tap', homeTab: 'home' },
+      { target: 'games.join', textKey: k('friends.join') },
+      { target: 'games.marathon', textKey: k('friends.game'), advance: 'tap' },
+      { target: 'launch.who', textKey: k('friends.local') },
+      { target: 'launch.who', textKey: k('friends.online') },
     ],
   },
   learn: {
     id: 'learn',
     chapter: 'learn',
     steps: [
-      { target: 'home.tab.learn', textKey: k('learn.openLearn'), advance: 'tap', homeTab: 'play' },
-      { target: 'learn.review', textKey: k('learn.review') },
-      { target: 'learn.encyclopedia', textKey: k('learn.encyclopedia') },
-      { target: 'learn.tutorial', textKey: k('learn.tutorial') },
-      { target: 'home.tab.progress', textKey: k('learn.openProgress'), advance: 'tap' },
-      { target: 'progress.level', textKey: k('learn.level') },
-      { target: 'progress.list', textKey: k('learn.progress') },
-      { target: 'home.tab.profile', textKey: k('learn.openProfile'), advance: 'tap' },
-      { target: 'profile.account', textKey: k('learn.account') },
-      { target: 'profile.settings', textKey: k('learn.settings') },
+      { target: 'home.review', textKey: k('learn.review'), homeTab: 'home' },
+      { target: 'home.tab.collection', textKey: k('learn.openCollection'), advance: 'tap' },
+      { target: 'collection.sections', textKey: k('learn.collection') },
+      { target: 'home.tab.me', textKey: k('learn.openMe'), advance: 'tap' },
+      { target: 'me.card', textKey: k('learn.level') },
+      { target: 'me.account', textKey: k('learn.account') },
+      { target: 'me.settings', textKey: k('learn.settings') },
     ],
   },
 
@@ -128,12 +121,12 @@ export const TOURS: Record<string, Tour> = {
   'practice.classic': {
     id: 'practice.classic',
     steps: [
-      { target: 'game.card', textKey: k('practice.classic.drag'), advance: 'signal', signal: 'game.placed', passive: true },
+      { target: 'game.panorama', textKey: k('practice.classic.drag'), advance: 'signal', signal: 'game.placed', passive: true, dock: true },
       { target: 'game.confirm', textKey: k('practice.classic.adjust'), advance: 'signal', signal: 'game.confirmed', passive: true },
       { target: 'game.result', textKey: k('practice.classic.result'), advance: 'signal', signal: 'game.next', passive: true },
+      { target: 'game.keyboard', textKey: k('practice.classic.keyboard'), passive: true, dock: true },
       { target: 'game.hints', textKey: k('practice.classic.hints'), passive: true },
-      { target: 'game.keyboard', textKey: k('practice.classic.keyboard'), passive: true },
-      { target: 'game.pause', textKey: k('practice.classic.pause'), passive: true },
+      { target: 'game.pause', textKey: k('practice.classic.pause'), passive: true, dock: true },
     ],
   },
   'practice.avantapres': {

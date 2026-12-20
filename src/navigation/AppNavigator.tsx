@@ -1,15 +1,14 @@
 import React from 'react';
+import { StatusBar } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import TutorialScreen from '../screens/TutorialScreen';
 import HomeScreen from '../screens/HomeScreen';
-import ModeSelectScreen from '../screens/ModeSelectScreen';
+import LaunchScreen from '../screens/LaunchScreen';
 import GameScreen from '../screens/GameScreen';
 import DuelScreen from '../screens/DuelScreen';
 import EndScreen from '../screens/EndScreen';
 import StatsScreen from '../screens/StatsScreen';
-import BadgesScreen from '../screens/BadgesScreen';
 import SettingsScreen from '../screens/SettingsScreen';
-import EncyclopediaScreen from '../screens/EncyclopediaScreen';
 import LeaderboardScreen from '../screens/LeaderboardScreen';
 import MultiplayerHomeScreen from '../screens/MultiplayerHomeScreen';
 import MultiplayerLobbyScreen from '../screens/MultiplayerLobbyScreen';
@@ -21,9 +20,10 @@ import CampaignScreen from '../screens/CampaignScreen';
 import StageResultScreen from '../screens/StageResultScreen';
 import DuoLocalScreen from '../screens/DuoLocalScreen';
 import ImageGameScreen from '../screens/ImageGameScreen';
-import { useT } from '../i18n/LanguageContext';
+import { useLanguage, useT } from '../i18n/LanguageContext';
 import { useTheme } from '../theme/ThemeContext';
-import type { CustomGame } from '../constants/modes';
+import type { PlayableGame } from '../constants/gameArt';
+import { FONT } from '../ui/Text';
 
 /** Filtres optionnels d'une partie « À la carte » : un thème, un siècle ou un pays. */
 export interface GameFilters {
@@ -45,8 +45,8 @@ export type RootStackParamList = {
   /** Tutoriel : chapitres, visites guidées et entraînements. */
   Tutoriel: undefined;
   Accueil: undefined;
-  /** « À la carte » : liste des thèmes, siècles ou pays pour le jeu choisi. */
-  ModeSelect: { type: 'thematique' | 'siecle' | 'pays'; game: CustomGame };
+  /** Lancer une partie : avec qui, et avec quelles fiches. */
+  Lancer: { game: PlayableGame };
   Jeu: GameParams;
   /** Duel classique sur un seul téléphone ; `expert` : sans catégorie. */
   Duel: { filters?: GameFilters; expert?: boolean } | undefined;
@@ -61,10 +61,9 @@ export type RootStackParamList = {
   };
   /** `family` : statistiques des jeux de frise (défaut) ou de la Galerie. */
   Stats: { family?: 'events' | 'images' } | undefined;
-  Badges: undefined;
   Reglages: undefined;
-  Encyclopedie: undefined;
-  Classement: undefined;
+  /** `daily` : ouvre directement le classement du défi du jour. */
+  Classement: { daily?: boolean } | undefined;
   MultijoueurAccueil: undefined;
   MultijoueurLobby: { code: string; role: 'host' | 'guest' };
   MultijoueurGame: { code: string; role: 'host' | 'guest' };
@@ -96,29 +95,32 @@ interface Props {
 
 export default function AppNavigator({ initialRoute }: Props) {
   const t = useT();
-  const { colors } = useTheme();
+  const { colors, theme } = useTheme();
+  const { language } = useLanguage();
 
   return (
+    <>
+    <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor="transparent" translucent />
     <Stack.Navigator
       initialRouteName={initialRoute}
       screenOptions={{
-        headerStyle: { backgroundColor: colors.primaryFill },
-        headerTintColor: '#fff',
-        headerTitleStyle: { fontWeight: '600' },
+        headerStyle: { backgroundColor: colors.background },
+        headerShadowVisible: false,
+        headerTintColor: colors.text,
+        // Archivo n'a pas de caractères chinois : police du téléphone dans cette langue.
+        headerTitleStyle: language === 'zh' ? { fontWeight: '800', fontSize: 20 } : { fontFamily: FONT.wide, fontSize: 20 },
         contentStyle: { backgroundColor: colors.background },
       }}
     >
       <Stack.Screen name="Onboarding" component={TutorialScreen} options={{ headerShown: false }} />
       <Stack.Screen name="Tutoriel" component={TutorialScreen} options={{ title: t('tutorial.title') }} />
       <Stack.Screen name="Accueil" component={HomeScreen} options={{ headerShown: false }} />
-      <Stack.Screen name="ModeSelect" component={ModeSelectScreen} options={{ title: t('modeSelect.title') }} />
+      <Stack.Screen name="Lancer" component={LaunchScreen} options={{ headerShown: false }} />
       <Stack.Screen name="Jeu" component={GameScreen} options={{ headerShown: false }} />
       <Stack.Screen name="Duel" component={DuelScreen} options={{ headerShown: false }} />
       <Stack.Screen name="Resultat" component={EndScreen} options={{ headerShown: false, gestureEnabled: false }} />
       <Stack.Screen name="Stats" component={StatsScreen} options={{ title: t('stats.title') }} />
-      <Stack.Screen name="Badges" component={BadgesScreen} options={{ title: t('badges.title') }} />
       <Stack.Screen name="Reglages" component={SettingsScreen} options={{ title: t('settings.title') }} />
-      <Stack.Screen name="Encyclopedie" component={EncyclopediaScreen} options={{ title: t('encyclopedia.title') }} />
       <Stack.Screen name="Classement" component={LeaderboardScreen} options={{ title: t('leaderboard.title') }} />
       <Stack.Screen name="MultijoueurAccueil" component={MultiplayerHomeScreen} options={{ title: t('multiplayer.title') }} />
       <Stack.Screen name="MultijoueurLobby" component={MultiplayerLobbyScreen} options={{ title: t('multiplayer.lobbyTitle') }} />
@@ -131,5 +133,6 @@ export default function AppNavigator({ initialRoute }: Props) {
       <Stack.Screen name="Campagne" component={CampaignScreen} options={{ title: t('campaign.title') }} />
       <Stack.Screen name="EtapeResultat" component={StageResultScreen} options={{ headerShown: false, gestureEnabled: false }} />
     </Stack.Navigator>
+    </>
   );
 }

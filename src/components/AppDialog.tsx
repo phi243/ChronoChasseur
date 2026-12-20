@@ -1,19 +1,18 @@
 import React, {
   createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
 } from 'react';
-import {
-  Modal, View, Text, TouchableOpacity, StyleSheet, Animated, ScrollView,
-} from 'react-native';
+import { View, StyleSheet, Animated, ScrollView } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
-import { IconBadge, type IconName } from './AppIcon';
+import Sheet from '../ui/Modal';
+import { Text } from '../ui/Text';
+import { Button } from '../ui/kit';
 
 /**
  * Fenêtres de dialogue et notifications « toast » aux couleurs de l'app.
  *
  * Remplace `Alert.alert` (boîte grise du système) et `ToastAndroid` partout,
- * pour garder la même patte visuelle (carte arrondie, bandeau de couleur,
- * boutons du thème) dans toutes les demandes faites au joueur.
+ * pour garder la même patte visuelle dans toutes les demandes faites au joueur.
  *
  * Usage :
  *   const dialog = useDialog();
@@ -33,10 +32,6 @@ export interface DialogButton {
 export interface DialogOptions {
   title: string;
   message?: string;
-  /** Icône affichée au-dessus du titre, dans une pastille (facultatif). */
-  icon?: IconName;
-  /** Couleur du bandeau supérieur (par défaut : couleur principale du thème). */
-  accent?: string;
   buttons?: DialogButton[];
   /** Fermeture par le bouton retour Android / appui à l'extérieur (défaut : true). */
   dismissable?: boolean;
@@ -45,7 +40,6 @@ export interface DialogOptions {
 interface ConfirmOptions {
   title: string;
   message?: string;
-  icon?: IconName;
   confirmText?: string;
   cancelText?: string;
   destructive?: boolean;
@@ -58,8 +52,6 @@ interface DialogApi {
 }
 
 const DialogContext = createContext<DialogApi | null>(null);
-
-const DANGER = '#C5391E';
 
 export function DialogProvider({ children }: { children: React.ReactNode }) {
   const { colors } = useTheme();
@@ -79,8 +71,6 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
     show({
       title: opts.title,
       message: opts.message,
-      icon: opts.icon,
-      accent: opts.destructive ? DANGER : undefined,
       buttons: [
         { text: opts.cancelText ?? t('common.cancel'), style: 'cancel', onPress: () => resolve(false) },
         {
@@ -121,69 +111,33 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
   const onDismiss = () => { if (dismissable) close(cancelButton); };
 
   const api = useMemo<DialogApi>(() => ({ show, confirm, toast }), [show, confirm, toast]);
-  const stacked = buttons.length > 2;
+  const stacked = buttons.length > 2 || buttons.some((b) => b.text.length > 15);
 
   return (
     <DialogContext.Provider value={api}>
       {children}
 
-      <Modal
-        visible={!!current}
-        transparent
-        animationType="fade"
-        statusBarTranslucent
-        onRequestClose={onDismiss}
-      >
-        <View style={styles.backdrop}>
-          <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onDismiss} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
-          {current && (
-            <View
-              style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
-              accessibilityViewIsModal
-            >
-              <View style={[styles.strip, { backgroundColor: current.accent ?? colors.primaryFill }]} />
-              <ScrollView contentContainerStyle={styles.body} bounces={false}>
-                {current.icon ? (
-                  <IconBadge
-                    name={current.icon}
-                    color={current.accent ?? colors.primary}
-                    size={52}
-                    style={styles.icon}
-                  />
-                ) : null}
-                <Text style={[styles.title, { color: colors.text }]} accessibilityRole="header">
-                  {current.title}
-                </Text>
-                {current.message ? (
-                  <Text style={[styles.message, { color: colors.textDim }]}>{current.message}</Text>
-                ) : null}
-              </ScrollView>
-              <View style={[styles.actions, stacked && styles.actionsStacked]}>
-                {buttons.map((b, i) => {
-                  const isCancel = b.style === 'cancel';
-                  const isDanger = b.style === 'destructive';
-                  const bg = isCancel ? colors.background : isDanger ? DANGER : (current.accent ?? colors.primaryFill);
-                  return (
-                    <TouchableOpacity
-                      key={`${b.text}-${i}`}
-                      style={[
-                        styles.btn,
-                        !stacked && styles.btnFlex,
-                        { backgroundColor: bg, borderColor: isCancel ? colors.border : bg },
-                      ]}
-                      onPress={() => close(b)}
-                      activeOpacity={0.8}
-                      accessibilityRole="button"
-                    >
-                      <Text style={[styles.btnTxt, { color: isCancel ? colors.text : '#fff' }]}>{b.text}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
+      <Sheet visible={!!current} onClose={onDismiss} dismissable={dismissable}>
+        {current && (
+          <>
+            <ScrollView contentContainerStyle={styles.body} bounces={false}>
+              <Text style={[styles.title, { color: colors.text }]} accessibilityRole="header">{current.title}</Text>
+              {current.message ? <Text style={[styles.message, { color: colors.text }]}>{current.message}</Text> : null}
+            </ScrollView>
+            <View style={[styles.actions, stacked && styles.actionsStacked]}>
+              {buttons.map((b, i) => (
+                <Button
+                  key={`${b.text}-${i}`}
+                  label={b.text}
+                  kind={b.style === 'cancel' ? 'soft' : b.style === 'destructive' ? 'danger' : 'main'}
+                  onPress={() => close(b)}
+                  style={stacked ? undefined : styles.btnFlex}
+                />
+              ))}
             </View>
-          )}
-        </View>
-      </Modal>
+          </>
+        )}
+      </Sheet>
 
       {toastMsg && (
         <Animated.View
@@ -205,28 +159,15 @@ export function useDialog(): DialogApi {
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1, backgroundColor: 'rgba(0,0,0,0.55)',
-    justifyContent: 'center', alignItems: 'center', padding: 24,
-  },
-  card: {
-    width: '100%', maxWidth: 380, maxHeight: '85%', borderRadius: 20, borderWidth: 1,
-    overflow: 'hidden', elevation: 20,
-    shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 6 },
-  },
-  strip: { height: 6, width: '100%' },
-  body: { paddingHorizontal: 22, paddingTop: 20, paddingBottom: 8, alignItems: 'center' },
-  icon: { marginBottom: 10 },
-  title: { fontSize: 19, fontWeight: '800', textAlign: 'center' },
-  message: { fontSize: 14, lineHeight: 20, textAlign: 'center', marginTop: 10 },
-  actions: { flexDirection: 'row', gap: 10, padding: 18, paddingTop: 14 },
+  body: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 6, gap: 10 },
+  title: { fontSize: 22, lineHeight: 27, fontWeight: '800' },
+  message: { fontSize: 15.5, lineHeight: 22 },
+  actions: { flexDirection: 'row', gap: 10, padding: 20, paddingTop: 14 },
   actionsStacked: { flexDirection: 'column-reverse' },
-  btn: { paddingVertical: 13, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, alignItems: 'center' },
   btnFlex: { flex: 1 },
-  btnTxt: { fontSize: 15, fontWeight: '700', textAlign: 'center' },
   toast: {
-    position: 'absolute', bottom: 64, alignSelf: 'center', maxWidth: '86%',
-    borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10, elevation: 8,
+    position: 'absolute', bottom: 108, alignSelf: 'center', maxWidth: '88%',
+    borderRadius: 4, paddingHorizontal: 18, paddingVertical: 12, elevation: 8,
   },
-  toastTxt: { fontSize: 14, fontWeight: '600', textAlign: 'center' },
+  toastTxt: { fontSize: 15, fontWeight: '600', textAlign: 'center' },
 });

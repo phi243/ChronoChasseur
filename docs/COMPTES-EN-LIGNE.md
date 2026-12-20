@@ -92,6 +92,6 @@ Quand les étapes 1 à 5 sont faites, envoie-moi l'**ID client Web** (étape 3).
 ## Bon à savoir
 
 - **Coût** : le forfait gratuit de Firebase (Spark) suffit largement. Une sauvegarde pèse quelques dizaines de kilo-octets par joueur.
-- **Ce qui est sauvegardé** : parties et scores, historique des placements, révisions, badges, défis du jour, expérience, et les **réglages de jeu** (thème et couleur, langue, sons, vibrations, animations réduites, décor parchemin, pseudo multijoueur, répartition des ères, dernier pays choisi, heure du rappel). Si tu changes un réglage sur deux téléphones, c'est le changement le plus récent qui l'emporte.
+- **Ce qui est sauvegardé** : parties et scores, historique des placements, révisions, badges, défis du jour, expérience, et les **réglages de jeu** (thème clair ou sombre, décor de l'accueil, langue, sons, vibrations, animations réduites, pseudo multijoueur, répartition des ères, dernier pays choisi, heure du rappel). Si tu changes un réglage sur deux téléphones, c'est le changement le plus récent qui l'emporte.
 - **Ce qui reste propre à chaque téléphone** : l'activation du rappel quotidien (elle dépend de l'autorisation de notifications du téléphone), le tutoriel, et les événements Wikipédia téléchargés, qui se re-téléchargent tout seuls.
 - **Suppression de compte** : disponible dans l'app (exigence du Play Store). Elle efface le compte et sa sauvegarde en ligne.

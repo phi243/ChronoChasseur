@@ -6,18 +6,10 @@ import { useDialog } from './AppDialog';
 import { useT } from '../i18n/LanguageContext';
 import { getEraLabel } from '../constants/game';
 import {
-  type StageDef, placementLimits, FRISE_STAGE_MISTAKES, CHAPTERS,
+  type StageDef, placementLimits, FRISE_STAGE_MISTAKES,
 } from '../services/campaignService';
-import type { IconName } from './AppIcon';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
-
-export const STAGE_ICONS: Record<StageDef['kind'], IconName> = {
-  placement: 'search-outline',
-  avantapres: 'swap-vertical',
-  frise: 'git-commit-outline',
-  gardien: 'shield-half-outline',
-};
 
 /**
  * Présente une étape (règle + objectifs d'étoiles, et l'histoire du
@@ -53,13 +45,10 @@ export function useStageLauncher() {
 
   const launch = useCallback((stage: StageDef, opts: { replace?: boolean; showStory?: boolean } = {}) => {
     const isWeek = stage.id.startsWith('w:');
-    const chapter = CHAPTERS.find((c) => c.key === stage.chapter);
     const story = opts.showStory && !isWeek ? `${t(`campaign.chapters.${stage.chapter}.intro`)}\n\n` : '';
     const rule = t(`campaign.kinds.${stage.kind}.rule`, { n: stage.count, era: getEraLabel(stage.chapter) });
     dialog.show({
-      icon: STAGE_ICONS[stage.kind],
-      accent: chapter?.color,
-      title: `${isWeek ? t('campaign.expedition') : getEraLabel(stage.chapter)} · ${t(`campaign.kinds.${stage.kind}.name`)}`,
+      title: `${isWeek ? t('campaign.expedition') : getEraLabel(stage.chapter)}, ${t(`campaign.kinds.${stage.kind}.name`)}`,
       message: `${story}${rule}\n\n${starsText(stage)}`,
       buttons: [
         { text: t('common.cancel'), style: 'cancel' },

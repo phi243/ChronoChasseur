@@ -15,10 +15,12 @@ import React, {
   createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
 } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity, BackHandler, useWindowDimensions,
+  View, StyleSheet, BackHandler, useWindowDimensions,
   type StyleProp, type ViewStyle,
 } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
+import { Text } from '../ui/Text';
+import { Button, TextLink } from '../ui/kit';
 import { useT } from '../i18n/LanguageContext';
 import { useDialog } from '../components/AppDialog';
 import { markTutorialChapterDone, getTutorialDone } from '../services/settingsService';
@@ -329,15 +331,18 @@ export function TutorialOverlay({ host = 'root' }: { host?: 'root' | 'modal' }) 
   // Bulle sous l'élément s'il reste la place, sinon au-dessus ; centrée sinon.
   const tipW = Math.min(W - 32, 380);
   let tipTop: number;
-  if (!hole) tipTop = passive ? H - tipH - 24 : (H - tipH) / 2;
+  // Place des boutons du bas pendant une partie : la bulle ne les recouvre jamais.
+  const docked = H - tipH - 104;
+  if (!hole) tipTop = passive ? docked : (H - tipH) / 2;
+  else if (step.dock) tipTop = docked;
   else if (passive) {
     // Entraînement : de préférence sous l'élément (la frise, en haut, reste
-    // visible) ; au-dessus sinon ; en dernier recours en bas de l'écran.
+    // visible) ; au-dessus sinon ; en dernier recours au-dessus des boutons.
     const below = hole.y + hole.h + 10;
     const above = hole.y - 10 - tipH;
     if (below + tipH < H - 16) tipTop = below;
     else if (above > 40 && hole.y > H * 0.45) tipTop = above;
-    else tipTop = H - tipH - 16;
+    else tipTop = docked;
   } else if (hole.y + hole.h + 12 + tipH < H - 24) tipTop = hole.y + hole.h + 12;
   else if (hole.y - 12 - tipH > 24) tipTop = hole.y - 12 - tipH;
   else tipTop = Math.max(24, H - tipH - 40);
@@ -347,33 +352,18 @@ export function TutorialOverlay({ host = 'root' }: { host?: 'root' | 'modal' }) 
       onLayout={(e) => setTipH(e.nativeEvent.layout.height)}
       style={[passive ? styles.tipCompact : styles.tip, {
         top: tipTop, left: (W - tipW) / 2, width: tipW,
-        backgroundColor: colors.surface, borderColor: colors.primary,
+        backgroundColor: colors.card, borderColor: colors.text,
       }]}
     >
       {!passive && (
-        <Text style={[styles.counter, { color: colors.primary }]}>
+        <Text style={[styles.counter, { color: colors.textDim }]}>
           {t('tutorial.stepOf', { n: c.index + 1, total })}
         </Text>
       )}
       <Text style={[passive ? styles.tipTextCompact : styles.tipText, { color: colors.text }]}>{t(step.textKey)}</Text>
-      {advance === 'tap' && (
-        <Text style={[styles.hint, { color: colors.textDim }]}>{t('tutorial.tapHint')}</Text>
-      )}
       <View style={styles.tipBtns}>
-        <TouchableOpacity onPress={c.stop} hitSlop={8} style={styles.quitBtn} accessibilityRole="button">
-          <Text style={[styles.quitTxt, { color: colors.textDim }]}>
-            {passive ? t('tutorial.hideTips') : t('tutorial.quitTour')}
-          </Text>
-        </TouchableOpacity>
-        {advance === 'next' && (
-          <TouchableOpacity
-            onPress={c.next}
-            style={[passive ? styles.nextBtnCompact : styles.nextBtn, { backgroundColor: colors.primaryFill }]}
-            accessibilityRole="button"
-          >
-            <Text style={styles.nextTxt}>{isLast ? t('tutorial.finish') : t('common.next')}</Text>
-          </TouchableOpacity>
-        )}
+        <TextLink label={passive ? t('tutorial.hideTips') : t('tutorial.quitTour')} onPress={c.stop} style={styles.quit} />
+        {advance === 'next' && <Button label={isLast ? t('tutorial.finish') : t('common.next')} onPress={c.next} />}
       </View>
     </View>
   );
@@ -381,7 +371,7 @@ export function TutorialOverlay({ host = 'root' }: { host?: 'root' | 'modal' }) 
   const ring = hole ? (
     <View
       pointerEvents="none"
-      style={[styles.ring, { left: hole.x, top: hole.y, width: hole.w, height: hole.h, borderColor: colors.primary }]}
+      style={[styles.ring, { left: hole.x, top: hole.y, width: hole.w, height: hole.h }]}
     />
   ) : null;
 
@@ -413,24 +403,20 @@ export function TutorialOverlay({ host = 'root' }: { host?: 'root' | 'modal' }) 
 
 const styles = StyleSheet.create({
   dim: { position: 'absolute', backgroundColor: DIM },
-  ring: { position: 'absolute', borderWidth: 3, borderRadius: 14 },
+  // Cadre clair et net, visible sur toutes les couleurs.
+  ring: { position: 'absolute', borderWidth: 4, borderRadius: 6, borderColor: '#FFFFFF' },
   tip: {
-    position: 'absolute', borderRadius: 16, borderWidth: 2, padding: 14, gap: 8,
+    position: 'absolute', borderRadius: 6, borderWidth: 2, padding: 16, gap: 8,
     elevation: 24, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 6 },
   },
-  counter: { fontSize: 11, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase' },
-  tipText: { fontSize: 15, lineHeight: 21, fontWeight: '600' },
-  // Entraînement : bulle plus discrète, la partie reste visible.
+  // Entraînement : bulle plus petite, la partie reste visible.
   tipCompact: {
-    position: 'absolute', borderRadius: 14, borderWidth: 1.5, paddingHorizontal: 12, paddingVertical: 10, gap: 4,
+    position: 'absolute', borderRadius: 6, borderWidth: 2, paddingHorizontal: 13, paddingVertical: 10, gap: 4,
     elevation: 16, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 8, shadowOffset: { width: 0, height: 4 },
   },
-  tipTextCompact: { fontSize: 13.5, lineHeight: 19, fontWeight: '600' },
-  nextBtnCompact: { borderRadius: 9, paddingVertical: 7, paddingHorizontal: 16 },
-  hint: { fontSize: 12, fontStyle: 'italic' },
-  tipBtns: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
-  quitBtn: { paddingVertical: 8, paddingRight: 8 },
-  quitTxt: { fontSize: 13, fontWeight: '700' },
-  nextBtn: { borderRadius: 10, paddingVertical: 10, paddingHorizontal: 22 },
-  nextTxt: { color: '#fff', fontSize: 14, fontWeight: '800' },
+  counter: { fontSize: 14, fontWeight: '600' },
+  tipText: { fontSize: 16, lineHeight: 22, fontWeight: '600' },
+  tipTextCompact: { fontSize: 15, lineHeight: 20, fontWeight: '600' },
+  tipBtns: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4, gap: 10 },
+  quit: { alignSelf: 'center' },
 });

@@ -1,11 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, useWindowDimensions } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, ScrollView, useWindowDimensions } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
 import GalleryImage from './GalleryImage';
-import AppIcon from './AppIcon';
 import ExpandableText from './ExpandableText';
-import { ERAS, formatYear, getEraLabel } from '../constants/game';
+import { formatYear, getCategoryLabel, getEraLabel } from '../constants/game';
+import { INK, eraLook } from '../constants/eras';
+import { Text } from '../ui/Text';
+import Fiche from '../ui/Fiche';
+import Glyph from '../ui/Glyph';
+import { Button } from '../ui/kit';
 import { maskYearHints } from '../utils/spoiler';
 import { play as playSound } from '../services/soundService';
 import { hapticResult, hapticTap } from '../utils/modeRuntime';
@@ -24,19 +28,18 @@ export interface QuizResult { choice: number; era: number; subjectOk: boolean; e
  * Les propositions ne contiennent aucune date (indices masqués).
  */
 export default function QuizRound({
-  card, choices, answer, eraChoices, color, onAnswered, onNext, nextLabel, disabled,
+  card, choices, answer, eraChoices, onAnswered, onNext, nextLabel, disabled,
 }: {
   card: GalleryCard;
   choices: SubjectChoice[];
   answer: number;
   eraChoices: string[];
-  color: string;
   onAnswered: (r: QuizResult) => void;
   onNext: () => void;
   nextLabel: string;
   disabled?: boolean;
 }) {
-  const { colors, accent: legible } = useTheme();
+  const { colors } = useTheme();
   const t = useT();
   const { height, fontScale } = useWindowDimensions();
   const compact = height / Math.max(1, fontScale) < 720;
@@ -68,107 +71,110 @@ export default function QuizRound({
     });
   };
 
-  const optionStyle = (i: number) => {
-    if (choice === null) return { borderColor: colors.border, backgroundColor: colors.surface };
-    if (i === answer) return { borderColor: '#2E8B3E', backgroundColor: '#2E8B3E1A' };
-    if (i === choice) return { borderColor: '#C0392B', backgroundColor: '#C0392B14' };
-    return { borderColor: colors.border, backgroundColor: colors.surface, opacity: 0.6 };
-  };
+  const right = choice === answer;
+  const eraRight = era !== null && eraChoices[era] === truthEra;
+  const points = (right ? SUBJECT_POINTS : 0) + (eraRight ? ERA_POINTS : 0);
 
   return (
-    <ScrollView style={styles.flex} contentContainerStyle={styles.content} bounces={false}>
-      <GalleryImage card={card} revealed={done} style={{ height: compact ? 190 : 260 }} dim={disabled} />
+    <View style={styles.flex}>
+      <ScrollView style={styles.flex} bounces={false}>
+        <GalleryImage card={card} revealed={done} style={{ height: compact ? 200 : 270 }} dim={disabled} />
 
-      {/* 1. Que montre l'image ? */}
-      <Text style={[styles.question, { color: colors.text }]}>
-        {choice === null ? t('gallery.quizQuestion') : choice === answer ? t('gallery.quizRight', { n: SUBJECT_POINTS }) : t('gallery.quizWrong')}
-      </Text>
-      {(choice === null || !done) && choices.map((c, i) => (
-        <TouchableOpacity
-          key={`${c.subject}-${i}`}
-          style={[styles.option, optionStyle(i)]}
-          onPress={() => pickSubject(i)}
-          disabled={choice !== null || disabled}
-          activeOpacity={0.8}
-          accessibilityRole="button"
-        >
-          <Text style={[styles.optionLetter, { color: legible(color) }]}>{String.fromCharCode(65 + i)}</Text>
-          <Text style={[styles.optionTxt, { color: colors.text }]} numberOfLines={2}>{maskYearHints(labels[i], c.year)}</Text>
-          {choice !== null && i === answer && <AppIcon name="checkmark-circle" size={20} color="#2E8B3E" />}
-          {choice !== null && i === choice && i !== answer && <AppIcon name="close-circle" size={20} color="#C0392B" />}
-        </TouchableOpacity>
-      ))}
-
-      {/* 2. Bonus : l'époque */}
-      {choice !== null && !done && (
-        <View style={[styles.eraBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Text style={[styles.eraQuestion, { color: colors.text }]}>{t('gallery.eraBonus', { n: ERA_POINTS })}</Text>
-          <View style={styles.eraGrid}>
-            {eraChoices.map((k, i) => {
-              const eraColor = ERAS.find((e) => e.key === k)?.color ?? color;
-              return (
-                <TouchableOpacity
-                  key={k}
-                  style={[styles.eraBtn, { borderColor: eraColor, backgroundColor: eraColor + '1A' }]}
-                  onPress={() => pickEra(i)}
-                  activeOpacity={0.8}
-                  accessibilityRole="button"
-                >
-                  <Text style={[styles.eraTxt, { color: colors.text }]} numberOfLines={1}>{getEraLabel(k)}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </View>
-      )}
-
-      {/* 3. Réponse complète */}
-      {done && (
-        <View style={[styles.infoCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={styles.resultRow}>
-            <AppIcon name={choice === answer ? 'checkmark-circle' : 'close-circle'} size={18} color={choice === answer ? colors.success : colors.danger} />
-            <Text style={[styles.resultTxt, { color: colors.text }]}>{t('gallery.quizSubjectLine', { subject: card.subject })}</Text>
-          </View>
-          <View style={styles.resultRow}>
-            <AppIcon name={eraChoices[era!] === truthEra ? 'checkmark-circle' : 'close-circle'} size={18} color={eraChoices[era!] === truthEra ? colors.success : colors.danger} />
-            <Text style={[styles.resultTxt, { color: colors.text }]}>
-              {t('gallery.quizEraLine', { era: getEraLabel(truthEra), year: formatYear(card.year) })}
+        <View style={styles.pad}>
+          {!done && (
+            <Text style={[styles.question, { color: choice === null ? colors.text : right ? colors.success : colors.danger }]} accessibilityLiveRegion="polite">
+              {choice === null ? t('gallery.quizQuestion') : right ? t('gallery.quizRight', { n: SUBJECT_POINTS }) : t('gallery.quizWrong')}
             </Text>
-          </View>
-          <Text style={[styles.points, { color: legible(color) }]}>
-            +{(choice === answer ? SUBJECT_POINTS : 0) + (eraChoices[era!] === truthEra ? ERA_POINTS : 0)}
-          </Text>
-          {!!card.text && (
-            <ExpandableText text={card.text} title={card.subject} lines={5} style={[styles.text, { color: colors.textDim }]} accent={color} />
+          )}
+
+          {/* 1. Quatre propositions. Une fois répondu : la bonne, et la mienne si elle est fausse. */}
+          {!done && choices.map((c, i) => {
+            const good = choice !== null && i === answer;
+            const bad = choice === i && !right;
+            if (choice !== null && !good && !bad) return null;
+            const block = good ? colors.success : bad ? colors.danger : colors.text;
+            return (
+              <TouchableOpacity
+                key={`${c.subject}-${i}`}
+                style={[styles.option, { backgroundColor: colors.card }]}
+                onPress={() => pickSubject(i)}
+                disabled={choice !== null || disabled}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+              >
+                <View style={[styles.letter, { backgroundColor: block }]}>
+                  {good || bad
+                    ? <Glyph name={good ? 'check' : 'close'} size={20} color={colors.card} />
+                    : <Text style={[styles.letterTxt, { color: colors.card }]} maxFontSizeMultiplier={1.2}>{String.fromCharCode(65 + i)}</Text>}
+                </View>
+                <Text style={[styles.optionTxt, { color: colors.text }]} numberOfLines={2}>{maskYearHints(labels[i], c.year)}</Text>
+              </TouchableOpacity>
+            );
+          })}
+
+          {/* 2. Bonus : l'époque. */}
+          {choice !== null && !done && (
+            <>
+              <Text style={[styles.question, styles.bonus, { color: colors.text }]}>{t('gallery.eraBonus', { n: ERA_POINTS })}</Text>
+              <View style={styles.eras}>
+                {eraChoices.map((k, i) => (
+                  <TouchableOpacity
+                    key={k}
+                    style={[styles.era, { backgroundColor: eraLook(k).sky }]}
+                    onPress={() => pickEra(i)}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                  >
+                    <Text style={styles.eraTxt}>{getEraLabel(k)}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </>
+          )}
+
+          {/* 3. Réponse complète. */}
+          {done && (
+            <Fiche tab={getCategoryLabel(card.category)}>
+              <Line ok={right} title={card.subject} />
+              <Line ok={eraRight} title={`${getEraLabel(truthEra)}, ${formatYear(card.year)}`} />
+              <Text style={[styles.points, { color: points > 0 ? colors.success : colors.danger }]}>
+                {points > 0 ? `+${points} ${t('common.points')}` : t('game.noPoints')}
+              </Text>
+              {!!card.text && <View style={styles.text}><ExpandableText text={card.text} title={card.subject} lines={5} /></View>}
+            </Fiche>
           )}
         </View>
-      )}
-      {done && (
-        <TouchableOpacity style={[styles.primary, { backgroundColor: color }]} onPress={onNext} activeOpacity={0.85} accessibilityRole="button">
-          <Text style={styles.primaryTxt}>{nextLabel}</Text>
-        </TouchableOpacity>
-      )}
-    </ScrollView>
+      </ScrollView>
+      {done && <View style={styles.foot}><Button big label={nextLabel} onPress={onNext} /></View>}
+    </View>
+  );
+}
+
+function Line({ ok, title }: { ok: boolean; title: string }) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.line}>
+      <Glyph name={ok ? 'check' : 'close'} size={20} color={ok ? colors.success : colors.danger} />
+      <Text style={[styles.lineTxt, { color: colors.text }]}>{title}</Text>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  content: { gap: 8, paddingBottom: 16 },
-  question: { fontSize: 16, fontWeight: '800', marginTop: 4 },
-  option: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1.5, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11 },
-  optionLetter: { fontSize: 15, fontWeight: '800', width: 18 },
-  optionTxt: { flex: 1, fontSize: 14, fontWeight: '600' },
-  eraBox: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 10 },
-  eraQuestion: { fontSize: 15, fontWeight: '800' },
-  eraGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  eraBtn: { width: '48.5%', borderWidth: 1.5, borderRadius: 10, paddingVertical: 11, alignItems: 'center' },
-  eraTxt: { fontSize: 13, fontWeight: '700' },
-  infoCard: { borderRadius: 14, borderWidth: 1, padding: 14, gap: 8 },
-  resultRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  resultTxt: { flex: 1, fontSize: 14, fontWeight: '600' },
-  points: { fontSize: 18, fontWeight: '800', textAlign: 'center' },
-  text: { fontSize: 13, lineHeight: 19 },
-  primary: { borderRadius: 12, paddingVertical: 13, alignItems: 'center' },
-  primaryTxt: { color: '#fff', fontSize: 15, fontWeight: '800' },
+  pad: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 14, gap: 8, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  question: { fontSize: 19, lineHeight: 24, fontWeight: '800', marginBottom: 2 },
+  bonus: { marginTop: 8 },
+  option: { borderRadius: 4, flexDirection: 'row', alignItems: 'stretch', minHeight: 56, overflow: 'hidden', elevation: 1 },
+  letter: { width: 48, alignItems: 'center', justifyContent: 'center' },
+  letterTxt: { fontSize: 18, fontWeight: '800' },
+  optionTxt: { flex: 1, fontSize: 16, lineHeight: 20, fontWeight: '700', paddingHorizontal: 13, paddingVertical: 10, alignSelf: 'center' },
+  eras: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  era: { width: '48%', flexGrow: 1, minHeight: 52, borderRadius: 4, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, paddingVertical: 6 },
+  eraTxt: { color: INK, fontSize: 16, fontWeight: '700', textAlign: 'center' },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 },
+  lineTxt: { flex: 1, fontSize: 17, lineHeight: 22, fontWeight: '800' },
+  points: { fontSize: 20, fontWeight: '800', marginTop: 2 },
+  text: { marginTop: 10 },
+  foot: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, width: '100%', maxWidth: 720, alignSelf: 'center' },
 });

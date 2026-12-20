@@ -99,24 +99,29 @@ function getEraForYear(year: number): string | null {
   return null;
 }
 
-/** Écart moyen par époque, avec la même tolérance que les points (un badge d'Antiquité reste possible). */
-export async function getEraAccuracyFromHistory(): Promise<{ era: string; avgEcart: number; count: number }[]> {
+/**
+ * Précision par époque : `avgEcart` tient compte de la tolérance de l'époque
+ * (badges : celui d'Antiquité reste possible), `realEcart` est l'écart moyen réel en années (statistiques).
+ */
+export async function getEraAccuracyFromHistory(): Promise<{ era: string; avgEcart: number; realEcart: number; count: number }[]> {
   const db = await getDatabase();
   const rows = await db.getAllAsync<{ year: number; ecart: number }>(
     `SELECT year, ecart FROM event_history WHERE ${precisionOnlySql()}`
   );
-  const eraStats: Record<string, { sumEcart: number; count: number }> = {};
+  const eraStats: Record<string, { sumEcart: number; sumReal: number; count: number }> = {};
   for (const row of rows) {
     const era = getEraForYear(row.year);
     if (era) {
-      if (!eraStats[era]) eraStats[era] = { sumEcart: 0, count: 0 };
+      if (!eraStats[era]) eraStats[era] = { sumEcart: 0, sumReal: 0, count: 0 };
       eraStats[era].sumEcart += effectiveEcart(row.ecart, row.year);
+      eraStats[era].sumReal += row.ecart;
       eraStats[era].count++;
     }
   }
   return Object.entries(eraStats).map(([era, stats]) => ({
     era,
     avgEcart: stats.count > 0 ? Math.round(stats.sumEcart / stats.count) : 0,
+    realEcart: stats.count > 0 ? Math.round(stats.sumReal / stats.count) : 0,
     count: stats.count,
   }));
 }

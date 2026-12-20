@@ -1,8 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  View, Text, StyleSheet, TouchableOpacity, StatusBar,
-  ScrollView, Switch, ActivityIndicator, Share,
-} from 'react-native';
+import { View, StyleSheet, ScrollView, Switch, ActivityIndicator, Share } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import { useNavigation, useRoute, useFocusEffect, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -36,13 +34,18 @@ function describeRoomMode(room: RoomData, t: (k: string, p?: any) => string): st
 import { getCurrentUid } from '../services/firebaseClient';
 import { startGame } from '../services/multiplayerGameService';
 
-import AppIcon from '../components/AppIcon';
+import EmptyState from '../components/EmptyState';
+import { FAMILY, INK } from '../constants/eras';
+import { Text } from '../ui/Text';
+import Glyph from '../ui/Glyph';
+import { Button, Heading } from '../ui/kit';
 import { useOnlineError } from '../components/useOnlineError';
 type Nav = NativeStackNavigationProp<RootStackParamList, 'MultijoueurLobby'>;
 type Route = RouteProp<RootStackParamList, 'MultijoueurLobby'>;
 
 export default function MultiplayerLobbyScreen() {
-  const { colors, theme } = useTheme();
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const navigation = useNavigation<Nav>();
   const route = useRoute<Route>();
   const t = useT();
@@ -72,7 +75,7 @@ export default function MultiplayerLobbyScreen() {
           // L15-HOTFIX1 : on bypasse le confirmLeave puisque c'est
           // l'hôte qui a quitté — le guest n'a rien à confirmer.
           transitioningRef.current = true;
-          dialog.show({ icon: 'exit', title: t('multiplayer.hostLeftTitle'), message: t('multiplayer.hostLeftBody') });
+          dialog.show({ title: t('multiplayer.hostLeftTitle'), message: t('multiplayer.hostLeftBody') });
           navigation.replace('MultijoueurAccueil');
         }
         return;
@@ -156,163 +159,97 @@ export default function MultiplayerLobbyScreen() {
 
   if (error) {
     return (
-      <View style={[styles.safe, { backgroundColor: colors.background }]}>
-        <View style={styles.center}>
-          <Text style={[styles.errTitle, { color: colors.alert }]}>{t('common.error')}</Text>
-          <Text style={[styles.errBody, { color: colors.text }]}>{t('multiplayer.lobbyError')}</Text>
-          <TouchableOpacity
-            style={[styles.primaryBtn, { backgroundColor: colors.primaryFill, marginTop: 16 }]}
-            onPress={() => navigation.replace('MultijoueurAccueil')}
-            accessibilityRole="button"
-          >
-            <Text style={styles.primaryBtnTxt}>{t('common.back')}</Text>
-          </TouchableOpacity>
-        </View>
+      <View style={[styles.flex, { backgroundColor: colors.background }]}>
+        <EmptyState
+          title={t('common.error')}
+          description={t('multiplayer.lobbyError')}
+          ctaLabel={t('common.back')}
+          onCtaPress={() => navigation.replace('MultijoueurAccueil')}
+        />
       </View>
     );
   }
-
   if (!room) {
     return (
-      <View style={[styles.safe, { backgroundColor: colors.background }]}>
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={[styles.loadingTxt, { color: colors.textDim }]}>{t('multiplayer.lobbyLoading')}</Text>
-        </View>
+      <View style={[styles.loading, { backgroundColor: colors.background }]}>
+        <ActivityIndicator size="large" color={colors.text} />
+        <Text style={[styles.body, { color: colors.text }]}>{t('multiplayer.lobbyLoading')}</Text>
       </View>
     );
   }
 
   const guestPresent = !!room.guestUid;
   const guestReady = !!room.guestReady;
+  const uid = getCurrentUid();
+  const player = (pseudo: string, me: boolean, status: string, ok: boolean) => (
+    <View style={[styles.player, { borderBottomColor: colors.border }]}>
+      <Text style={[styles.pseudo, { color: colors.text }]} numberOfLines={1}>{pseudo}{me ? ` ${t('multiplayer.youTag')}` : ''}</Text>
+      {ok && <Glyph name="check" size={18} color={colors.success} />}
+      <Text style={[styles.status, { color: ok ? colors.success : colors.textDim }]}>{status}</Text>
+    </View>
+  );
 
   return (
-    <View style={[styles.safe, { backgroundColor: colors.background }]}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.primaryFill} />
+    <View style={[styles.flex, { backgroundColor: colors.background }]}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <View style={[styles.modeBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Text style={[styles.modeLabel, { color: colors.textDim }]}>{t('multiplayer.lobbyMode').toUpperCase()}</Text>
-          <Text style={[styles.modeValue, { color: colors.text }]}>{describeRoomMode(room, t)}</Text>
-        </View>
-
-        <Text style={[styles.section, { color: colors.textDim }]}>{t('multiplayer.codeLabel').toUpperCase()}</Text>
-        <View style={[styles.codeBox, { backgroundColor: colors.surface, borderColor: colors.primary }]}>
-          <Text style={[styles.codeTxt, { color: colors.primary }]}>{code}</Text>
-          <View style={styles.codeBtnRow}>
-            <TouchableOpacity style={[styles.codeBtn, { borderColor: colors.border }]} onPress={onCopyCode} activeOpacity={0.7} accessibilityRole="button">
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <AppIcon name="copy-outline" size={16} color={colors.primary} />
-                <Text style={{ color: colors.text, fontWeight: '700' }}>{t('multiplayer.copyCode')}</Text>
-              </View>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.codeBtn, { borderColor: colors.border }]} onPress={onShareCode} activeOpacity={0.7} accessibilityRole="button">
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <AppIcon name="share-social-outline" size={16} color={colors.primary} />
-                <Text style={{ color: colors.text, fontWeight: '700' }}>{t('common.share')}</Text>
-              </View>
-            </TouchableOpacity>
+        {/* Le code à partager, en grand sur sa fiche. */}
+        <View style={[styles.ticket, { backgroundColor: FAMILY.date }]}>
+          <Text style={styles.mode}>{describeRoomMode(room, t)}</Text>
+          <Text style={styles.code} selectable adjustsFontSizeToFit numberOfLines={1} accessibilityLabel={`${t('multiplayer.codeLabel')} : ${code.split('').join(' ')}`}>{code}</Text>
+          <View style={styles.row}>
+            <Button kind="white" label={t('multiplayer.copyCode')} onPress={onCopyCode} style={styles.flex} />
+            <Button kind="ink" icon="share" label={t('common.share')} onPress={onShareCode} style={styles.flex} />
           </View>
-          <Text style={[styles.codeHint, { color: colors.textDim }]}>{t('multiplayer.codeHint')}</Text>
         </View>
 
-        <Text style={[styles.section, { color: colors.textDim }]}>{t('multiplayer.playersSection').toUpperCase()}</Text>
-        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <PlayerRow colors={colors} youTag={t('multiplayer.youTag')} label={t('multiplayer.roleHost')} pseudo={displayPseudo(room.hostPseudo)} isMe={getCurrentUid() === room.hostUid} status={t('multiplayer.statusJoined')} />
-          <View style={[styles.sep, { backgroundColor: colors.border }]} />
-          {guestPresent ? (
-            <PlayerRow colors={colors} youTag={t('multiplayer.youTag')} label={t('multiplayer.roleGuest')} pseudo={displayPseudo(room.guestPseudo)} isMe={getCurrentUid() === room.guestUid} status={guestReady ? t('multiplayer.statusReady') : t('multiplayer.statusWaiting')} ready={guestReady} />
-          ) : (
-            <View style={styles.playerRow}>
-              <Text style={[styles.roleTxt, { color: colors.textDim }]}>{t('multiplayer.roleGuest')}</Text>
-              <Text style={[styles.pseudoTxt, { color: colors.textDim, fontStyle: 'italic' }]}>{t('multiplayer.waitingGuest')}</Text>
+        <Heading style={styles.gap}>{t('multiplayer.playersSection')}</Heading>
+        {player(displayPseudo(room.hostPseudo), uid === room.hostUid, t('multiplayer.roleHost'), true)}
+        {guestPresent
+          ? player(displayPseudo(room.guestPseudo), uid === room.guestUid, guestReady ? t('multiplayer.statusReady') : t('multiplayer.statusWaiting'), guestReady)
+          : (
+            <View style={[styles.player, { borderBottomColor: colors.border }]}>
+              <Text style={[styles.body, styles.flex, { color: colors.textDim }]}>{t('multiplayer.waitingGuest')}</Text>
+              <ActivityIndicator color={colors.text} />
             </View>
           )}
-        </View>
 
         {!isHost && guestPresent && (
-          <View style={[styles.readyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.readyLabel, { color: colors.text }]}>{t('multiplayer.readyLabel')}</Text>
-              <Text style={[styles.readyDesc, { color: colors.textDim }]}>{t('multiplayer.readyDesc')}</Text>
-            </View>
-            <Switch value={ready} onValueChange={onToggleReady} accessibilityLabel={t('multiplayer.readyLabel')} />
-          </View>
-        )}
-
-        {isHost && (
-          <View style={styles.hostActions}>
-            <TouchableOpacity
-              style={[styles.bigBtn, { backgroundColor: (guestReady && !starting) ? colors.primaryFill : colors.background, borderColor: colors.border, borderWidth: (guestReady && !starting) ? 0 : 1 }]}
-              disabled={!guestReady || starting}
-              onPress={onStartGame}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-            >
-              {starting ? (
-                <ActivityIndicator color={guestReady ? '#fff' : colors.textDim} />
-              ) : (
-                <Text style={[styles.bigBtnTitle, { color: guestReady ? '#fff' : colors.textDim }]}>{t('multiplayer.startBtn')}</Text>
-              )}
-            </TouchableOpacity>
-            {!guestPresent ? (
-              <Text style={[styles.hostHint, { color: colors.textDim }]}>{t('multiplayer.startWaitingGuest')}</Text>
-            ) : !guestReady ? (
-              <Text style={[styles.hostHint, { color: colors.textDim }]}>{t('multiplayer.startWaitingReady')}</Text>
-            ) : (
-              <Text style={[styles.hostHint, { color: colors.primary }]}>{t('multiplayer.startReadySub')}</Text>
-            )}
+          <View style={[styles.ready, { backgroundColor: colors.surface }]}>
+            <Text style={[styles.pseudo, { color: colors.text }]}>{t('multiplayer.readyLabel')}</Text>
+            <Switch
+              value={ready}
+              onValueChange={onToggleReady}
+              accessibilityLabel={t('multiplayer.readyLabel')}
+              trackColor={{ false: colors.border, true: colors.text }}
+              thumbColor={ready ? colors.background : '#FFFFFF'}
+            />
           </View>
         )}
       </ScrollView>
-    </View>
-  );
-}
 
-function PlayerRow({ colors, label, pseudo, isMe, status, ready, youTag }: any) {
-  return (
-    <View style={styles.playerRow}>
-      <Text style={[styles.roleTxt, { color: colors.textDim }]}>{label}</Text>
-      <View style={{ flex: 1 }}>
-        <Text style={[styles.pseudoTxt, { color: colors.text }]} numberOfLines={1}>
-          {pseudo}{isMe ? ` ${youTag}` : ''}
-        </Text>
-      </View>
-      <Text style={[styles.statusBadge, { color: ready ? colors.success : colors.textDim, borderColor: ready ? '#4CAF50' : colors.textDim }]}>
-        {status}
-      </Text>
+      {isHost && (
+        <View style={[styles.foot, { paddingBottom: insets.bottom + 14 }]}>
+          {guestPresent && !guestReady && <Text style={[styles.body, { color: colors.text }]}>{t('multiplayer.startWaitingReady')}</Text>}
+          <Button big label={t('multiplayer.startBtn')} onPress={onStartGame} disabled={!guestReady} busy={starting} />
+        </View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  scroll: { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 40 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  modeBox: { borderRadius: 14, borderWidth: 1, padding: 14, alignItems: 'center', marginBottom: 20 },
-  modeLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 0.8, marginBottom: 4 },
-  modeValue: { fontSize: 16, fontWeight: '700', textAlign: 'center' },
-  section: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 10 },
-  codeBox: { borderRadius: 14, borderWidth: 1, padding: 20, alignItems: 'center', marginBottom: 24 },
-  codeTxt: { fontSize: 42, fontWeight: '800', letterSpacing: 6, marginBottom: 16 },
-  codeBtnRow: { flexDirection: 'row', gap: 12, marginBottom: 12 },
-  codeBtn: { borderWidth: 1, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 16 },
-  codeHint: { fontSize: 11, textAlign: 'center', marginTop: 8 },
-  card: { borderRadius: 14, borderWidth: 1, marginBottom: 24 },
-  playerRow: { flexDirection: 'row', alignItems: 'center', padding: 16, gap: 12 },
-  sep: { height: 1 },
-  roleTxt: { fontSize: 11, fontWeight: '700', width: 60 },
-  pseudoTxt: { fontSize: 16, fontWeight: '700' },
-  statusBadge: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase', borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
-  readyCard: { flexDirection: 'row', alignItems: 'center', padding: 16, borderRadius: 14, borderWidth: 1, marginBottom: 24 },
-  readyLabel: { fontSize: 16, fontWeight: '700', marginBottom: 4 },
-  readyDesc: { fontSize: 11, marginRight: 16 },
-  hostActions: { marginTop: 12, alignItems: 'center' },
-  bigBtn: { width: '100%', borderRadius: 14, paddingVertical: 18, alignItems: 'center' },
-  bigBtnTitle: { fontSize: 17, fontWeight: '800', letterSpacing: 0.4 },
-  hostHint: { fontSize: 12, fontWeight: '600', marginTop: 12 },
-  errTitle: { fontSize: 22, fontWeight: '800', marginBottom: 8 },
-  errBody: { fontSize: 15, textAlign: 'center', marginBottom: 24 },
-  primaryBtn: { borderRadius: 12, paddingVertical: 14, paddingHorizontal: 24 },
-  primaryBtnTxt: { color: '#fff', fontWeight: '700', fontSize: 15 },
-  loadingTxt: { marginTop: 16, fontSize: 15, fontWeight: '600' },
+  flex: { flex: 1 },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 14 },
+  scroll: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 24, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  ticket: { borderRadius: 4, padding: 18 },
+  mode: { color: INK, fontSize: 17, lineHeight: 22, fontWeight: '700' },
+  code: { color: INK, fontFamily: 'cote', fontSize: 52, lineHeight: 64, letterSpacing: 6, marginTop: 8, marginBottom: 8 },
+  row: { flexDirection: 'row', gap: 10 },
+  gap: { marginTop: 24 },
+  player: { flexDirection: 'row', alignItems: 'center', gap: 8, borderBottomWidth: 1, minHeight: 56 },
+  pseudo: { flex: 1, fontSize: 17, fontWeight: '700' },
+  status: { fontSize: 15, fontWeight: '600' },
+  body: { fontSize: 16, lineHeight: 22, fontWeight: '600' },
+  ready: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 4, paddingHorizontal: 16, minHeight: 64, marginTop: 20 },
+  foot: { paddingHorizontal: 18, paddingTop: 10, gap: 10, width: '100%', maxWidth: 720, alignSelf: 'center' },
 });

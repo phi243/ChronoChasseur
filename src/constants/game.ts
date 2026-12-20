@@ -50,10 +50,6 @@ export function getCategoryLabel(key: string): string {
   return i18n.t(`categories.${key}`, { defaultValue: cat.label });
 }
 
-export function getCategoryColor(key: string): string {
-  return CATEGORIES.find((c) => c.key === key)?.color ?? '#8A8A8A';
-}
-
 /** Libellé traduit d'une ère (repli : libellé FR). */
 export function getEraLabel(key: string): string {
   const era = ERAS.find((e) => e.key === key);

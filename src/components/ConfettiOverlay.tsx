@@ -29,8 +29,8 @@ const COUNTS: Record<NonNullable<Props['intensity']>, number> = {
 };
 
 const COLORS = [
-  '#1D9E75', '#F2994A', '#534AB7', '#EAB308',
-  '#D85A30', '#0E9F6E', '#F6AD55', '#A04D1F',
+  '#F0B13A', '#74B58A', '#EE7A57', '#8ACCDF',
+  '#B3A6D1', '#6B93F2', '#F598BA', '#5B2BB0',
 ];
 
 export default function ConfettiOverlay({ trigger, intensity = 'medium' }: Props) {

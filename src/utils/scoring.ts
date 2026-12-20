@@ -97,13 +97,6 @@ export function applySpeedBonus(score: number, elapsedSec: number): number {
   return score;
 }
 
-/** Couleur du trait entre la réponse et la bonne date (la frise est toujours sur fond sombre). */
-export function getScoreColor(ecart: number): string {
-  if (ecart <= 10) return '#7BD88F';
-  if (ecart <= ERROR_ECART) return '#F2B441';
-  return '#FF8A6B';
-}
-
 /** Appréciation traduite du placement selon l'écart. */
 export function getScoreLabel(ecart: number): string {
   if (ecart <= 1)   return i18n.t('game.scoreLabels.perfect');

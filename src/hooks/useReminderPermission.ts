@@ -31,7 +31,6 @@ export function useReminderPermission() {
   /** Explique que l'autorisation a été refusée et propose d'ouvrir les réglages. */
   const showBlocked = useCallback(() => {
     dialog.show({
-      icon: 'notifications-off',
       title: t('notifications.blockedTitle'),
       message: t('notifications.blockedBody'),
       buttons: [
@@ -72,7 +71,6 @@ export function useReminderPermission() {
       return false;
     }
     const accepted = await dialog.confirm({
-      icon: 'notifications',
       title: t('notifications.askTitle'),
       message: t('notifications.askBody', { time: formatTime() }),
       confirmText: t('notifications.allow'),
@@ -90,7 +88,6 @@ export function useReminderPermission() {
     if (isDailyReminderEnabled() || wasReminderOffered()) return;
     await setReminderOffered(true);
     const accepted = await dialog.confirm({
-      icon: 'calendar',
       title: t('notifications.offerTitle'),
       message: t('notifications.askBody', { time: formatTime() }),
       confirmText: t('notifications.allow'),

@@ -48,3 +48,6 @@ credentials/
 releases/
 *.apk
 *.aab
+
+# Modules natifs du projet : sorties de compilation
+modules/*/android/build/

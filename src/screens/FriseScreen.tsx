@@ -1,19 +1,19 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, StatusBar, BackHandler,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { View, StyleSheet, ActivityIndicator, BackHandler } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme } from '../theme/ThemeContext';
 import { useT, useLanguage } from '../i18n/LanguageContext';
 import { useDialog } from '../components/AppDialog';
 import ModeHeader from '../components/ModeHeader';
-import AppIcon from '../components/AppIcon';
+import EmptyState from '../components/EmptyState';
 import FriseBoard from '../components/FriseBoard';
 import { getEventPool, recordEventHistory, type EventData } from '../utils/events';
 import { formatYear, getEraLabel } from '../constants/game';
-import { modeInfo } from '../constants/modes';
+import { FAMILY, INK, eraLook } from '../constants/eras';
+import { Text } from '../ui/Text';
+import GameFrame from '../ui/GameFrame';
+import { Lives } from '../ui/kit';
 import { getStage, starsForFrise, FRISE_STAGE_MISTAKES, CHAPTERS } from '../services/campaignService';
 import { addExperience } from '../services/levelService';
 import { play as playSound } from '../services/soundService';
@@ -44,7 +44,7 @@ const key = (e: EventData) => `${e._source}:${e.id}`;
 interface Placed { ev: EventData; anchor?: boolean }
 
 export default function FriseScreen({ route, navigation }: Props) {
-  const { colors, theme } = useTheme();
+  const { colors } = useTheme();
   const t = useT();
   const dialog = useDialog();
   const { language } = useLanguage();
@@ -54,9 +54,7 @@ export default function FriseScreen({ route, navigation }: Props) {
   const practice = !isStage && !!route.params?.practice;
   const tutorial = useTutorial();
   usePracticeTour('practice.frise', practice);
-  const color = isStage
-    ? CHAPTERS.find((c) => c.key === stage!.chapter)?.color ?? modeInfo('frise').color
-    : modeInfo('frise').color;
+  const tint = stage ? eraLook(stage.chapter).sky : FAMILY.compare;
 
   const [loading, setLoading] = useState(true);
   const [placed, setPlaced] = useState<Placed[]>([]);
@@ -210,7 +208,6 @@ export default function FriseScreen({ route, navigation }: Props) {
   // ----- Quitter -----
   const onQuit = useCallback(async () => {
     const ok = await dialog.confirm({
-      icon: 'exit-outline',
       title: t('common.quit'),
       message: isStage ? t('avantApres.quitStage') : t('frise.quitFree'),
       confirmText: t('common.quit'),
@@ -227,22 +224,13 @@ export default function FriseScreen({ route, navigation }: Props) {
 
   // ----- Rendu -----
   if (loading) {
-    return (
-      <SafeAreaView style={[styles.safe, styles.centerAll, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={color} />
-      </SafeAreaView>
-    );
+    return <View style={[styles.center, { backgroundColor: colors.background }]}><ActivityIndicator size="large" color={colors.text} /></View>;
   }
   if (!current && !reveal) {
     return (
-      <SafeAreaView style={[styles.safe, styles.centerAll, { backgroundColor: colors.background, padding: 32 }]}>
-        <AppIcon name="cloud-download-outline" size={44} color={color} />
-        <Text style={[styles.emptyTitle, { color: colors.text }]}>{t('avantApres.emptyTitle')}</Text>
-        <Text style={[styles.emptyBody, { color: colors.textDim }]}>{t('avantApres.emptyBody')}</Text>
-        <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: color }]} onPress={() => navigation.goBack()} accessibilityRole="button">
-          <Text style={styles.primaryTxt}>{t('common.back')}</Text>
-        </TouchableOpacity>
-      </SafeAreaView>
+      <View style={[styles.flex, { backgroundColor: colors.background }]}>
+        <EmptyState title={t('avantApres.emptyTitle')} description={t('avantApres.emptyBody')} ctaLabel={t('common.back')} onCtaPress={() => navigation.goBack()} />
+      </View>
     );
   }
 
@@ -251,32 +239,22 @@ export default function FriseScreen({ route, navigation }: Props) {
     : practice
       ? `${t('tutorial.practiceLabel')} · ${t('modes.frise.name')}`
       : withFilterLabel(t('modes.frise.name'), filters, t);
-  const headerCenter = (
-    <View style={styles.headerCenter}>
-      <TutorialTarget id="frise.lives" style={styles.hearts}>
-        {Array.from({ length: LIVES }, (_, i) => (
-          <AppIcon key={i} name={i < lives ? 'heart' : 'heart-outline'} size={17} color={i < lives ? colors.danger : colors.textDim} />
-        ))}
-      </TutorialTarget>
+  const total = stage ? stage.count : PRACTICE_ROUNDS.frise;
+  const center = (
+    <>
+      <TutorialTarget id="frise.lives"><Lives left={lives} total={LIVES} label={t('game.livesA11y', { n: lives })} /></TutorialTarget>
       {(isStage || practice) && (
-        <Text style={[styles.progressTxt, { color: colors.textDim }]}>
-          {Math.min(stats.current.attempts + (reveal ? 0 : 1), isStage ? stage!.count : PRACTICE_ROUNDS.frise)} / {isStage ? stage!.count : PRACTICE_ROUNDS.frise}
-        </Text>
+        <Text style={styles.progress} maxFontSizeMultiplier={1.25}>{Math.min(stats.current.attempts + (reveal ? 0 : 1), total)} / {total}</Text>
       )}
-    </View>
+    </>
   );
 
-
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
-      <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
-      <ModeHeader color={color} label={label} onQuit={onQuit} center={headerCenter} score={score} />
-
+    <GameFrame tint={tint} header={<ModeHeader label={label} onQuit={onQuit} center={center} score={score} />}>
       <TutorialTarget id="frise.board" style={styles.inner}>
         <FriseBoard
           placed={placed}
           current={current}
-          color={color}
           onPlace={place}
           reveal={reveal ? {
             ok: reveal.ok,
@@ -286,19 +264,13 @@ export default function FriseScreen({ route, navigation }: Props) {
           } : null}
         />
       </TutorialTarget>
-    </SafeAreaView>
+    </GameFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1 },
-  centerAll: { justifyContent: 'center', alignItems: 'center' },
-  inner: { flex: 1, width: '100%', maxWidth: 620, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 12 },
-  headerCenter: { alignItems: 'center', gap: 2 },
-  hearts: { flexDirection: 'row', gap: 4 },
-  progressTxt: { fontSize: 12, fontWeight: '700' },
-  primaryBtn: { borderRadius: 12, paddingVertical: 13, paddingHorizontal: 36, alignItems: 'center', minWidth: 200 },
-  primaryTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
-  emptyTitle: { fontSize: 18, fontWeight: '800', marginTop: 14, textAlign: 'center' },
-  emptyBody: { fontSize: 14, lineHeight: 20, marginTop: 8, marginBottom: 20, textAlign: 'center' },
+  flex: { flex: 1 },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  inner: { flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 12 },
+  progress: { color: INK, fontSize: 16, fontWeight: '700' },
 });

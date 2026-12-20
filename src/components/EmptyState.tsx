@@ -1,97 +1,29 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
-import { IconBadge, type IconName } from './AppIcon';
+import { Text } from '../ui/Text';
+import { Button } from '../ui/kit';
 
-/**
- * EmptyState (L9 Pack A)
- *
- * Composant générique d'état vide, à utiliser sur Encyclopédie / Classement /
- * Badges / Stats quand il n'y a aucune donnée. Affiche :
- *   - une grosse icône emoji
- *   - un titre
- *   - une description
- *   - un bouton CTA optionnel
- *
- * Styles thématisés (s'adapte au mode clair/sombre et à la couleur du thème).
- */
-interface Props {
-  icon: IconName;
+/** Rien à afficher : pourquoi, et quoi faire. */
+export default function EmptyState({ title, description, ctaLabel, onCtaPress }: {
   title: string;
   description?: string;
   ctaLabel?: string;
   onCtaPress?: () => void;
-  accent?: string;
-}
-
-export default function EmptyState({
-  icon, title, description, ctaLabel, onCtaPress, accent,
-}: Props) {
+}) {
   const { colors } = useTheme();
-  const accentColor = accent ?? colors.primary;
-
   return (
     <View style={styles.wrap}>
-      <IconBadge name={icon} color={accentColor} size={84} />
-
-      <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
-
-      {description ? (
-        <Text style={[styles.desc, { color: colors.textDim }]}>{description}</Text>
-      ) : null}
-
-      {ctaLabel && onCtaPress ? (
-        <TouchableOpacity
-          onPress={onCtaPress}
-          activeOpacity={0.85}
-          style={[styles.cta, { backgroundColor: accent ?? colors.primaryFill }]}
-          accessibilityRole="button"
-        >
-          <Text style={styles.ctaTxt}>{ctaLabel}</Text>
-        </TouchableOpacity>
-      ) : null}
+      <Text style={[styles.title, { color: colors.text }]} accessibilityRole="header">{title}</Text>
+      {description ? <Text style={[styles.desc, { color: colors.text }]}>{description}</Text> : null}
+      {ctaLabel && <Button label={ctaLabel} onPress={onCtaPress ?? (() => {})} busy={!onCtaPress} style={styles.cta} />}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 32,
-    paddingVertical: 48,
-  },
-  bubble: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 22,
-  },
-
-  title: {
-    fontSize: 18,
-    fontWeight: '700',
-    textAlign: 'center',
-    marginBottom: 8,
-  },
-  desc: {
-    fontSize: 13,
-    lineHeight: 19,
-    textAlign: 'center',
-    marginBottom: 22,
-  },
-  cta: {
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 10,
-  },
-  ctaTxt: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '700',
-  },
+  wrap: { flexGrow: 1, justifyContent: 'center', padding: 28, gap: 12, maxWidth: 460, width: '100%', alignSelf: 'center' },
+  title: { fontSize: 26, lineHeight: 31, fontWeight: '900' },
+  desc: { fontSize: 16, lineHeight: 23 },
+  cta: { marginTop: 10 },
 });

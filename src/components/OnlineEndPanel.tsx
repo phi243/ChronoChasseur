@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, ScrollView, StatusBar } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
 import { formatYear } from '../constants/game';
@@ -9,7 +10,10 @@ import {
   rematchCode, startRematch, subscribeRoom, displayPseudo, type RoomData,
 } from '../services/multiplayerService';
 import { getCurrentUid } from '../services/firebaseClient';
-import AppIcon, { IconBadge, type IconName } from './AppIcon';
+import { FAMILY, INK } from '../constants/eras';
+import { Text } from '../ui/Text';
+import Versus from '../ui/Versus';
+import { Button, Heading } from '../ui/kit';
 import { useOnlineError } from './useOnlineError';
 
 type Role = 'host' | 'guest';
@@ -35,7 +39,7 @@ function buildRecap(gs: GameState, race: { host: RaceState; guest: RaceState }, 
       const key = kind === 'classic' ? cards[0].id : String(p.eventIndex);
       const row = rows.get(key) ?? {
         key,
-        titles: cards.filter((c): c is MultiplayerEvent => !!c).map((c) => `${formatYear(c.year)} · ${c.title}`),
+        titles: cards.filter((c): c is MultiplayerEvent => !!c).map((c) => `${formatYear(c.year)}, ${c.title}`),
         me: null,
         opp: null,
       };
@@ -75,6 +79,7 @@ export default function OnlineEndPanel({ gameState, race, role, room, myScore, o
 }) {
   const { colors } = useTheme();
   const t = useT();
+  const insets = useSafeAreaInsets();
   const showOnlineError = useOnlineError();
   const [busy, setBusy] = useState(false);
   /** Pseudo de l'adversaire s'il a déjà ouvert le salon de revanche. */
@@ -105,8 +110,7 @@ export default function OnlineEndPanel({ gameState, race, role, room, myScore, o
 
   const tie = myScore === oppScore;
   const won = myScore > oppScore;
-  const headColor = tie ? colors.primary : won ? colors.success : colors.alert;
-  const icon: IconName = tie ? 'people' : won ? 'trophy' : 'flag';
+  const tint = tie ? FAMILY.compare : won ? FAMILY.date : FAMILY.look;
   const headline = tie ? t('multiplayer.game.tie') : won ? t('multiplayer.game.youWon') : t('multiplayer.game.youLost');
   const oppName = displayPseudo(role === 'host' ? room?.guestPseudo : room?.hostPseudo);
 
@@ -127,72 +131,36 @@ export default function OnlineEndPanel({ gameState, race, role, room, myScore, o
   };
 
   return (
-    <View style={styles.flex}>
-      <ScrollView contentContainerStyle={styles.scroll}>
-        <IconBadge name={icon} color={headColor} size={64} filled={won} style={styles.icon} />
-        <Text style={[styles.headline, { color: headColor }]} accessibilityRole="header">{headline}</Text>
-
-        <View style={[styles.scores, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={styles.scoreCol}>
-            <Text style={[styles.scoreWho, { color: colors.textDim }]}>{t('multiplayer.game.you')}</Text>
-            <Text style={[styles.scoreVal, { color: colors.text }]}>{myScore.toLocaleString()}</Text>
+    <View style={[styles.flex, { backgroundColor: colors.background }]}>
+      <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
+      <View style={{ backgroundColor: tint, paddingTop: insets.top + 22 }}>
+        <Text style={[styles.inner, styles.headline]} accessibilityRole="header">{headline}</Text>
+        <Versus
+          left={{ name: t('multiplayer.game.you'), score: myScore, active: won }}
+          right={{ name: oppName, score: oppScore, active: !won && !tie }}
+        />
+      </View>
+      <ScrollView contentContainerStyle={[styles.inner, styles.scroll]}>
+        {recap.length > 0 && <Heading style={styles.section}>{t('multiplayer.game.recapTitle')}</Heading>}
+        {recap.map((r) => (
+          <View key={r.key} style={[styles.row, { borderBottomColor: colors.border }]}>
+            {r.titles.map((title, i) => <Text key={i} style={[styles.rowTitle, { color: colors.text }]}>{title}</Text>)}
+            {answer(t('multiplayer.game.you'), r.me)}
+            {answer(oppName, r.opp)}
           </View>
-          <View style={[styles.scoreSep, { backgroundColor: colors.border }]} />
-          <View style={styles.scoreCol}>
-            <Text style={[styles.scoreWho, { color: colors.textDim }]} numberOfLines={1}>{oppName}</Text>
-            <Text style={[styles.scoreVal, { color: colors.text }]}>{oppScore.toLocaleString()}</Text>
-          </View>
-        </View>
-
-        {recap.length > 0 && (
-          <>
-            <Text style={[styles.section, { color: colors.text }]} accessibilityRole="header">{t('multiplayer.game.recapTitle')}</Text>
-            {recap.map((r) => (
-              <View key={r.key} style={[styles.row, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                {r.titles.map((title, i) => (
-                  <Text key={i} style={[styles.rowTitle, { color: colors.text }]}>{title}</Text>
-                ))}
-                {answer(t('multiplayer.game.you'), r.me)}
-                {answer(oppName, r.opp)}
-              </View>
-            ))}
-          </>
-        )}
+        ))}
       </ScrollView>
 
-      <View style={[styles.footer, { borderTopColor: colors.border, backgroundColor: colors.background }]}>
+      <View style={[styles.inner, styles.footer, { paddingBottom: insets.bottom + 14 }]}>
         {wantedBy && (
           <Text style={[styles.wanted, { color: colors.text }]} accessibilityLiveRegion="polite">
             {t('multiplayer.game.rematchWanted', { name: wantedBy })}
           </Text>
         )}
-        <View style={styles.btnRow}>
-          <TouchableOpacity
-            style={[styles.btn, { backgroundColor: colors.surface, borderColor: colors.border }]}
-            onPress={onLeave}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-          >
-            <Text style={[styles.btnTxt, { color: colors.text }]}>{t('common.back')}</Text>
-          </TouchableOpacity>
+        <View style={styles.btns}>
+          <Button big kind="soft" label={t('common.back')} onPress={onLeave} style={styles.flex} />
           {room && (
-            <TouchableOpacity
-              style={[styles.btn, styles.btnMain, { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill }]}
-              onPress={rematch}
-              disabled={busy}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityState={{ busy }}
-            >
-              {busy ? <ActivityIndicator color="#fff" /> : (
-                <>
-                  <AppIcon name="refresh" size={18} color="#fff" />
-                  <Text style={[styles.btnTxt, { color: '#fff' }]}>
-                    {wantedBy ? t('multiplayer.game.rematchAccept') : t('multiplayer.game.rematch')}
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
+            <Button big label={wantedBy ? t('multiplayer.game.rematchAccept') : t('multiplayer.game.rematch')} onPress={rematch} busy={busy} style={styles.main} />
           )}
         </View>
       </View>
@@ -202,25 +170,18 @@ export default function OnlineEndPanel({ gameState, race, role, room, myScore, o
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  scroll: { padding: 16, paddingBottom: 24, alignItems: 'center' },
-  icon: { marginTop: 8, marginBottom: 10 },
-  headline: { fontSize: 24, fontWeight: '800', textAlign: 'center' },
-  scores: { flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: 520, borderRadius: 14, borderWidth: 1, paddingVertical: 14, marginTop: 16 },
-  scoreCol: { flex: 1, alignItems: 'center', paddingHorizontal: 8 },
-  scoreWho: { fontSize: 13, fontWeight: '600' },
-  scoreVal: { fontSize: 28, fontWeight: '800' },
-  scoreSep: { width: 1, height: 36 },
-  section: { alignSelf: 'stretch', fontSize: 17, fontWeight: '800', marginTop: 24, marginBottom: 10 },
-  row: { width: '100%', maxWidth: 520, borderRadius: 12, borderWidth: 1, padding: 12, marginBottom: 8, gap: 4 },
-  rowTitle: { fontSize: 14, fontWeight: '700', lineHeight: 19 },
-  answer: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 2 },
-  answerWho: { flex: 1, fontSize: 13 },
-  answerWhat: { fontSize: 13, fontWeight: '600' },
-  answerPts: { minWidth: 64, fontSize: 13, fontWeight: '700', textAlign: 'right' },
-  footer: { borderTopWidth: 1, padding: 16, gap: 12 },
-  wanted: { fontSize: 14, fontWeight: '700', textAlign: 'center' },
-  btnRow: { flexDirection: 'row', gap: 10 },
-  btn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 50, borderRadius: 12, borderWidth: 1, paddingHorizontal: 12 },
-  btnMain: { flex: 1.4 },
-  btnTxt: { fontSize: 15, fontWeight: '800', textAlign: 'center', flexShrink: 1 },
+  inner: { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 18 },
+  headline: { color: INK, fontSize: 38, lineHeight: 43, fontWeight: '900', letterSpacing: -0.6, paddingBottom: 14 },
+  scroll: { paddingTop: 16, paddingBottom: 16 },
+  section: { marginBottom: 4 },
+  row: { borderBottomWidth: 1, paddingVertical: 11, gap: 3 },
+  rowTitle: { fontSize: 16, fontWeight: '700', lineHeight: 20 },
+  answer: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  answerWho: { flex: 1, fontSize: 14.5 },
+  answerWhat: { fontSize: 14.5, fontWeight: '600' },
+  answerPts: { minWidth: 72, fontSize: 14.5, fontWeight: '700', textAlign: 'right' },
+  footer: { paddingTop: 10, gap: 10 },
+  wanted: { fontSize: 15.5, fontWeight: '700' },
+  btns: { flexDirection: 'row', gap: 10 },
+  main: { flex: 1.4 },
 });

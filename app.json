@@ -2,30 +2,22 @@
   "expo": {
     "name": "Chrono-Chasseur",
     "slug": "ChronoChasseur",
-    "version": "1.13.0",
+    "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#FAF5EB"
+      "backgroundColor": "#16130F"
     },
     "userInterfaceStyle": "automatic",
+    "backgroundColor": "#16130F",
     "android": {
       "package": "com.philippetankoy.chronochasseur",
-      "versionCode": 46,
+      "versionCode": 47,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#FAF5EB"
-      },
-      "splash": {
-        "image": "./assets/splash-icon.png",
-        "resizeMode": "contain",
-        "backgroundColor": "#FAF5EB",
-        "dark": {
-          "image": "./assets/splash-icon.png",
-          "backgroundColor": "#0E1116"
-        }
+        "backgroundColor": "#8ACCDF"
       },
       "permissions": [
         "POST_NOTIFICATIONS",
@@ -65,16 +57,30 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.philippetankoy.chronochasseur",
-      "buildNumber": "46"
+      "buildNumber": "47"
     },
     "plugins": [
       "expo-sqlite",
       "expo-localization",
       [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/Archivo-Bold.ttf",
+            "./assets/fonts/Archivo-ExtraBold.ttf",
+            "./assets/fonts/Archivo-Medium.ttf",
+            "./assets/fonts/Archivo-SemiBold.ttf",
+            "./assets/fonts/ArchivoWide-Black.ttf",
+            "./assets/fonts/ArchivoWide-ExtraBold.ttf",
+            "./assets/fonts/CourierPrime-Bold.ttf"
+          ]
+        }
+      ],
+      [
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#C8A24B"
+          "color": "#5B2BB0"
         }
       ],
       "./plugins/withReleaseSigning",
@@ -86,7 +92,7 @@
       ],
       "@react-native-google-signin/google-signin",
       "expo-asset",
-      "expo-font"
+      "./plugins/withAppIcons.js"
     ],
     "extra": {
       "eas": {

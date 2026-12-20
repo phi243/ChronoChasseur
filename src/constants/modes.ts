@@ -1,40 +1,35 @@
 /**
- * Référentiel des modes de jeu : libellé, couleur et icône, partagés par
- * l'accueil, l'écran de fin, les records et les statistiques (une seule
- * source de vérité = une app cohérente).
+ * Référentiel des modes de jeu, partagé par tous les écrans. Le dessin et la
+ * couleur des jeux sont dans constants/gameArt.
  */
-import type { IconName } from '../components/AppIcon';
 
 export interface ModeInfo {
   /** Clé i18n du nom du mode. */
   labelKey: string;
-  color: string;
-  icon: IconName;
 }
 
 export const MODE_INFO: Record<string, ModeInfo> = {
-  marathon:   { labelKey: 'modes.marathon.name',        color: '#188462', icon: 'infinite' },
-  sprint:     { labelKey: 'modes.sprint.name',          color: '#C64E25', icon: 'timer-outline' },
-  quotidien:  { labelKey: 'modes.daily.name',           color: '#655DBF', icon: 'calendar-outline' },
-  frise:      { labelKey: 'modes.frise.name',           color: '#925F2D', icon: 'git-commit-outline' },
-  avantapres: { labelKey: 'modes.avantApres.name',      color: '#B63C6F', icon: 'swap-vertical' },
-  campagne:   { labelKey: 'modes.campaign.name',        color: '#376DA2', icon: 'map-outline' },
-  expert:     { labelKey: 'modes.expert.name',          color: '#B7461F', icon: 'school-outline' },
-  libre:      { labelKey: 'modes.free.name',            color: '#137863', icon: 'book-outline' },
-  thematique: { labelKey: 'home.modeTheme',             color: '#137863', icon: 'pricetags-outline' },
-  siecle:     { labelKey: 'modes.centuryTargeted.name', color: '#227766', icon: 'hourglass-outline' },
-  pays:       { labelKey: 'modes.countryTargeted.name', color: '#A95121', icon: 'flag-outline' },
-  revision:   { labelKey: 'home.modeReview',            color: '#1E6CB9', icon: 'refresh-circle-outline' },
-  duel:       { labelKey: 'modes.duel.name',            color: '#985D19', icon: 'people-outline' },
-  // Galerie (jeux d'images)
-  img_epoque: { labelKey: 'modes.imgEpoch.name',        color: '#1F7A8C', icon: 'hourglass-outline' },
-  img_quiz:   { labelKey: 'modes.imgQuiz.name',         color: '#9A4F96', icon: 'help-circle-outline' },
+  marathon:   { labelKey: 'modes.marathon.name' },
+  sprint:     { labelKey: 'modes.sprint.name' },
+  quotidien:  { labelKey: 'modes.daily.name' },
+  frise:      { labelKey: 'modes.frise.name' },
+  avantapres: { labelKey: 'modes.avantApres.name' },
+  campagne:   { labelKey: 'modes.campaign.name' },
+  expert:     { labelKey: 'modes.expert.name' },
+  libre:      { labelKey: 'modes.free.name' },
+  thematique: { labelKey: 'home.modeTheme' },
+  siecle:     { labelKey: 'modes.centuryTargeted.name' },
+  pays:       { labelKey: 'modes.countryTargeted.name' },
+  revision:   { labelKey: 'home.modeReview' },
+  duel:       { labelKey: 'modes.duel.name' },
+  // Jeux d'images
+  img_epoque: { labelKey: 'modes.imgEpoch.name' },
+  img_quiz:   { labelKey: 'modes.imgQuiz.name' },
 };
 
-/** Modes de la Galerie (jeux d'images) : statistiques et records à part. */
+/** Jeux d'images : statistiques et records à part. */
 export const IMAGE_MODES = ['img_epoque', 'img_quiz'] as const;
 export type ImageMode = (typeof IMAGE_MODES)[number];
-export const GALLERY_COLOR = '#1F7A8C';
 
 export function isImageMode(mode: string): mode is ImageMode {
   return (IMAGE_MODES as readonly string[]).includes(mode);
@@ -44,7 +39,7 @@ export function isImageMode(mode: string): mode is ImageMode {
  * Jeux proposés « À la carte » : on choisit d'abord le jeu, puis les
  * événements (tous, un thème, un siècle ou un pays).
  */
-export const CUSTOM_GAMES = ['marathon', 'sprint', 'expert', 'avantapres', 'frise', 'libre'] as const;
+const CUSTOM_GAMES = ['marathon', 'sprint', 'expert', 'avantapres', 'frise', 'libre'] as const;
 export type CustomGame = (typeof CUSTOM_GAMES)[number];
 
 /**

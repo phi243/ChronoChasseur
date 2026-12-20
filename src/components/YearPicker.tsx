@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, type LayoutChangeEvent } from 'react-native';
-import { START_YEAR, END_YEAR, ERAS, formatYear } from '../constants/game';
+import { View, StyleSheet, TouchableOpacity, ScrollView, type LayoutChangeEvent } from 'react-native';
+import { START_YEAR, END_YEAR, formatYear } from '../constants/game';
+import { INK, eraLookAt } from '../constants/eras';
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
 import { hapticTap } from '../utils/modeRuntime';
 import DateInputModal from './DateInputModal';
-import AppIcon from './AppIcon';
+import { Text } from '../ui/Text';
+import { Button } from '../ui/kit';
 
 const CHIP_W = 64;
 const GAP = 6;
@@ -18,24 +20,22 @@ const HUNDREDS = Array.from({ length: (LAST_HUNDRED - FIRST_HUNDRED) / 100 + 1 }
 
 /** Année courte pour les cases : « 1810 », « −500 ». */
 const short = (y: number) => (y < 0 ? `−${-y}` : String(y));
-const eraColor = (y: number) => ERAS.find((e) => y >= e.yearMin && y <= e.yearMax)?.color ?? '#8895A7';
 const inRange = (from: number, to: number) => to >= START_YEAR && from <= END_YEAR;
 
 /**
  * Choix d'une année en trois touchers, sans frise ni clavier :
  * la centaine (rangée défilante, couleur de l'époque), puis la dizaine,
  * puis l'année. On peut valider dès la centaine ou la dizaine : l'année
- * retenue est alors le milieu (1850, 1885). Toucher l'année affichée
- * permet de la saisir au clavier.
+ * retenue est alors le milieu (1850, 1885). Une date connue se tape
+ * directement au clavier (« Saisir une date »).
  */
 export default function YearPicker({
-  accent, disabled, onChange,
+  disabled, onChange,
 }: {
-  accent: string;
   disabled?: boolean;
   onChange: (year: number | null) => void;
 }) {
-  const { colors, accent: legible } = useTheme();
+  const { colors } = useTheme();
   const t = useT();
   const [hundred, setHundred] = useState<number | null>(null);
   const [decade, setDecade] = useState<number | null>(null);
@@ -82,21 +82,20 @@ export default function YearPicker({
   const cells = Array.from({ length: 10 }, (_, i) => i);
 
   return (
-    <View style={[styles.box, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-      <TouchableOpacity
-        style={styles.display}
-        onPress={() => setTyping(true)}
-        disabled={disabled}
-        accessibilityRole="button"
-        accessibilityHint={t('game.enterDate.button')}
-      >
-        <Text style={[styles.year, { color: year === null ? colors.textDim : legible(accent) }]}>
-          {year === null ? '– – – –' : `${precise ? '' : '≈ '}${formatYear(year)}`}
+    <View style={styles.box}>
+      <View style={styles.display}>
+        <Text
+          style={[styles.year, year !== null && year < 0 && styles.yearBc, { color: year === null ? colors.textDim : colors.stamp }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          maxFontSizeMultiplier={1.1}
+        >
+          {year === null ? '????' : `${precise ? '' : '≈ '}${formatYear(year)}`}
         </Text>
-        <AppIcon name="keypad-outline" size={16} color={colors.textDim} />
-      </TouchableOpacity>
+        <Button kind="paper" icon="keypad" label={t('game.enterDate.button')} onPress={() => setTyping(true)} disabled={disabled} style={styles.type} />
+      </View>
 
-      {/* Centaines */}
+      {/* Centaines, à la couleur de leur époque. */}
       <ScrollView
         ref={scrollRef}
         horizontal
@@ -107,27 +106,24 @@ export default function YearPicker({
       >
         {HUNDREDS.map((h) => {
           const active = h === hundred;
-          const c = eraColor(h + 50);
           return (
             <TouchableOpacity
               key={h}
               onPress={() => pickHundred(h)}
               disabled={disabled}
-              style={[styles.hChip, { borderColor: c, backgroundColor: active ? c : c + '1A' }]}
+              style={[styles.hChip, { backgroundColor: active ? INK : eraLookAt(h + 50).sky }]}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
             >
-              <Text style={[styles.hTxt, { color: active ? '#fff' : colors.text }]}>{short(h)}</Text>
+              <Text style={[styles.hTxt, { color: active ? '#FFFFFF' : INK }]} maxFontSizeMultiplier={1.2}>{short(h)}</Text>
             </TouchableOpacity>
           );
         })}
       </ScrollView>
 
-      {hundred === null ? (
-        <Text style={[styles.help, { color: colors.textDim }]}>{t('gallery.pickStart')}</Text>
-      ) : (
+      {hundred !== null && (
         <>
-          <View style={styles.tabs}>
+          <View style={styles.tabs} accessibilityRole="tablist">
             {(['decade', 'unit'] as const).map((k) => {
               const on = tab === k;
               const off = k === 'unit' && decade === null;
@@ -136,11 +132,11 @@ export default function YearPicker({
                   key={k}
                   onPress={() => setTab(k)}
                   disabled={off || disabled}
-                  style={[styles.tab, { borderColor: on ? accent : colors.border, backgroundColor: on ? accent + '22' : 'transparent', opacity: off ? 0.4 : 1 }]}
+                  style={[styles.tab, { borderBottomColor: on ? colors.text : colors.border }]}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: on, disabled: off }}
                 >
-                  <Text style={[styles.tabTxt, { color: on ? legible(accent) : colors.textDim }]}>
+                  <Text style={[styles.tabTxt, { color: on ? colors.text : colors.textDim }]}>
                     {t(k === 'decade' ? 'gallery.pickDecade' : 'gallery.pickYear')}
                   </Text>
                 </TouchableOpacity>
@@ -150,23 +146,18 @@ export default function YearPicker({
           <View style={styles.grid}>
             {cells.map((i) => {
               const from = tab === 'decade' ? hundred + i * 10 : hundred + (decade ?? 0) * 10 + i;
-              const to = tab === 'decade' ? from + 9 : from;
-              const ok = inRange(from, to);
+              const ok = inRange(from, tab === 'decade' ? from + 9 : from);
               const active = tab === 'decade' ? decade === i : unit === i;
               return (
                 <TouchableOpacity
                   key={i}
                   onPress={() => (tab === 'decade' ? pickDecade(i) : pickUnit(i))}
                   disabled={!ok || disabled}
-                  style={[styles.cell, {
-                    borderColor: active ? accent : colors.border,
-                    backgroundColor: active ? accent : colors.background,
-                    opacity: ok ? 1 : 0.3,
-                  }]}
+                  style={[styles.cell, { backgroundColor: active ? colors.text : colors.card, opacity: ok ? 1 : 0.3 }]}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active, disabled: !ok }}
                 >
-                  <Text style={[styles.cellTxt, { color: active ? '#fff' : colors.text }]}>{short(from)}</Text>
+                  <Text style={[styles.cellTxt, { color: active ? colors.background : colors.text }]} maxFontSizeMultiplier={1.2}>{short(from)}</Text>
                 </TouchableOpacity>
               );
             })}
@@ -176,11 +167,7 @@ export default function YearPicker({
 
       <DateInputModal
         visible={typing}
-        minYear={START_YEAR}
-        maxYear={END_YEAR}
-        accent={accent}
-        colors={colors}
-        t={t}
+        initialYear={year ?? undefined}
         onConfirm={(y) => { setTyping(false); setFromYear(y); }}
         onClose={() => setTyping(false)}
       />
@@ -189,18 +176,20 @@ export default function YearPicker({
 }
 
 const styles = StyleSheet.create({
-  box: { borderRadius: 14, borderWidth: 1, padding: 10, gap: 8 },
-  display: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  year: { fontSize: 24, fontWeight: '800', textAlign: 'center' },
-  hundredsScroll: { flexGrow: 0 },
-  hundreds: { gap: GAP, paddingVertical: 2 },
-  hChip: { width: CHIP_W, borderWidth: 1.5, borderRadius: 10, paddingVertical: 8, alignItems: 'center' },
-  hTxt: { fontSize: 13, fontWeight: '800' },
-  help: { fontSize: 13, fontWeight: '600', textAlign: 'center', paddingVertical: 6 },
+  box: { gap: 8 },
+  display: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  year: { flex: 1, fontSize: 34, lineHeight: 40, fontWeight: '900', letterSpacing: -0.5 },
+  yearBc: { fontSize: 26 },
+  type: { minHeight: 44, paddingHorizontal: 12 },
+  // Déborde des marges : la rangée va d'un bord à l'autre de l'écran.
+  hundredsScroll: { flexGrow: 0, marginHorizontal: -16 },
+  hundreds: { gap: GAP, paddingHorizontal: 16 },
+  hChip: { width: CHIP_W, minHeight: 44, borderRadius: 4, justifyContent: 'center', alignItems: 'center' },
+  hTxt: { fontSize: 15.5, fontWeight: '800' },
   tabs: { flexDirection: 'row', gap: 6 },
-  tab: { flex: 1, borderWidth: 1.5, borderRadius: 999, paddingVertical: 5, alignItems: 'center' },
-  tabTxt: { fontSize: 12, fontWeight: '800' },
+  tab: { flex: 1, borderBottomWidth: 3, minHeight: 36, justifyContent: 'center', alignItems: 'center' },
+  tabTxt: { fontSize: 15, fontWeight: '700' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  cell: { width: '17%', flexGrow: 1, borderWidth: 1.5, borderRadius: 10, paddingVertical: 8, alignItems: 'center' },
-  cellTxt: { fontSize: 13, fontWeight: '800' },
+  cell: { width: '17%', flexGrow: 1, minHeight: 42, borderRadius: 4, justifyContent: 'center', alignItems: 'center' },
+  cellTxt: { fontSize: 15.5, fontWeight: '700' },
 });

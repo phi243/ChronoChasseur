@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../theme/ThemeContext';
 import { getDatabase } from '../database/init';
 import { useT, useLanguage } from '../i18n/LanguageContext';
 import { localDateString } from '../utils/date';
-import AppIcon from './AppIcon';
+import { Text } from '../ui/Text';
+import Glyph from '../ui/Glyph';
+import { TextLink } from '../ui/kit';
 import { modeFilterSql } from '../constants/modes';
 
 /**
@@ -24,7 +26,7 @@ import { modeFilterSql } from '../constants/modes';
 
 const GAP = 3;
 const DAYS_IN_WEEK = 7;
-const DOW_WIDTH = 26;
+const DOW_WIDTH = 34;
 const TARGET_STEP = 15; // taille visée d'une case + espace (dp)
 
 const LOCALE_FOR_LANG: Record<string, string> = {
@@ -39,15 +41,13 @@ function getLevel(count: number): 0 | 1 | 2 | 3 | 4 {
   return 4;
 }
 
-function colorForLevel(level: 0 | 1 | 2 | 3 | 4, isDark: boolean, primary: string): string {
-  if (level === 0) return isDark ? '#232A33' : '#E8E1CF';
-  const map: Record<1 | 2 | 3 | 4, string> = {
-    1: isDark ? '#1B4332' : '#BFE6CF',
-    2: isDark ? '#2D6A4F' : '#7FCBA2',
-    3: isDark ? '#40916C' : '#3BAF7C',
-    4: primary,
-  };
-  return map[level];
+/** Du papier à l'encre : plus on a joué ce jour-là, plus la case est pleine. */
+const LEVELS = {
+  light: ['#EAE5DA', '#C3BCAE', '#8F8778', '#565045', '#16130F'],
+  dark: ['#28231B', '#544B3D', '#8B8170', '#C4BBA9', '#FBF7EE'],
+};
+function colorForLevel(level: 0 | 1 | 2 | 3 | 4, isDark: boolean): string {
+  return LEVELS[isDark ? 'dark' : 'light'][level];
 }
 
 function startOfDay(d: Date): Date {
@@ -91,7 +91,7 @@ export default function Heatmap({ mode = 'all' }: { mode?: string }) {
 
   // Géométrie : autant de semaines que la largeur le permet (13 à 53).
   // Largeur utile : écran − marges (16×2) − bordures − marges internes (8×2) − jours.
-  const available = Math.min(windowWidth, 720) - 32 - 2 - 16 - DOW_WIDTH;
+  const available = Math.min(windowWidth, 720) - 36 - DOW_WIDTH; // marges de la page
   const weeks = Math.max(13, Math.min(53, Math.floor(available / TARGET_STEP)));
   const step = available / weeks;
   const cell = Math.max(6, step - GAP);
@@ -171,7 +171,7 @@ export default function Heatmap({ mode = 'all' }: { mode?: string }) {
 
   const periodLabel = useMemo(() => {
     const fmt = (d: Date) => d.toLocaleDateString(locale, { month: 'short', year: 'numeric' });
-    return `${fmt(winStart)} — ${fmt(winEnd)}`;
+    return `${fmt(winStart)} – ${fmt(winEnd)}`;
   }, [winStart, winEnd, locale]);
 
   // Nom du mois au-dessus de la première semaine qui le contient (si la place le permet).
@@ -199,48 +199,35 @@ export default function Heatmap({ mode = 'all' }: { mode?: string }) {
 
   return (
     <View style={styles.container}>
-      <Text style={[styles.title, { color: colors.textDim }]}>{t('stats.heatmapTitle')}</Text>
-
       <View style={styles.navBar}>
-        <TouchableOpacity
-          onPress={() => setPageBack((p) => p + 1)}
-          activeOpacity={0.7}
-          style={[styles.navBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
-          accessibilityLabel={t('stats.heatmapPrev')}
-          hitSlop={6}
-          accessibilityRole="button"
-        >
-          <AppIcon name="chevron-back" size={18} color={colors.text} />
+        <Text style={[styles.title, { color: colors.text }]} accessibilityRole="header">{t('stats.heatmapTitle')}</Text>
+        <TouchableOpacity onPress={() => setPageBack((p) => p + 1)} activeOpacity={0.7} style={styles.navBtn} accessibilityLabel={t('stats.heatmapPrev')} accessibilityRole="button">
+          <Glyph name="left" size={18} color={colors.text} />
         </TouchableOpacity>
-        <View style={styles.navCenter}>
-          <Text style={[styles.periodLabel, { color: colors.text }]} numberOfLines={1}>{periodLabel}</Text>
-          {!isAtToday && (
-            <TouchableOpacity onPress={() => setPageBack(0)} activeOpacity={0.7} hitSlop={6} accessibilityRole="button">
-              <Text style={[styles.todayLink, { color: colors.primary }]}>{t('stats.heatmapToday')}</Text>
-            </TouchableOpacity>
-          )}
-        </View>
         <TouchableOpacity
           onPress={() => setPageBack((p) => Math.max(0, p - 1))}
           activeOpacity={0.7}
           disabled={isAtToday}
-          style={[styles.navBtn, { backgroundColor: colors.surface, borderColor: colors.border, opacity: isAtToday ? 0.3 : 1 }]}
+          style={[styles.navBtn, { opacity: isAtToday ? 0.3 : 1 }]}
           accessibilityLabel={t('stats.heatmapNext')}
-          hitSlop={6}
           accessibilityRole="button"
         >
-          <AppIcon name="chevron-forward" size={18} color={colors.text} />
+          <Glyph name="right" size={18} color={colors.text} />
         </TouchableOpacity>
       </View>
+      <View style={styles.period}>
+        <Text style={[styles.periodLabel, { color: colors.text }]}>{periodLabel}</Text>
+        {!isAtToday && <TextLink label={t('stats.heatmapToday')} onPress={() => setPageBack(0)} />}
+      </View>
 
-      <View style={[styles.board, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+      <View style={styles.board}>
         {/* Mois */}
-        <View style={{ height: 14, width: DOW_WIDTH + weeks * step }}>
+        <View style={{ height: 18, width: DOW_WIDTH + weeks * step }}>
           {monthLabels.map((l) => (
             <Text
               key={`${l.col}-${l.name}`}
               numberOfLines={1}
-              style={[styles.monthLabel, { color: colors.textDim, left: DOW_WIDTH + l.col * step }]}
+              style={[styles.monthLabel, { color: colors.text, left: DOW_WIDTH + l.col * step }]}
             >
               {l.name}
             </Text>
@@ -250,7 +237,7 @@ export default function Heatmap({ mode = 'all' }: { mode?: string }) {
         <View style={{ flexDirection: 'row' }}>
           <View style={{ width: DOW_WIDTH }}>
             {dows.map((d, i) => (
-              <Text key={i} style={[styles.dowLabel, { color: colors.textDim, height: step, lineHeight: step }]}>
+              <Text key={i} style={[styles.dowLabel, { color: colors.text, height: step, lineHeight: step }]}>
                 {d ?? ''}
               </Text>
             ))}
@@ -265,7 +252,7 @@ export default function Heatmap({ mode = 'all' }: { mode?: string }) {
                     key={ri}
                     style={{
                       width: cell, height: cell, marginBottom: step - cell, borderRadius: 3,
-                      backgroundColor: future ? 'transparent' : colorForLevel(getLevel(c.count), isDark, colors.primary),
+                      backgroundColor: future ? 'transparent' : colorForLevel(getLevel(c.count), isDark),
                       borderWidth: isToday ? 1.5 : 0,
                       borderColor: colors.text,
                     }}
@@ -277,69 +264,61 @@ export default function Heatmap({ mode = 'all' }: { mode?: string }) {
         </View>
 
         <View style={styles.legendRow}>
-          <Text style={[styles.windowTotal, { color: colors.textDim }]} numberOfLines={2}>
+          <Text style={[styles.windowTotal, { color: colors.text }]} numberOfLines={2}>
             {t('stats.heatmapWindowTotal', { count: windowTotal })}
           </Text>
           <View style={styles.legend}>
-            <Text style={[styles.legendTxt, { color: colors.textDim }]}>{t('stats.heatmapLess')}</Text>
+            <Text style={[styles.legendTxt, { color: colors.text }]}>{t('stats.heatmapLess')}</Text>
             {[0, 1, 2, 3, 4].map((l) => (
               <View
                 key={l}
-                style={{ width: 10, height: 10, borderRadius: 2, marginHorizontal: 1.5, backgroundColor: colorForLevel(l as 0 | 1 | 2 | 3 | 4, isDark, colors.primary) }}
+                style={{ width: 10, height: 10, borderRadius: 2, marginHorizontal: 1.5, backgroundColor: colorForLevel(l as 0 | 1 | 2 | 3 | 4, isDark) }}
               />
             ))}
-            <Text style={[styles.legendTxt, { color: colors.textDim }]}>{t('stats.heatmapMore')}</Text>
+            <Text style={[styles.legendTxt, { color: colors.text }]}>{t('stats.heatmapMore')}</Text>
           </View>
         </View>
       </View>
 
-      <View style={[styles.recap, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+      <View style={styles.recap}>
         {([
           [recap.week, 'stats.thisWeek'],
           [recap.month, 'stats.thisMonth'],
           [recap.year, 'stats.thisYear'],
-        ] as const).map(([v, k], i) => (
+        ] as const).map(([v, k]) => (
           <React.Fragment key={k}>
-            {i > 0 && <View style={[styles.recapSep, { backgroundColor: colors.border }]} />}
-            <View style={styles.recapCol}>
+            <View style={[styles.recapCol, { backgroundColor: colors.surface }]}>
               <Text style={[styles.recapVal, { color: colors.text }]}>{v.toLocaleString(locale)}</Text>
-              <Text style={[styles.recapLbl, { color: colors.textDim }]} numberOfLines={1}>{t(k)}</Text>
+              <Text style={[styles.recapLbl, { color: colors.text }]} numberOfLines={1}>{t(k)}</Text>
             </View>
           </React.Fragment>
         ))}
       </View>
 
       {recap.year === 0 && isAtToday && (
-        <Text style={[styles.empty, { color: colors.textDim }]}>{t('stats.heatmapHint')}</Text>
+        <Text style={[styles.empty, { color: colors.text }]}>{t('stats.heatmapHint')}</Text>
       )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { marginHorizontal: 16, marginTop: 20 },
-  title: { fontSize: 11, fontWeight: '700', letterSpacing: 0.8, marginBottom: 10, textTransform: 'uppercase' },
-  navBar: { flexDirection: 'row', alignItems: 'center', marginBottom: 10, gap: 8 },
-  navBtn: { width: 34, height: 34, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  navCenter: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  periodLabel: { fontSize: 13, fontWeight: '600', textTransform: 'capitalize' },
-  todayLink: { fontSize: 11, fontWeight: '700', marginTop: 2 },
-
-  board: { borderRadius: 14, borderWidth: 1, paddingVertical: 12, paddingHorizontal: 8, overflow: 'hidden', alignItems: 'center' },
-  monthLabel: { position: 'absolute', top: 0, fontSize: 9, fontWeight: '600', textTransform: 'capitalize', width: 40 },
-  dowLabel: { fontSize: 9, fontWeight: '500', textAlign: 'left', paddingLeft: 2 },
-  legendRow: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    alignSelf: 'stretch', marginTop: 8, paddingHorizontal: 4, gap: 8,
-  },
+  container: { marginTop: 28 },
+  navBar: { flexDirection: 'row', alignItems: 'center' },
+  title: { flex: 1, fontSize: 19, fontWeight: '800' },
+  navBtn: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center' },
+  period: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 8 },
+  periodLabel: { fontSize: 15, fontWeight: '600' },
+  board: { overflow: 'hidden' },
+  monthLabel: { position: 'absolute', top: 0, fontSize: 12.5, width: 44 },
+  dowLabel: { fontSize: 12, textAlign: 'left' },
+  legendRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, gap: 8 },
   legend: { flexDirection: 'row', alignItems: 'center' },
-  legendTxt: { fontSize: 9, marginHorizontal: 4 },
-  windowTotal: { fontSize: 10, flexShrink: 1 },
-
-  recap: { flexDirection: 'row', marginTop: 10, borderRadius: 14, borderWidth: 1, paddingVertical: 10 },
-  recapCol: { flex: 1, alignItems: 'center', paddingHorizontal: 4 },
-  recapVal: { fontSize: 17, fontWeight: '800' },
-  recapLbl: { fontSize: 9, fontWeight: '600', marginTop: 2, textTransform: 'uppercase', letterSpacing: 0.6 },
-  recapSep: { width: 1, height: 32, alignSelf: 'center' },
-  empty: { fontSize: 11, fontStyle: 'italic', textAlign: 'center', marginTop: 12 },
+  legendTxt: { fontSize: 13, marginHorizontal: 5 },
+  windowTotal: { fontSize: 13.5, flexShrink: 1 },
+  recap: { flexDirection: 'row', marginTop: 12, gap: 8 },
+  recapCol: { flex: 1, borderRadius: 4, paddingHorizontal: 12, paddingVertical: 9 },
+  recapVal: { fontSize: 22, lineHeight: 27, fontWeight: '800' },
+  recapLbl: { fontSize: 13.5 },
+  empty: { fontSize: 15, lineHeight: 21, marginTop: 12 },
 });
