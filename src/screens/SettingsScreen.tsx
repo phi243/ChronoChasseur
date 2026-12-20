@@ -32,7 +32,9 @@ import {
   countAvailableEvents, ensureEnoughEventsForLang, forceFetchMoreForLang,
 } from '../services/wikiEventsService';
 import type { WikiLang } from '../services/wikiEventsService';
-import { validatePseudo, generateDefaultPseudo } from '../services/multiplayerService';
+import { validatePseudo, generateDefaultPseudo, PSEUDO_ERROR_KEY } from '../services/multiplayerService';
+import { syncNow, replaceCloudAfterReset, hasLinkedAccount } from '../services/cloudSyncService';
+import { withTimeout } from '../utils/async';
 import { isFirebaseConfigured } from '../services/firebaseConfig';
 import { WIKI_LICENSE_URL, PRIVACY_POLICY_URL } from '../constants/links';
 import { showsSensitiveImages, setShowSensitiveImages } from '../services/settingsService';
@@ -213,16 +215,8 @@ export default function SettingsScreen() {
   // L13 — Sauver le pseudo multijoueur après validation
   const onSaveMpPseudo = async () => {
     const err = validatePseudo(mpDraft);
-    if (err === 'too-short') {
-      dialog.show({ title: t('common.error'), message: t('multiplayer.pseudoTooShort') });
-      return;
-    }
-    if (err === 'too-long') {
-      dialog.show({ title: t('common.error'), message: t('multiplayer.pseudoTooLong') });
-      return;
-    }
-    if (err === 'invalid-chars') {
-      dialog.show({ title: t('common.error'), message: t('multiplayer.pseudoInvalidChars') });
+    if (err) {
+      dialog.show({ title: t('settings.multiplayerPseudoLabel'), message: t(PSEUDO_ERROR_KEY[err]) });
       return;
     }
     const trimmed = mpDraft.trim();
@@ -231,13 +225,27 @@ export default function SettingsScreen() {
     setMpEditing(false);
   };
 
+  /**
+   * Réinitialisation : dit exactement ce qui sera effacé, et où. Avec un compte,
+   * la sauvegarde en ligne est remplacée elle aussi (sinon elle remettrait tout
+   * au lancement suivant).
+   */
   const confirmAndRun = async (title: string, message: string, action: () => Promise<void>) => {
+    const linked = hasLinkedAccount();
     const ok = await dialog.confirm({
-      icon: 'trash', title, message, confirmText: t('common.delete'), destructive: true,
+      icon: 'trash',
+      title,
+      message: `${message}\n\n${t(linked ? 'settings.resetScopeAccount' : 'settings.resetScopePhone')}`,
+      confirmText: t(linked ? 'settings.resetEverywhere' : 'common.delete'),
+      destructive: true,
     });
     if (!ok) return;
+    // Récupère d'abord ce qui a été joué sur un autre téléphone : seul ce que le
+    // joueur a choisi d'effacer doit disparaître de son compte.
+    if (linked) await withTimeout(syncNow(), 15000, false);
     await action();
-    dialog.toast(t('settings.dataResetDone'));
+    const online = !linked || await withTimeout(replaceCloudAfterReset(), 15000, false);
+    dialog.toast(t(online ? 'settings.dataResetDone' : 'settings.dataResetLater'));
   };
 
   const handleReplayOnboarding = () => {
@@ -266,7 +274,7 @@ export default function SettingsScreen() {
 
   return (
     <View style={[styles.safe, { backgroundColor: colors.background }]}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.primary} />
+      <StatusBar barStyle="light-content" backgroundColor={colors.primaryFill} />
       <ScrollView contentContainerStyle={styles.scroll}>
 
         {/* === COMPTE === */}
@@ -299,13 +307,15 @@ export default function SettingsScreen() {
                     style={[
                       styles.langBtn,
                       {
-                        backgroundColor: active ? colors.primary : colors.background,
+                        backgroundColor: active ? colors.primaryFill : colors.background,
                         borderColor: active ? colors.primary : colors.border,
                       },
                     ]}
                     onPress={() => onChangeLanguage(lng.code)}
                     activeOpacity={0.7}
                     disabled={!!langLoading}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: !!active }}
                   >
                     <View style={[styles.langCode, { borderColor: active ? '#fff' : colors.border }]}>
                       <Text style={[styles.langCodeTxt, { color: active ? '#fff' : colors.textDim }]}>{lng.code.toUpperCase()}</Text>
@@ -348,6 +358,7 @@ export default function SettingsScreen() {
               onPress={onReloadEventsForLang}
               disabled={reloading || !!langLoading}
               activeOpacity={0.7}
+              accessibilityRole="button"
             >
               {reloading ? (
                 <ActivityIndicator size="small" color={colors.primary} />
@@ -376,12 +387,14 @@ export default function SettingsScreen() {
                     style={[
                       styles.segBtn,
                       {
-                        backgroundColor: active ? colors.primary : colors.background,
+                        backgroundColor: active ? colors.primaryFill : colors.background,
                         borderColor: active ? colors.primary : colors.border,
                       },
                     ]}
                     onPress={() => setThemeMode(opt.key)}
                     activeOpacity={0.7}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: !!active }}
                   >
                     <AppIcon name={opt.icon} size={16} color={active ? '#fff' : colors.textDim} />
                     <Text style={[styles.segLabel, { color: active ? '#fff' : colors.text }]}>{t(opt.labelKey)}</Text>
@@ -412,6 +425,8 @@ export default function SettingsScreen() {
                     ]}
                     onPress={() => setThemeColor(key)}
                     activeOpacity={0.7}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: !!active }}
                   >
                     <View style={[styles.swatchDot, { backgroundColor: palette.swatch }]} />
                     <Text style={[styles.swatchLabel, { color: active ? palette.swatch : colors.text, fontWeight: active ? '700' : '500' }]}>
@@ -449,12 +464,14 @@ export default function SettingsScreen() {
                     style={[
                       styles.distBtn,
                       {
-                        backgroundColor: active ? colors.primary : colors.background,
+                        backgroundColor: active ? colors.primaryFill : colors.background,
                         borderColor: active ? colors.primary : colors.border,
                       },
                     ]}
                     onPress={() => onChangeEraDist(opt.key)}
                     activeOpacity={0.7}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: !!active }}
                   >
                     <View style={styles.distHeader}>
                       <Text style={[styles.distLabel, { color: active ? '#fff' : colors.text }]}>{t(opt.labelKey)}</Text>
@@ -482,6 +499,7 @@ export default function SettingsScreen() {
                   value={mpDraft}
                   onChangeText={setMpDraft}
                   placeholder={t('multiplayer.pseudoPlaceholder')}
+                  accessibilityLabel={t('settings.multiplayerPseudoLabel')}
                   placeholderTextColor={colors.textDim}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -497,13 +515,15 @@ export default function SettingsScreen() {
                     style={[styles.mpBtnGhost, { borderColor: colors.border }]}
                     onPress={() => { setMpDraft(mpPseudo); setMpEditing(false); }}
                     activeOpacity={0.7}
+                    accessibilityRole="button"
                   >
                     <Text style={{ color: colors.textDim, fontWeight: '700' }}>{t('common.cancel')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={[styles.mpBtnPrimary, { backgroundColor: colors.primary }]}
+                    style={[styles.mpBtnPrimary, { backgroundColor: colors.primaryFill }]}
                     onPress={onSaveMpPseudo}
                     activeOpacity={0.7}
+                    accessibilityRole="button"
                   >
                     <Text style={{ color: '#fff', fontWeight: '700' }}>{t('common.save')}</Text>
                   </TouchableOpacity>
@@ -521,6 +541,7 @@ export default function SettingsScreen() {
                   }}
                   style={[styles.mpEditBtn, { borderColor: colors.border }]}
                   activeOpacity={0.7}
+                  accessibilityRole="button"
                 >
                   <Text style={{ color: colors.primary, fontWeight: '700' }}>
                     {mpPseudo ? t('multiplayer.editPseudo') : t('multiplayer.setPseudo')}
@@ -535,7 +556,7 @@ export default function SettingsScreen() {
               <Text style={[styles.rowLabel, { color: colors.text }]}>
                 {t('settings.firebaseStatusLabel')}
               </Text>
-              <Text style={[styles.rowDesc, { color: fbState === 'ok' ? colors.primary : fbState === 'error' ? '#D85A30' : colors.textDim }]}>
+              <Text style={[styles.rowDesc, { color: fbState === 'ok' ? colors.primary : fbState === 'error' ? colors.alert : colors.textDim }]}>
                 {!fbConfigured
                   ? t('settings.firebaseStatusMissing')
                   : fbState === 'ok'
@@ -575,10 +596,12 @@ export default function SettingsScreen() {
               <Text style={[styles.timeLabel, { color: colors.textDim }]}>{t('settings.notifDailyTime')}</Text>
               <View style={styles.timeControls}>
                 <TimePicker label={String(hour).padStart(2, '0')}
-                  onMinus={() => onChangeHour(-1)} onPlus={() => onChangeHour(1)} colors={colors} />
+                  onMinus={() => onChangeHour(-1)} onPlus={() => onChangeHour(1)} colors={colors}
+                  minusLabel={t('settings.hourMinus')} plusLabel={t('settings.hourPlus')} />
                 <Text style={[styles.timeColon, { color: colors.text }]}>:</Text>
                 <TimePicker label={String(minute).padStart(2, '0')}
-                  onMinus={() => onChangeMinute(-5)} onPlus={() => onChangeMinute(5)} colors={colors} />
+                  onMinus={() => onChangeMinute(-5)} onPlus={() => onChangeMinute(5)} colors={colors}
+                  minusLabel={t('settings.minuteMinus')} plusLabel={t('settings.minutePlus')} />
               </View>
             </View>
           )}
@@ -590,8 +613,8 @@ export default function SettingsScreen() {
           )}
         </View>
 
-        {/* === Galerie === */}
-        <Text style={[styles.section, { color: colors.textDim }]}>{t('settings.sectionGallery').toUpperCase()}</Text>
+        {/* === Contenu : textes et images sensibles, images hors connexion === */}
+        <Text style={[styles.section, { color: colors.textDim }]}>{t('settings.sectionContent').toUpperCase()}</Text>
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Row label={t('settings.gallerySensitive')} desc={t('settings.gallerySensitiveDesc')}
             rightExtra={<Switch value={sensitiveOn} onValueChange={onToggleSensitive} />}
@@ -616,18 +639,18 @@ export default function SettingsScreen() {
             label={t('settings.resetStats')}
             desc={t('settings.resetStatsDesc')}
             icon="stats-chart-outline" danger
-            onPress={() => confirmAndRun(t('settings.resetStats'), t('settings.dataResetConfirm'), resetStats)}
+            onPress={() => confirmAndRun(t('settings.resetStats'), t('settings.resetStatsConfirm'), resetStats)}
             colors={colors} />
 
           <ActionRow
             label={t('settings.resetBadges')} icon="ribbon-outline" danger
-            onPress={() => confirmAndRun(t('settings.resetBadges'), t('settings.dataResetConfirm'), resetBadges)}
+            onPress={() => confirmAndRun(t('settings.resetBadges'), t('settings.resetBadgesConfirm'), resetBadges)}
             colors={colors} />
 
           <ActionRow
             label={t('settings.resetAll')} desc={t('settings.resetAllDesc')} icon="trash-outline"
             danger last
-            onPress={() => confirmAndRun(t('settings.resetAll'), t('settings.dataResetConfirm'), resetAllProgress)}
+            onPress={() => confirmAndRun(t('settings.resetAll'), t('settings.resetAllConfirm'), resetAllProgress)}
             colors={colors} />
         </View>
 
@@ -663,7 +686,10 @@ function Row({ label, desc, rightExtra, colors, last }: RowProps) {
         <Text style={[styles.rowLabel, { color: colors.text }]}>{label}</Text>
         {desc ? <Text style={[styles.rowDesc, { color: colors.textDim }]}>{desc}</Text> : null}
       </View>
-      {rightExtra}
+      {/* L'interrupteur porte le nom du réglage pour le lecteur d'écran. */}
+      {React.isValidElement<{ accessibilityLabel?: string }>(rightExtra)
+        ? React.cloneElement(rightExtra, { accessibilityLabel: label })
+        : rightExtra}
     </View>
   );
 }
@@ -674,10 +700,11 @@ function ActionRow({ label, desc, icon, onPress, danger, colors, last }: ActionR
     <TouchableOpacity
       style={[styles.row, { borderBottomColor: last ? 'transparent' : colors.border }]}
       onPress={onPress} activeOpacity={0.6}
+      accessibilityRole="button"
     >
-      <AppIcon name={icon} size={22} color={danger ? '#C5391E' : colors.primary} style={styles.actionIcon} />
+      <AppIcon name={icon} size={22} color={danger ? colors.danger : colors.primary} style={styles.actionIcon} />
       <View style={{ flex: 1 }}>
-        <Text style={[styles.rowLabel, { color: danger ? '#C5391E' : colors.text }]}>{label}</Text>
+        <Text style={[styles.rowLabel, { color: danger ? colors.danger : colors.text }]}>{label}</Text>
         {desc ? <Text style={[styles.rowDesc, { color: colors.textDim }]}>{desc}</Text> : null}
       </View>
       <Text style={[styles.actionChevron, { color: colors.textDim }]}>›</Text>
@@ -685,15 +712,15 @@ function ActionRow({ label, desc, icon, onPress, danger, colors, last }: ActionR
   );
 }
 
-interface TimePickerProps { label: string; onMinus: () => void; onPlus: () => void; colors: any; }
-function TimePicker({ label, onMinus, onPlus, colors }: TimePickerProps) {
+interface TimePickerProps { label: string; onMinus: () => void; onPlus: () => void; minusLabel: string; plusLabel: string; colors: any; }
+function TimePicker({ label, onMinus, onPlus, minusLabel, plusLabel, colors }: TimePickerProps) {
   return (
     <View style={styles.timeBox}>
-      <TouchableOpacity onPress={onMinus} style={[styles.timeBtn, { backgroundColor: colors.background }]}>
+      <TouchableOpacity onPress={onMinus} accessibilityLabel={minusLabel} style={[styles.timeBtn, { backgroundColor: colors.background }]} accessibilityRole="button">
         <Text style={[styles.timeBtnTxt, { color: colors.text }]}>−</Text>
       </TouchableOpacity>
       <Text style={[styles.timeValue, { color: colors.text }]}>{label}</Text>
-      <TouchableOpacity onPress={onPlus} style={[styles.timeBtn, { backgroundColor: colors.background }]}>
+      <TouchableOpacity onPress={onPlus} accessibilityLabel={plusLabel} style={[styles.timeBtn, { backgroundColor: colors.background }]} accessibilityRole="button">
         <Text style={[styles.timeBtnTxt, { color: colors.text }]}>+</Text>
       </TouchableOpacity>
     </View>

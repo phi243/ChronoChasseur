@@ -42,16 +42,16 @@ const LOCALE_FOR_LANG: Record<string, string> = {
 
 /** Modes des jeux de frise (mêmes couleurs que sur l'accueil). */
 const EVENT_MODES = [
-  { key: 'all',        tabKey: 'stats.modeAll',              color: '#535D6C' },
-  { key: 'marathon',   tabKey: 'modes.marathon.name',        color: '#1D9E75' },
-  { key: 'sprint',     tabKey: 'modes.sprint.name',          color: '#D85A30' },
-  { key: 'quotidien',  tabKey: 'stats.modeDaily',            color: '#534AB7' },
-  { key: 'expert',     tabKey: 'modes.expert.name',          color: '#712B13' },
+  { key: 'all',        tabKey: 'stats.modeAll',              color: '#5F6B7C' },
+  { key: 'marathon',   tabKey: 'modes.marathon.name',        color: '#188462' },
+  { key: 'sprint',     tabKey: 'modes.sprint.name',          color: '#C64E25' },
+  { key: 'quotidien',  tabKey: 'stats.modeDaily',            color: '#655DBF' },
+  { key: 'expert',     tabKey: 'modes.expert.name',          color: '#B7461F' },
   // Comprend les anciens modes « Thématique », « Siècle ciblé » et « Pays ciblé ».
-  { key: 'libre',      tabKey: 'modes.free.name',            color: '#085041' },
-  { key: 'revision',   tabKey: 'home.modeReview',            color: '#0C447C' },
-  { key: 'frise',      tabKey: 'modes.frise.name',           color: '#8A5A2B' },
-  { key: 'avantapres', tabKey: 'modes.avantApres.name',      color: '#B03A6B' },
+  { key: 'libre',      tabKey: 'modes.free.name',            color: '#137863' },
+  { key: 'revision',   tabKey: 'home.modeReview',            color: '#1E6CB9' },
+  { key: 'frise',      tabKey: 'modes.frise.name',           color: '#925F2D' },
+  { key: 'avantapres', tabKey: 'modes.avantApres.name',      color: '#B63C6F' },
 ];
 
 /** Modes de la Galerie (statistiques séparées). */
@@ -323,7 +323,7 @@ export default function StatsScreen() {
             return (
               <TouchableOpacity
                 key={f}
-                style={[styles.segmentBtn, active && { backgroundColor: f === 'images' ? GALLERY_COLOR : colors.primary }]}
+                style={[styles.segmentBtn, active && { backgroundColor: f === 'images' ? GALLERY_COLOR : colors.primaryFill }]}
                 onPress={() => switchFamily(f)}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
@@ -488,7 +488,7 @@ function StatTile({
 }
 
 /** Couleur d'une tranche d'écart : du vert (exact) au rouge (très loin). */
-const BUCKET_COLORS = ['#1D9E75', '#3BAF7C', '#8DBF4A', '#E0A23B', '#D8742F', '#C0392B'];
+const BUCKET_COLORS = ['#188462', '#3BAF7C', '#8DBF4A', '#E0A23B', '#D8742F', '#C0392B'];
 
 /** Histogramme vertical simple : valeur au-dessus, tranche en dessous. */
 function DistributionBars({

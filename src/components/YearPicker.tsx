@@ -35,7 +35,7 @@ export default function YearPicker({
   disabled?: boolean;
   onChange: (year: number | null) => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, accent: legible } = useTheme();
   const t = useT();
   const [hundred, setHundred] = useState<number | null>(null);
   const [decade, setDecade] = useState<number | null>(null);
@@ -90,7 +90,7 @@ export default function YearPicker({
         accessibilityRole="button"
         accessibilityHint={t('game.enterDate.button')}
       >
-        <Text style={[styles.year, { color: year === null ? colors.textDim : accent }]}>
+        <Text style={[styles.year, { color: year === null ? colors.textDim : legible(accent) }]}>
           {year === null ? '– – – –' : `${precise ? '' : '≈ '}${formatYear(year)}`}
         </Text>
         <AppIcon name="keypad-outline" size={16} color={colors.textDim} />
@@ -140,7 +140,7 @@ export default function YearPicker({
                   accessibilityRole="tab"
                   accessibilityState={{ selected: on, disabled: off }}
                 >
-                  <Text style={[styles.tabTxt, { color: on ? accent : colors.textDim }]}>
+                  <Text style={[styles.tabTxt, { color: on ? legible(accent) : colors.textDim }]}>
                     {t(k === 'decade' ? 'gallery.pickDecade' : 'gallery.pickYear')}
                   </Text>
                 </TouchableOpacity>

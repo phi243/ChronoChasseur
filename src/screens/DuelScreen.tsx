@@ -26,8 +26,8 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Duel'>;
 type DuelPhase = 'playing_p1' | 'transition' | 'playing_p2' | 'round_result' | 'final';
 
 const MAX_ROUNDS = 5;
-const P1_COLOR = '#1D9E75';
-const P2_COLOR = '#D85A30';
+const P1_COLOR = '#188462';
+const P2_COLOR = '#C64E25';
 
 /**
  * Duel local à 2 joueurs sur le même téléphone, 5 manches.
@@ -171,7 +171,7 @@ export default function DuelScreen({ route, navigation }: Props) {
       <SafeAreaView style={[styles.safe, styles.center, { backgroundColor: colors.background, padding: 32 }]}>
         <Text style={[styles.finalTitle, { color: colors.text, marginBottom: 10 }]}>{t('game.noEventsTitle')}</Text>
         <Text style={{ color: colors.textDim, textAlign: 'center', marginBottom: 24 }}>{t('game.noEventsBody')}</Text>
-        <TouchableOpacity style={[styles.bigBtn, { backgroundColor: colors.primary, alignSelf: 'stretch' }]} onPress={() => navigation.goBack()}>
+        <TouchableOpacity style={[styles.bigBtn, { backgroundColor: colors.primaryFill, alignSelf: 'stretch' }]} onPress={() => navigation.goBack()} accessibilityRole="button">
           <Text style={styles.bigBtnTxt}>{t('common.back')}</Text>
         </TouchableOpacity>
       </SafeAreaView>
@@ -214,7 +214,7 @@ export default function DuelScreen({ route, navigation }: Props) {
               );
             })}
           </View>
-          <TouchableOpacity style={[styles.bigBtn, { backgroundColor: colors.primary, width: '100%' }]} onPress={() => navigation.replace('Duel', { filters, expert })}>
+          <TouchableOpacity style={[styles.bigBtn, { backgroundColor: colors.primaryFill, width: '100%' }]} onPress={() => navigation.replace('Duel', { filters, expert })} accessibilityRole="button">
             <View style={styles.rowCenter}>
               <AppIcon name="refresh" size={18} color="#fff" />
               <Text style={styles.bigBtnTxt}>{t('duel.replay')}</Text>
@@ -223,6 +223,7 @@ export default function DuelScreen({ route, navigation }: Props) {
           <TouchableOpacity
             style={[styles.bigBtn, styles.ghostBtn, { borderColor: colors.border, backgroundColor: colors.surface, width: '100%' }]}
             onPress={() => navigation.popToTop()}
+            accessibilityRole="button"
           >
             <Text style={[styles.bigBtnTxt, { color: colors.text }]}>{t('pause.home')}</Text>
           </TouchableOpacity>
@@ -239,7 +240,7 @@ export default function DuelScreen({ route, navigation }: Props) {
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
       <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
 
-      <View style={[styles.header, { borderBottomColor: '#633806' }]}>
+      <View style={[styles.header, { borderBottomColor: '#985D19' }]}>
         <View style={[styles.playerBadge, { borderColor: P1_COLOR }]}>
           <Text style={[styles.playerScore, { color: P1_COLOR }]}>{p1Total.toLocaleString()}</Text>
           <Text style={[styles.playerLabel, { color: colors.textDim }]}>{t('duel.p1Short')}</Text>
@@ -264,7 +265,7 @@ export default function DuelScreen({ route, navigation }: Props) {
         highlight={overDrop}
         playerYear={phase === 'round_result' ? p2Year : isPlaying ? estimatedYear : null}
         trueYear={phase === 'round_result' ? currentEvent.year : null}
-        linkColor={phase === 'round_result' && p2Year !== null ? getScoreColor(Math.abs(p2Year - currentEvent.year)) : playerColor}
+        linkColor={phase === 'round_result' && p2Year !== null ? getScoreColor(effectiveEcart(Math.abs(p2Year - currentEvent.year), currentEvent.year)) : playerColor}
         showResult={phase === 'round_result'}
         allowDragMarker={isPlaying && estimatedYear !== null}
         onPlayerYearChange={(y) => setEstimatedYear(y)}
@@ -277,7 +278,7 @@ export default function DuelScreen({ route, navigation }: Props) {
             <IconBadge name="phone-portrait-outline" color={P2_COLOR} size={56} style={styles.transIcon} />
             <Text style={[styles.transTitle, { color: P2_COLOR }]}>{t('duel.turnOf', { player: playerName(2) })}</Text>
             <Text style={[styles.transSub, { color: colors.textDim }]}>{t('duel.passPhone', { player: playerName(2) })}</Text>
-            <TouchableOpacity style={[styles.bigBtn, { backgroundColor: P2_COLOR, marginTop: 16, width: '100%' }]} onPress={handleStartP2}>
+            <TouchableOpacity style={[styles.bigBtn, { backgroundColor: P2_COLOR, marginTop: 16, width: '100%' }]} onPress={handleStartP2} accessibilityRole="button">
               <Text style={styles.bigBtnTxt}>{t('duel.start', { player: playerName(2) })}</Text>
             </TouchableOpacity>
           </View>
@@ -300,6 +301,7 @@ export default function DuelScreen({ route, navigation }: Props) {
                   style={[styles.keyboardBtn, { backgroundColor: colors.surface, borderColor: playerColor }]}
                   onPress={() => setDateInputVisible(true)}
                   activeOpacity={0.8}
+                  accessibilityRole="button"
                 >
                   <Text style={[styles.keyboardBtnTxt, { color: playerColor }]}>{t('game.enterDate.button')}</Text>
                 </TouchableOpacity>
@@ -322,12 +324,13 @@ export default function DuelScreen({ route, navigation }: Props) {
                   thumbTintColor={playerColor}
                 />
                 <View style={styles.confirmBtns}>
-                  <TouchableOpacity style={[styles.changeBtn, { backgroundColor: colors.background }]} onPress={() => setEstimatedYear(null)}>
+                  <TouchableOpacity style={[styles.changeBtn, { backgroundColor: colors.background }]} onPress={() => setEstimatedYear(null)} accessibilityRole="button">
                     <Text style={{ color: colors.textDim, fontWeight: '600' }}>{t('game.changePosition')}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={[styles.changeBtn, { backgroundColor: playerColor }]}
                     onPress={phase === 'playing_p1' ? handleConfirmP1 : handleConfirmP2}
+                    accessibilityRole="button"
                   >
                     <Text style={{ color: '#fff', fontWeight: '700' }}>{t('common.confirm')}</Text>
                   </TouchableOpacity>
@@ -372,7 +375,7 @@ export default function DuelScreen({ route, navigation }: Props) {
             <Text style={[styles.trueYear, { color: colors.primary }]}>
               {t('duel.trueYear', { year: formatYear(currentEvent.year) })}
             </Text>
-            <TouchableOpacity style={[styles.bigBtn, { backgroundColor: '#633806' }]} onPress={handleNextRound}>
+            <TouchableOpacity style={[styles.bigBtn, { backgroundColor: '#985D19' }]} onPress={handleNextRound} accessibilityRole="button">
               <Text style={styles.bigBtnTxt}>
                 {round >= MAX_ROUNDS ? t('game.seeResults') : t('duel.nextRound')}
               </Text>

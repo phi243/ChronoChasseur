@@ -9,11 +9,10 @@ import { useT } from '../i18n/LanguageContext';
 import {
   CATEGORIES, START_YEAR, END_YEAR, getCategoryLabel, formatYear,
 } from '../constants/game';
-import { getEncyclopediaSummary } from '../services/encyclopediaService';
+import { loadEncyclopedia } from '../services/encyclopediaService';
 import { getCountryLabelTranslated } from '../utils/country';
-import { multiplayerErrorKey } from '../services/multiplayerService';
+import { useOnlineError } from '../components/useOnlineError';
 import PlayChoiceModal from '../components/PlayChoiceModal';
-import { useDialog } from '../components/AppDialog';
 import { MODE_INFO } from '../constants/modes';
 import { launchSolo, launchLocal, launchOnline, onlineDescFor } from '../utils/playLauncher';
 import { TutorialTarget } from '../tutorial/TutorialContext';
@@ -52,9 +51,9 @@ interface Choice {
 }
 
 export default function ModeSelectScreen() {
-  const { colors, theme } = useTheme();
+  const { colors, theme, accent } = useTheme();
   const t = useT();
-  const dialog = useDialog();
+  const showOnlineError = useOnlineError();
   const navigation = useNavigation<Nav>();
   const route = useRoute<RouteT>();
   const type = route.params?.type ?? 'thematique';
@@ -73,8 +72,8 @@ export default function ModeSelectScreen() {
     (async () => {
       setLoading(true);
       try {
-        const sum = await getEncyclopediaSummary();
-        const list = Object.entries(sum.byCountry || {})
+        const { summary } = await loadEncyclopedia();
+        const list = Object.entries(summary.byCountry)
           .map(([key, v]) => ({ key, total: v.total ?? 0 }))
           .filter((c) => c.total >= MIN_EVENTS)
           .sort((a, b) => b.total - a.total);
@@ -113,7 +112,8 @@ export default function ModeSelectScreen() {
       await launchOnline(navigation, game, choice.filters);
       setChoice(null);
     } catch (err: any) {
-      dialog.show({ title: t('common.error'), message: t(multiplayerErrorKey(err?.message)) });
+      setChoice(null);
+      showOnlineError(err, () => launchSolo(navigation, game, choice.filters));
     }
   };
 
@@ -134,11 +134,11 @@ export default function ModeSelectScreen() {
 
   return (
     <View style={[styles.safe, { backgroundColor: colors.background }]}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.primary} />
+      <StatusBar barStyle="light-content" backgroundColor={colors.primaryFill} />
 
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <Text style={[styles.headerTitle, { color: colors.text }]}>{headerTitle}</Text>
-        <Text style={[styles.headerSub, { color: MODE_INFO[game].color }]}>{t('modeSelect.forGame', { game: gameName })}</Text>
+        <Text style={[styles.headerSub, { color: accent(MODE_INFO[game].color) }]}>{t('modeSelect.forGame', { game: gameName })}</Text>
         {type === 'pays' && (
           <Text style={[styles.headerSub, { color: colors.textDim }]}>
             {t('modeSelect.minEventsHint', { n: MIN_EVENTS })}

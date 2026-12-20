@@ -39,7 +39,7 @@ export default function EpochRound({
   nextLabel: string;
   disabled?: boolean;
 }) {
-  const { colors } = useTheme();
+  const { colors, accent: legible } = useTheme();
   const t = useT();
   const { height, fontScale } = useWindowDimensions();
   const compact = height / Math.max(1, fontScale) < 720;
@@ -72,14 +72,14 @@ export default function EpochRound({
           <View style={styles.yearsRow}>
             <View style={[styles.yearBox, { borderColor: '#F2994A', backgroundColor: colors.background }]}>
               <Text style={[styles.yearLbl, { color: colors.textDim }]}>{t('game.yourAnswer').toUpperCase()}</Text>
-              <Text style={[styles.yearVal, { color: '#D9782A' }]}>{formatYear(result.year)}</Text>
+              <Text style={[styles.yearVal, { color: colors.warn }]}>{formatYear(result.year)}</Text>
             </View>
             <View style={[styles.yearBox, { borderColor: '#2E8B3E', backgroundColor: colors.background }]}>
               <Text style={[styles.yearLbl, { color: colors.textDim }]}>{t('game.exactAnswer').toUpperCase()}</Text>
-              <Text style={[styles.yearVal, { color: '#2E8B3E' }]}>{formatYear(card.year)}</Text>
+              <Text style={[styles.yearVal, { color: colors.success }]}>{formatYear(card.year)}</Text>
             </View>
           </View>
-          <Text style={[styles.points, { color }]}>
+          <Text style={[styles.points, { color: legible(color) }]}>
             +{result.points} · {result.ecart === 0 ? t('game.exactYear') : t('game.gap', { value: formatYearSpan(result.ecart) })}
           </Text>
           {result.hint && <Text style={[styles.small, { color: colors.textDim }]}>{t('gallery.hintUsedNote')}</Text>}
@@ -87,7 +87,7 @@ export default function EpochRound({
             <ExpandableText text={card.text} title={card.subject} lines={5} style={[styles.text, { color: colors.textDim }]} accent={color} />
           )}
         </View>
-        <TouchableOpacity style={[styles.primary, { backgroundColor: color }]} onPress={onNext} activeOpacity={0.85}>
+        <TouchableOpacity style={[styles.primary, { backgroundColor: color }]} onPress={onNext} activeOpacity={0.85} accessibilityRole="button">
           <Text style={styles.primaryTxt}>{nextLabel}</Text>
         </TouchableOpacity>
       </ScrollView>
@@ -100,7 +100,7 @@ export default function EpochRound({
       <GalleryImage card={card} revealed={false} style={styles.image} dim={disabled} />
       {!!event && (
         <View style={[styles.eventCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Text style={[styles.eventLbl, { color }]}>{t('gallery.eventLabel').toUpperCase()}</Text>
+          <Text style={[styles.eventLbl, { color: legible(color) }]}>{t('gallery.eventLabel').toUpperCase()}</Text>
           <ExpandableText
             text={maskYearHints(card.text, card.year)}
             title={t('gallery.eventLabel')}
@@ -119,8 +119,8 @@ export default function EpochRound({
             style={[styles.hintBtn, { borderColor: color }]}
             accessibilityRole="button"
           >
-            <AppIcon name="bulb-outline" size={14} color={color} />
-            <Text style={[styles.hintTxt, { color }]}>{t('gallery.legendHint')}</Text>
+            <AppIcon name="bulb-outline" size={14} color={legible(color)} />
+            <Text style={[styles.hintTxt, { color: legible(color) }]}>{t('gallery.legendHint')}</Text>
           </TouchableOpacity>
         ) : (
           <View style={[styles.eraPill, { borderColor: era?.color ?? color, backgroundColor: (era?.color ?? color) + '22' }]}>
@@ -136,6 +136,7 @@ export default function EpochRound({
         onPress={validate}
         disabled={disabled || year === null}
         activeOpacity={0.85}
+        accessibilityRole="button"
       >
         <Text style={styles.primaryTxt}>{year === null ? t('common.confirm') : t('gallery.validateYear', { year: formatYear(year) })}</Text>
       </TouchableOpacity>

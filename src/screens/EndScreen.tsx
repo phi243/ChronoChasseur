@@ -171,7 +171,7 @@ export default function EndScreen({ route, navigation }: Props) {
               <Text style={[styles.guildTitle, { color: colors.primary }]}>{t('home.levelTitle', { level, title: rankTitle })}</Text>
               <View style={[styles.track, { backgroundColor: colors.border }]}>
                 <View style={[styles.fill, {
-                  backgroundColor: colors.primary,
+                  backgroundColor: colors.primaryFill,
                   width: `${Math.round(Math.min(1, (xp - getXPForLevel(level)) / Math.max(1, getXPForLevel(level + 1) - getXPForLevel(level))) * 100)}%`,
                 }]} />
               </View>
@@ -195,7 +195,7 @@ export default function EndScreen({ route, navigation }: Props) {
         </View>
 
         <View style={styles.btns}>
-          <TouchableOpacity style={[styles.shareBtn, { borderColor: colors.primary }]} onPress={handleShare}>
+          <TouchableOpacity style={[styles.shareBtn, { borderColor: colors.primary }]} onPress={handleShare} accessibilityRole="button">
             <View style={styles.rowCenter}>
               <AppIcon name="share-social-outline" size={18} color={colors.primary} />
               <Text style={[styles.shareBtnTxt, { color: colors.primary }]}>{t('end.share')}</Text>
@@ -203,8 +203,9 @@ export default function EndScreen({ route, navigation }: Props) {
           </TouchableOpacity>
           {canReplay && (
             <TouchableOpacity
-              style={[styles.replayBtn, { backgroundColor: colors.primary }]}
+              style={[styles.replayBtn, { backgroundColor: colors.primaryFill }]}
               onPress={replay}
+              accessibilityRole="button"
             >
               <View style={styles.rowCenter}>
                 <AppIcon name="refresh" size={18} color="#fff" />
@@ -215,6 +216,7 @@ export default function EndScreen({ route, navigation }: Props) {
           <TouchableOpacity
             style={[styles.homeBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
             onPress={() => navigation.popToTop()}
+            accessibilityRole="button"
           >
             <Text style={[styles.homeBtnTxt, { color: colors.text }]}>{t('pause.home')}</Text>
           </TouchableOpacity>

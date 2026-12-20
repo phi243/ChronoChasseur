@@ -1,10 +1,14 @@
 import { InteractionManager } from 'react-native';
 import { getDatabase } from '../database/init';
+import { runInTransaction } from '../database/transaction';
 import { END_YEAR } from '../constants/game';
 import { extractCountry } from '../utils/country';
-import { getLanguagePref } from './settingsService';
+import { getLanguagePref, showsSensitiveImages } from './settingsService';
 import { localDateString } from '../utils/date';
-import { shareDailyChallenge } from './dailyOnlineService';
+import { withTimeout } from '../utils/async';
+import { isSensitiveEvent } from '../utils/sensitive';
+import { eventTitle, headlineFrom } from '../utils/headline';
+import { markDailyRanked } from './dailyOnlineService';
 import { MONTHS } from '../utils/spoiler';
 
 /**
@@ -36,14 +40,6 @@ export function feedUrl(lang: WikiLang, month: number, day: number): string {
   const mm = String(month).padStart(2, '0');
   const dd = String(day).padStart(2, '0');
   return `https://api.wikimedia.org/feed/v1/wikipedia/${lang}/onthisday/all/${mm}/${dd}`;
-}
-
-/** Attend `p` au plus `ms` millisecondes (le travail continue ensuite en arrière-plan). */
-export function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
-  return new Promise((resolve) => {
-    const tm = setTimeout(() => resolve(fallback), ms);
-    p.then((v) => { clearTimeout(tm); resolve(v); }, () => { clearTimeout(tm); resolve(fallback); });
-  });
 }
 
 /** Wikipédia répond-il ? (test léger, abandonné au bout de quelques secondes) */
@@ -552,44 +548,8 @@ function normalize(s: string): string {
  * visible dans le détail après la réponse.
  */
 
-/**
- * L15-HF2 — Enrichit les titres trop courts.
- */
-export function enrichTitle(title: string, desc: string): string {
-  const t = (title || '').trim();
-  if (!t) return t;
-  const words = t.split(/\s+/).filter(Boolean);
-  if (t.length >= 22 || words.length >= 4) return t;
-  if (!desc) return t;
-
-  const cleanDesc = desc.trim().replace(/^[«"'“‘\s]+/, '');
-  if (cleanDesc.length < 8) return t;
-
-  const TARGET = 38;
-  const SLICE  = TARGET + 14;
-  let head = cleanDesc.substring(0, SLICE);
-
-  const earlyEnd = head.search(/[.!?](?:\s|$)/);
-  if (earlyEnd >= 12 && earlyEnd <= TARGET + 4) {
-    head = head.substring(0, earlyEnd);
-  } else if (head.length > TARGET) {
-    const lastSpace = head.lastIndexOf(' ', TARGET);
-    if (lastSpace > 10) {
-      head = head.substring(0, lastSpace);
-    } else {
-      head = head.substring(0, TARGET);
-    }
-    head += '…';
-  }
-
-  head = head.replace(/[,;:–—\-]+\s*$/, '').trim();
-  if (head.length < 6) return t;
-
-  if (head.toLowerCase().includes(t.toLowerCase())) return t;
-
-  const cap = head.charAt(0).toUpperCase() + head.slice(1);
-  return `${t} — ${cap}`;
-}
+/** Titre complété par une version précédente : « Constance III — Constance, commandant suprême des… ». */
+const OLD_ENRICHED_RE = /^(.{1,40}?) — .+$/u;
 
 function isObscureBirthOrDeath(title: string, desc: string, lang: WikiLang): boolean {
   const t = normalize(title);
@@ -716,7 +676,7 @@ export function pickMainPage(evt: any): any | null {
 function titleFromText(text: string, lang: WikiLang): string {
   const sepIdx = text.indexOf(' – ');
   if (sepIdx > 8 && sepIdx < text.length - 20) return cleanText(text.substring(0, sepIdx));
-  return makeShortTitle(text, lang);
+  return headlineFrom(text) || makeShortTitle(text, lang);
 }
 
 function buildBasicEvent(
@@ -812,7 +772,7 @@ async function fetchEventsForDateAndLang(
 
       const qid = String(pickMainPage(evt)?.wikibase_item ?? '');
       const category = mapCategory(`${title} ${text}`, splitEventDesc(truncated).extract, wikidataCats.get(qid));
-      const finalTitle = enrichTitle(title, truncated);
+      const finalTitle = pageTitle ? eventTitle(pageTitle, text) : title;
       const finalDesc = truncated;
 
       if (isLowQuality(finalTitle, finalDesc, lang)) continue;
@@ -847,17 +807,16 @@ async function fetchEventsForDateAndLang(
 
 async function storeWikiEvents(events: WikiEvent[]): Promise<void> {
   if (events.length === 0) return;
-  const db = await getDatabase();
   const today = localDateString();
-  await db.withTransactionAsync(async () => {
+  await runInTransaction(async (db) => {
     for (const ev of events) {
       await db.runAsync(
         `INSERT OR REPLACE INTO wiki_events
-          (id, title, desc, year, category, difficulty, source, fetched_date, lang)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          (id, title, desc, year, category, difficulty, source, fetched_date, lang, sensitive)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           ev.id, ev.title, ev.desc, ev.year, ev.category, ev.difficulty,
-          ev.source, today, ev.lang,
+          ev.source, today, ev.lang, isSensitiveEvent(ev.title, ev.desc) ? 1 : 0,
         ],
       );
     }
@@ -865,7 +824,7 @@ async function storeWikiEvents(events: WikiEvent[]): Promise<void> {
 }
 
 /**
- * Version de l'algorithme de nettoyage (enrichTitle / isLowQuality /
+ * Version de l'algorithme de nettoyage (eventTitle / isLowQuality /
  * mapCategory / isListTitle / repairOrphanDateWords).
  * Incrémenter quand ces fonctions changent : le nettoyage complet de la base
  * est alors rejoué une seule fois au lancement suivant, puis plus jamais.
@@ -873,8 +832,11 @@ async function storeWikiEvents(events: WikiEvent[]): Promise<void> {
  * v5 : « tempête » ne fait plus une catastrophe, « de a été » réparé.
  * v6 : « en mai et, » réparé, révoltes rangées en Guerres.
  * v7 : mots-clés « Politique » (élection, traité, couronnement…).
+ * v8 : titres refaits (ce qui s'est passé plutôt que le nom de la page), textes violents repérés.
  */
-const CLEANUP_VERSION = '7';
+const CLEANUP_VERSION = '8';
+/** Dernière version ayant changé le calcul des catégories (celles de Wikidata sont conservées ensuite). */
+const CATEGORY_RULES_VERSION = 7;
 const CLEANUP_SETTING_KEY = 'wiki_cleanup_version';
 
 let _cleanupPromise: Promise<void> | null = null;
@@ -889,14 +851,15 @@ async function runCleanup(): Promise<void> {
     'SELECT value FROM settings WHERE key = ?', [CLEANUP_SETTING_KEY],
   );
   if (done?.value === CLEANUP_VERSION) return;
+  const redoCategories = Number(done?.value ?? 0) < CATEGORY_RULES_VERSION;
 
   const rows = await db.getAllAsync<{
-    id: string; title: string; desc: string; year: number; lang: string; category: string;
+    id: string; title: string; desc: string; year: number; lang: string; category: string; sensitive: number;
   }>(
-    `SELECT id, title, desc, year, lang, category FROM wiki_events`,
+    `SELECT id, title, desc, year, lang, category, sensitive FROM wiki_events`,
   );
   const toDelete: string[] = [];
-  const toUpdate: Array<{ id: string; title: string; desc: string; category: string }> = [];
+  const toUpdate: Array<{ id: string; title: string; desc: string; category: string; sensitive: number }> = [];
   for (let i = 0; i < rows.length; i++) {
     // Rend la main régulièrement : l'écran d'accueil reste fluide pendant le
     // nettoyage de plusieurs milliers de lignes.
@@ -921,28 +884,29 @@ async function runCleanup(): Promise<void> {
 
     // Carte titrée d'après une page de liste (« Liste des évêques d'Uzès ») :
     // titre tiré du texte, résumé de la liste retiré.
-    let title = row.title;
+    let title = OLD_ENRICHED_RE.test(row.title) ? baseTitle : row.title;
     if (isListTitle(baseTitle)) {
       title = titleFromText(sentence, lang);
       desc = sentence;
       extract = '';
     }
 
-    const enrichedTitle = enrichTitle(title, desc);
+    const enrichedTitle = eventTitle(title, sentence);
     if (isLowQuality(enrichedTitle, desc, lang)) { toDelete.push(row.id); continue; }
-    const category = mapCategory(`${title} ${sentence}`, extract);
-    if (enrichedTitle !== row.title || desc !== row.desc || category !== row.category) {
-      toUpdate.push({ id: row.id, title: enrichedTitle, desc, category });
+    const category = redoCategories ? mapCategory(`${title} ${sentence}`, extract) : row.category;
+    const sensitive = isSensitiveEvent(enrichedTitle, sentence) ? 1 : 0;
+    if (enrichedTitle !== row.title || desc !== row.desc || category !== row.category || sensitive !== row.sensitive) {
+      toUpdate.push({ id: row.id, title: enrichedTitle, desc, category, sensitive });
     }
   }
-  await db.withTransactionAsync(async () => {
+  await runInTransaction(async () => {
     for (const id of toDelete) {
       await db.runAsync(`DELETE FROM wiki_events WHERE id = ?`, [id]);
     }
     for (const u of toUpdate) {
       await db.runAsync(
-        `UPDATE wiki_events SET title = ?, desc = ?, category = ? WHERE id = ?`,
-        [u.title, u.desc, u.category, u.id],
+        `UPDATE wiki_events SET title = ?, desc = ?, category = ?, sensitive = ? WHERE id = ?`,
+        [u.title, u.desc, u.category, u.sensitive, u.id],
       );
     }
     await db.runAsync(
@@ -951,6 +915,11 @@ async function runCleanup(): Promise<void> {
       [CLEANUP_SETTING_KEY, CLEANUP_VERSION],
     );
   });
+}
+
+/** Condition SQL écartant les textes violents, sauf si le joueur a choisi de les voir. */
+export function safeTextSql(alias = ''): string {
+  return showsSensitiveImages() ? '' : ` AND ${alias ? `${alias}.` : ''}sensitive = 0`;
 }
 
 export async function countAvailableEvents(
@@ -1264,18 +1233,6 @@ async function countEventsForCountry(
   return n;
 }
 
-function seededRandom(sourceSeed: number): () => number {
-  let s = sourceSeed;
-  return () => {
-    s = (s * 1664525 + 1013904223) & 0xffffffff;
-    return (s >>> 0) / 0xffffffff;
-  };
-}
-
-function dateSeed(year: number, month: number, day: number): number {
-  return year * 10000 + month * 100 + day;
-}
-
 export const DAILY_CHALLENGE_SIZE = 7;
 
 /** Événement du défi quotidien (garde la référence vers l'événement d'origine). */
@@ -1310,10 +1267,91 @@ function parseDailyRowId(rowId: string): { source: 'local' | 'wiki'; id: string 
   return { source, id: ref.substring(sep + 1) };
 }
 
+/** Ordre de tirage du jour : propre à chaque événement, identique sur tous les téléphones. */
+function dailyRank(date: string, id: string): number {
+  const key = `${date}|${id}`;
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
+  h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13;
+  return h >>> 0;
+}
+
 /**
- * Les 7 événements du défi du jour. Tirés au sort avec une graine basée sur
- * la date, puis mémorisés dans `daily_events` : le défi ne change plus de la
- * journée, même si de nouveaux événements sont téléchargés entre-temps.
+ * Choisit `count` événements dans l'ordre du jour, en variant les époques :
+ * jamais deux fois la même année, et trois cartes au plus par siècle tant que
+ * la liste le permet.
+ */
+function pickForDay<T extends { id: string; year: number }>(list: T[], date: string, count: number): T[] {
+  const order = [...list].sort((x, y) => dailyRank(date, x.id) - dailyRank(date, y.id) || (x.id < y.id ? -1 : 1));
+  const years = new Set<number>();
+  const centuries = new Map<number, number>();
+  const picked: T[] = [];
+  for (const e of order) {
+    if (picked.length === count) return picked;
+    const century = Math.floor(e.year / 100);
+    if (years.has(e.year) || (centuries.get(century) ?? 0) >= 3) continue;
+    years.add(e.year);
+    centuries.set(century, (centuries.get(century) ?? 0) + 1);
+    picked.push(e);
+  }
+  for (const e of order) {
+    if (picked.length === count) break;
+    if (!years.has(e.year)) { years.add(e.year); picked.push(e); }
+  }
+  return picked;
+}
+
+/**
+ * Événements de Wikipédia arrivés un même jour de l'année que `date`, prêts
+ * pour le défi : fiches complètes, sans récit violent. Une seule requête, et
+ * la même liste pour tout le monde. null si Wikipédia ne répond pas.
+ */
+async function fetchDailyCandidates(lang: WikiLang, date: Date): Promise<WikiEvent[] | null> {
+  try {
+    const url = feedUrl(lang, date.getMonth() + 1, date.getDate()).replace('/all/', '/events/');
+    const response = await fetch(url, {
+      headers: { 'User-Agent': USER_AGENT, 'Api-User-Agent': USER_AGENT, Accept: 'application/json' },
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    const out = new Map<string, WikiEvent>();
+    for (const evt of (data?.events ?? []) as any[]) {
+      const year = typeof evt?.year === 'number' ? evt.year : NaN;
+      const text = typeof evt?.text === 'string' ? evt.text.trim() : '';
+      const page = pickMainPage(evt);
+      if (!Number.isFinite(year) || year > END_YEAR || text.length < 8 || !page?.title) continue;
+      const built = buildBasicEvent(evt, text, lang);
+      if (!built?.pageTitle) continue;
+      const desc = built.desc.length > 3000 ? `${built.desc.substring(0, 3000)}…` : built.desc;
+      const title = eventTitle(built.pageTitle, text);
+      if (isLowQuality(title, desc, lang) || isSensitiveEvent(title, desc)) continue;
+      const id = `${lang}-${page.title}#${year}`.substring(0, 200);
+      if (out.has(id)) continue;
+      out.set(id, {
+        id, title, desc, year, lang,
+        category: mapCategory(`${built.title} ${text}`, splitEventDesc(desc).extract),
+        difficulty: estimateDifficulty(year),
+        source: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(page.title)}`,
+      });
+    }
+    return [...out.values()];
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Les 7 événements du défi du jour : des faits arrivés un même jour de
+ * l'année (« un 20 décembre »), pris dans la page « Ce jour-là » de Wikipédia.
+ *
+ * Tout le monde a le même défi sans que personne ne l'envoie : chaque
+ * téléphone lit la même source et applique le même tirage. Rien de ce qui
+ * s'affiche ne vient donc d'un autre joueur, et le classement compare des
+ * parties comparables. S'il manque des cartes, on complète avec les fiches
+ * livrées avec l'app (même tirage). Hors connexion, le défi n'utilise que
+ * ces fiches et reste hors classement.
+ *
+ * Le défi est mémorisé dans `daily_events` : il ne change plus de la journée.
  */
 export async function fetchTodayChallenge(
   lang: WikiLang = getLanguagePref(),
@@ -1344,62 +1382,38 @@ export async function fetchTodayChallenge(
     });
   }
 
-  const rand = seededRandom(dateSeed(now.getFullYear(), now.getMonth() + 1, now.getDate()));
-
-  const localIds = await db.getAllAsync<{ id: number }>('SELECT id FROM events ORDER BY id');
-  const wikiIds = await db.getAllAsync<{ id: string }>(
-    'SELECT id FROM wiki_events WHERE lang = ? ORDER BY id',
-    [lang],
-  );
-
-  const allEntries: { id: string; source: 'local' | 'wiki' }[] = [
-    ...localIds.map((e) => ({ id: String(e.id), source: 'local' as const })),
-    ...wikiIds.map((e) => ({ id: e.id, source: 'wiki' as const })),
-  ];
-
-  for (let i = allEntries.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [allEntries[i], allEntries[j]] = [allEntries[j], allEntries[i]];
-  }
-
-  const result: DailyEvent[] = [];
-  for (const entry of allEntries) {
-    if (result.length === DAILY_CHALLENGE_SIZE) break;
-    if (entry.source === 'local') {
-      const row = await db.getFirstAsync<any>(
-        'SELECT id, title, desc, year, category, difficulty, source_url FROM events WHERE id = ?',
-        [Number(entry.id)],
-      );
-      if (row) {
-        result.push({
-          id: String(row.id), _source: 'local',
-          title: row.title, desc: row.desc ?? '', year: row.year,
-          category: row.category, difficulty: row.difficulty, source: row.source_url ?? '',
-        });
-      }
-    } else {
-      const row = await db.getFirstAsync<any>(
-        'SELECT id, title, desc, year, category, difficulty, source FROM wiki_events WHERE id = ?',
-        [entry.id],
-      );
-      if (row) {
-        result.push({
-          id: row.id, _source: 'wiki',
-          title: row.title, desc: row.desc ?? '', year: row.year,
-          category: row.category, difficulty: row.difficulty, source: row.source ?? '',
-        });
-      }
+  const candidates = await withTimeout(fetchDailyCandidates(lang, now), 12000, null);
+  const fromWiki = pickForDay(candidates ?? [], today, DAILY_CHALLENGE_SIZE);
+  const result: DailyEvent[] = fromWiki.map((e) => ({
+    id: e.id, _source: 'wiki', title: e.title, desc: e.desc, year: e.year,
+    category: e.category, difficulty: e.difficulty, source: e.source,
+  }));
+  if (result.length < DAILY_CHALLENGE_SIZE) {
+    const rows = await db.getAllAsync<any>(
+      'SELECT CAST(id AS TEXT) AS id, title, desc, year, category, difficulty, source_url FROM events',
+    );
+    const used = new Set(result.map((e) => e.year));
+    const extra = pickForDay(rows.filter((r) => !used.has(r.year)), today, DAILY_CHALLENGE_SIZE - result.length);
+    for (const r of extra) {
+      result.push({
+        id: r.id, _source: 'local', title: r.title, desc: r.desc ?? '', year: r.year,
+        category: r.category, difficulty: r.difficulty, source: r.source_url ?? '',
+      });
     }
   }
 
-  // Défi commun : si un autre joueur a déjà publié celui du jour, on joue le
-  // même (classement partagé) ; sinon on publie le nôtre. Hors ligne : local.
-  const shared = await withTimeout(shareDailyChallenge(today, lang, result), 6000, null);
-  const final = shared ?? result;
-
-  await db.withTransactionAsync(async () => {
-    for (let i = 0; i < final.length; i++) {
-      const ev = final[i];
+  await runInTransaction(async () => {
+    // Fiches Wikipédia gardées sur le téléphone : Encyclopédie et Révision les retrouvent.
+    for (const e of fromWiki) {
+      await db.runAsync(
+        `INSERT OR IGNORE INTO wiki_events
+          (id, title, desc, year, category, difficulty, source, fetched_date, lang, sensitive)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+        [e.id, e.title, e.desc, e.year, e.category, e.difficulty, e.source, today, lang],
+      );
+    }
+    for (let i = 0; i < result.length; i++) {
+      const ev = result[i];
       await db.runAsync(
         `INSERT OR REPLACE INTO daily_events
           (id, title, desc, year, category, difficulty, source, date, lang)
@@ -1408,9 +1422,11 @@ export async function fetchTodayChallenge(
           ev.category, ev.difficulty, ev.source, today, lang],
       );
     }
+    await db.runAsync('DELETE FROM daily_events WHERE date < ?', [localDateString(new Date(now.getTime() - 7 * 86400000))]);
   });
+  if (candidates) await markDailyRanked(today, lang);
 
-  return final;
+  return result;
 }
 
 export async function hasPlayedTodayChallenge(): Promise<boolean> {
@@ -1425,11 +1441,12 @@ export async function hasPlayedTodayChallenge(): Promise<boolean> {
 export async function markTodayChallengeCompleted(
   score: number,
   eventsCount: number,
+  date: string = localDateString(),
 ): Promise<void> {
   const db = await getDatabase();
   await db.runAsync(
     `INSERT OR REPLACE INTO daily_played (date, score, events_count, completed)
      VALUES (?, ?, ?, 1)`,
-    [localDateString(), score, eventsCount],
+    [date, score, eventsCount],
   );
 }

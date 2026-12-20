@@ -3,7 +3,7 @@ import { precisionOnlySql } from '../constants/modes';
 import { ERAS } from '../constants/game';
 import { COUNTRIES, extractCountry } from '../utils/country';
 import { getLanguagePref } from './settingsService';
-import type { WikiLang } from './wikiEventsService';
+import { safeTextSql, type WikiLang } from './wikiEventsService';
 
 /**
  * Service Encyclopédie — L8.
@@ -12,10 +12,13 @@ import type { WikiLang } from './wikiEventsService';
  * Aucune table dédiée. Le pays est détecté à la volée par mots-clés
  * (cf. utils/country.ts).
  *
- * L8 : `wiki_events` est filtré par `lang` (langue active des Réglages, ou
- * passée en paramètre). Les events locaux (`events`, seed français) restent
- * toujours visibles quelle que soit la langue (intentionnel — voir notes
- * dans utils/events.ts).
+ * Les fiches suivent la langue active. Une fiche jamais jouée ne dévoile ni
+ * son titre, ni son texte, ni son année : seulement son époque et son thème
+ * (elle peut encore tomber dans une partie). Les textes violents de Wikipédia
+ * sont écartés sauf choix du joueur.
+ *
+ * Plusieurs milliers de fiches : elles sont lues et analysées UNE fois par
+ * ouverture (`loadEncyclopedia`), puis les filtres s'appliquent en mémoire.
  */
 
 export interface EncyclopediaEvent {
@@ -32,6 +35,8 @@ export interface EncyclopediaEvent {
   source_url: string;
   /** clé de pays détectée (ex. 'france') ou null si non identifié */
   country: string | null;
+  /** clé de l'époque */
+  era: string | null;
   /** vrai si déjà rencontré au moins une fois en partie */
   seen: boolean;
   /** meilleure performance (plus petit écart en années), null si jamais joué */
@@ -45,8 +50,6 @@ export interface EncyclopediaFilters {
   countryKey?: string;
   search?: string;
   seenOnly?: boolean;
-  /** L8 : restreint la liste à une langue. Par défaut = langue active. */
-  lang?: WikiLang;
 }
 
 export interface EncyclopediaSummary {
@@ -56,185 +59,101 @@ export interface EncyclopediaSummary {
   byCountry: Record<string, { total: number; seen: number }>;
 }
 
-export async function listEncyclopediaEvents(
-  filters: EncyclopediaFilters = {}
-): Promise<EncyclopediaEvent[]> {
+const eraOf = (year: number): string | null =>
+  ERAS.find((e) => year >= e.yearMin && year <= e.yearMax)?.key ?? null;
+
+/** Pays d'une fiche, retenu tant que l'app est ouverte (l'analyse du texte est la partie lente). */
+const countryCache = new Map<string, { title: string; country: string | null }>();
+function countryOf(key: string, title: string, desc: string): string | null {
+  const known = countryCache.get(key);
+  if (known && known.title === title) return known.country;
+  const country = extractCountry(`${title} ${desc}`);
+  countryCache.set(key, { title, country });
+  return country;
+}
+
+/** Toutes les fiches de la langue, triées par date, avec le résumé par époque et par pays. */
+export async function loadEncyclopedia(
+  lang: WikiLang = (getLanguagePref() as WikiLang),
+): Promise<{ events: EncyclopediaEvent[]; summary: EncyclopediaSummary }> {
   const db = await getDatabase();
-  const lang: WikiLang = filters.lang ?? (getLanguagePref() as WikiLang);
-
-  // --- WHERE commun (year + recherche) ---
-  const baseParts: string[] = [];
-  const baseParams: (string | number)[] = [];
-
-  if (filters.eraKey) {
-    const era = ERAS.find((e) => e.key === filters.eraKey);
-    if (era) {
-      baseParts.push('year >= ?');
-      baseParts.push('year <= ?');
-      baseParams.push(era.yearMin, era.yearMax);
-    }
-  }
-  if (filters.search && filters.search.trim().length > 0) {
-    baseParts.push('(LOWER(title) LIKE ? OR LOWER(desc) LIKE ?)');
-    const like = `%${filters.search.trim().toLowerCase()}%`;
-    baseParams.push(like, like);
-  }
-
-  const localWhere = baseParts.length > 0 ? `WHERE ${baseParts.join(' AND ')}` : '';
-
-  // wiki : on ajoute le filtre lang.
-  const wikiPartsWithLang = [...baseParts, 'lang = ?'];
-  const wikiParamsWithLang = [...baseParams, lang];
-  const wikiWhere = `WHERE ${wikiPartsWithLang.join(' AND ')}`;
-
-  const localRows = await db.getAllAsync<any>(
-    `SELECT id, title, desc, year, category, difficulty, source_url
-     FROM events ${localWhere}
-     ORDER BY year ASC`,
-    baseParams
-  );
-  const wikiRows = await db.getAllAsync<any>(
-    `SELECT id, title, desc, year, category, difficulty, source
-     FROM wiki_events ${wikiWhere}
-     ORDER BY year ASC`,
-    wikiParamsWithLang
+  const rows = await db.getAllAsync<any>(
+    `SELECT u.*, h.min_ecart, h.plays FROM (
+       SELECT 'local' AS src, CAST(id AS TEXT) AS id, title, desc, year, category, difficulty, source_url AS url FROM events
+       UNION ALL
+       SELECT 'wiki', id, title, desc, year, category, difficulty, source FROM wiki_events WHERE lang = ?${safeTextSql()}
+     ) u
+     LEFT JOIN (
+       SELECT event_source, event_id,
+              -- Meilleur écart : seulement les placements « à l'année » (pas Avant/Après ni Frise).
+              MIN(CASE WHEN ${precisionOnlySql()} THEN ecart END) AS min_ecart,
+              COUNT(*) AS plays
+         FROM event_history GROUP BY event_source, event_id
+     ) h ON h.event_source = u.src AND h.event_id = u.id
+     ORDER BY u.year ASC, u.title ASC`,
+    [lang],
   );
 
-  const histRows = await db.getAllAsync<{
-    event_source: string;
-    event_id: string;
-    min_ecart: number;
-    plays: number;
-  }>(
-    // Meilleur écart : seulement les placements « à l'année » (pas Avant/Après ni Frise).
-    `SELECT event_source, event_id,
-            MIN(CASE WHEN ${precisionOnlySql()} THEN ecart END) AS min_ecart,
-            COUNT(*)   AS plays
-     FROM event_history
-     GROUP BY event_source, event_id`
-  );
-  const histMap = new Map<string, { minEcart: number; plays: number }>();
-  for (const h of histRows) {
-    histMap.set(`${h.event_source}:${h.event_id}`, {
-      minEcart: h.min_ecart,
-      plays: h.plays,
-    });
-  }
+  const byEra: EncyclopediaSummary['byEra'] = {};
+  for (const era of ERAS) byEra[era.key] = { total: 0, seen: 0 };
+  const byCountry: EncyclopediaSummary['byCountry'] = {};
+  const events: EncyclopediaEvent[] = [];
+  let seen = 0;
 
-  const result: EncyclopediaEvent[] = [];
-
-  for (const r of localRows) {
-    const key = `local:${r.id}`;
-    const h = histMap.get(key);
-    const country = extractCountry(`${r.title ?? ''} ${r.desc ?? ''}`);
-    result.push({
+  for (let i = 0; i < rows.length; i++) {
+    // Rend la main à l'écran pendant l'analyse (première ouverture).
+    if (i > 0 && i % 250 === 0) await new Promise((r) => setTimeout(r, 0));
+    const r = rows[i];
+    const key = `${r.src}:${r.id}`;
+    const isSeen = (r.plays ?? 0) > 0;
+    const era = eraOf(r.year);
+    const country = countryOf(key, r.title ?? '', r.desc ?? '');
+    events.push({
       key,
-      source: 'local',
+      source: r.src,
       id: String(r.id),
       title: r.title ?? '',
       desc: r.desc ?? '',
       year: r.year,
       category: r.category ?? 'politique',
       difficulty: r.difficulty ?? 3,
-      source_url: r.source_url ?? '',
+      source_url: r.url ?? '',
       country,
-      seen: !!h,
-      bestEcart: h ? h.minEcart : null,
-      timesPlayed: h ? h.plays : 0,
+      era,
+      seen: isSeen,
+      bestEcart: r.min_ecart ?? null,
+      timesPlayed: r.plays ?? 0,
     });
-  }
-  for (const r of wikiRows) {
-    const key = `wiki:${r.id}`;
-    const h = histMap.get(key);
-    const country = extractCountry(`${r.title ?? ''} ${r.desc ?? ''}`);
-    result.push({
-      key,
-      source: 'wiki',
-      id: String(r.id),
-      title: r.title ?? '',
-      desc: r.desc ?? '',
-      year: r.year,
-      category: r.category ?? 'politique',
-      difficulty: r.difficulty ?? 2,
-      source_url: r.source ?? '',
-      country,
-      seen: !!h,
-      bestEcart: h ? h.minEcart : null,
-      timesPlayed: h ? h.plays : 0,
-    });
-  }
-
-  let filtered = result;
-  if (filters.countryKey) {
-    filtered = filtered.filter((e) => e.country === filters.countryKey);
-  }
-  if (filters.seenOnly) {
-    filtered = filtered.filter((e) => e.seen);
-  }
-
-  filtered.sort((a, b) => (a.year - b.year) || a.title.localeCompare(b.title, lang));
-
-  return filtered;
-}
-
-/**
- * Compteurs agrégés. L8 : par défaut, scope sur la langue active.
- */
-export async function getEncyclopediaSummary(
-  lang: WikiLang = (getLanguagePref() as WikiLang),
-): Promise<EncyclopediaSummary> {
-  const db = await getDatabase();
-
-  const localRows = await db.getAllAsync<{ id: number; title: string; desc: string; year: number }>(
-    'SELECT id, title, desc, year FROM events'
-  );
-  const wikiRows = await db.getAllAsync<{ id: string; title: string; desc: string; year: number }>(
-    'SELECT id, title, desc, year FROM wiki_events WHERE lang = ?',
-    [lang],
-  );
-
-  const histKeys = await db.getAllAsync<{ event_source: string; event_id: string }>(
-    `SELECT DISTINCT event_source, event_id FROM event_history`
-  );
-  const seenSet = new Set(histKeys.map((h) => `${h.event_source}:${h.event_id}`));
-
-  const byEra: Record<string, { total: number; seen: number }> = {};
-  for (const era of ERAS) byEra[era.key] = { total: 0, seen: 0 };
-
-  const byCountry: Record<string, { total: number; seen: number }> = {};
-
-  const eraOf = (year: number) => ERAS.find((e) => year >= e.yearMin && year <= e.yearMax);
-
-  const countOne = (key: string, year: number, country: string | null) => {
-    const era = eraOf(year);
+    if (isSeen) seen += 1;
     if (era) {
-      byEra[era.key].total += 1;
-      if (seenSet.has(key)) byEra[era.key].seen += 1;
+      byEra[era].total += 1;
+      if (isSeen) byEra[era].seen += 1;
     }
     if (country) {
-      if (!byCountry[country]) byCountry[country] = { total: 0, seen: 0 };
-      byCountry[country].total += 1;
-      if (seenSet.has(key)) byCountry[country].seen += 1;
+      const c = (byCountry[country] ??= { total: 0, seen: 0 });
+      c.total += 1;
+      if (isSeen) c.seen += 1;
     }
-  };
-
-  for (const r of localRows) {
-    const country = extractCountry(`${r.title ?? ''} ${r.desc ?? ''}`);
-    countOne(`local:${r.id}`, r.year, country);
   }
-  for (const r of wikiRows) {
-    const country = extractCountry(`${r.title ?? ''} ${r.desc ?? ''}`);
-    countOne(`wiki:${r.id}`, r.year, country);
-  }
-
-  const total = localRows.length + wikiRows.length;
-  let seen = 0;
-  for (const k of Object.keys(byEra)) seen += byEra[k].seen;
-
-  return { total, seen, byEra, byCountry };
+  return { events, summary: { total: events.length, seen, byEra, byCountry } };
 }
 
-/** Liste des pays disposant d'au moins 1 événement, ordonnée par occurrences DESC. */
+const fold = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’ʼ]/g, "'");
+
+/**
+ * Filtres de l'écran. Les fiches découvertes d'abord (dans l'ordre du temps),
+ * puis celles à découvrir. La recherche ne porte que sur les premières.
+ */
+export function filterEncyclopedia(events: EncyclopediaEvent[], filters: EncyclopediaFilters): EncyclopediaEvent[] {
+  const q = fold(filters.search?.trim() ?? '');
+  const kept = events.filter((e) =>
+    (!filters.eraKey || e.era === filters.eraKey)
+    && (!filters.countryKey || e.country === filters.countryKey)
+    && (!filters.seenOnly || e.seen)
+    && (!q || (e.seen && (fold(e.title).includes(q) || fold(e.desc).includes(q) || String(e.year) === q))));
+  return [...kept.filter((e) => e.seen), ...kept.filter((e) => !e.seen)];
+}
+
 /**
  * Progression de l'encyclopédie (découverts / total) calculée en SQL, sans
  * analyser le texte des événements : assez rapide pour l'écran d'accueil.
@@ -245,7 +164,7 @@ export async function getEncyclopediaProgress(
   const db = await getDatabase();
   const totals = await db.getFirstAsync<{ local: number; wiki: number }>(
     `SELECT (SELECT COUNT(*) FROM events) AS local,
-            (SELECT COUNT(*) FROM wiki_events WHERE lang = ?) AS wiki`,
+            (SELECT COUNT(*) FROM wiki_events WHERE lang = ?${safeTextSql()}) AS wiki`,
     [lang],
   );
   const seenRow = await db.getFirstAsync<{ seen: number }>(
@@ -253,13 +172,14 @@ export async function getEncyclopediaProgress(
        (SELECT COUNT(DISTINCT h.event_id) FROM event_history h
           JOIN events e ON h.event_source = 'local' AND h.event_id = CAST(e.id AS TEXT))
      + (SELECT COUNT(DISTINCT h.event_id) FROM event_history h
-          JOIN wiki_events w ON h.event_source = 'wiki' AND h.event_id = w.id AND w.lang = ?)
+          JOIN wiki_events w ON h.event_source = 'wiki' AND h.event_id = w.id AND w.lang = ?${safeTextSql('w')})
        AS seen`,
     [lang],
   );
   return { seen: seenRow?.seen ?? 0, total: (totals?.local ?? 0) + (totals?.wiki ?? 0) };
 }
 
+/** Pays représentés, du plus fourni au moins fourni. */
 export function listAvailableCountries(
   byCountry: Record<string, { total: number; seen: number }>
 ): { key: string; label: string; total: number; seen: number }[] {

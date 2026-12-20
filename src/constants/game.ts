@@ -5,14 +5,19 @@ export const END_YEAR = new Date().getFullYear();
 export const BASE_PIXELS_PER_YEAR = 0.5;
 export const EXTRA_PADDING = 100;
 
+/*
+ * Toutes les couleurs d'identité (époques, catégories, modes) ont la même
+ * luminosité : assez foncées pour porter du texte blanc, assez claires pour se
+ * voir sur le thème sombre. Pour un petit texte : `accent(couleur)` (useTheme).
+ */
 export const ERAS = [
-  { key: 'antiquite',   label: 'Antiquité',     yearMin: -3000, yearMax: 499,      color: '#B4783A' },
-  { key: 'moyenage',    label: 'Moyen Âge',     yearMin: 500,   yearMax: 1499,     color: '#888A21' },
+  { key: 'antiquite',   label: 'Antiquité',     yearMin: -3000, yearMax: 499,      color: '#9D6933' },
+  { key: 'moyenage',    label: 'Moyen Âge',     yearMin: 500,   yearMax: 1499,     color: '#76781D' },
   { key: 'renaissance', label: 'Renaissance',   yearMin: 1500,  yearMax: 1699,     color: '#1D7C4D' },
-  { key: 'lumieres',    label: 'Lumières',      yearMin: 1700,  yearMax: 1799,     color: '#A66B2E' },
-  { key: 'xix',         label: 'XIXe siècle',   yearMin: 1800,  yearMax: 1899,     color: '#2C5A8A' },
-  { key: 'xx',          label: 'XXe siècle',    yearMin: 1900,  yearMax: 1999,     color: '#3A3A7C' },
-  { key: 'xxi',         label: 'XXIe siècle',   yearMin: 2000,  yearMax: END_YEAR, color: '#1B5E50' },
+  { key: 'lumieres',    label: 'Lumières',      yearMin: 1700,  yearMax: 1799,     color: '#A0672C' },
+  { key: 'xix',         label: 'XIXe siècle',   yearMin: 1800,  yearMax: 1899,     color: '#356DA7' },
+  { key: 'xx',          label: 'XXe siècle',    yearMin: 1900,  yearMax: 1999,     color: '#6161B5' },
+  { key: 'xxi',         label: 'XXIe siècle',   yearMin: 2000,  yearMax: END_YEAR, color: '#227766' },
 ];
 
 /** Clé i18n du libellé de chaque ère (`eras.*`). */
@@ -27,15 +32,15 @@ export const ERA_I18N_KEY: Record<string, string> = {
 };
 
 export const CATEGORIES = [
-  { key: 'science',     label: 'Science & Tech', color: '#0D7C66' },
-  { key: 'politique',   label: 'Politique',       color: '#3C3489' },
-  { key: 'guerres',     label: 'Guerres',          color: '#993C1D' },
-  { key: 'art',         label: 'Art & Culture',    color: '#534AB7' },
-  { key: 'exploration', label: 'Exploration',      color: '#185FA5' },
-  { key: 'sport',       label: 'Sport',            color: '#633806' },
-  { key: 'religion',    label: 'Religion',         color: '#7A5C28' },
-  { key: 'economie',    label: 'Économie',         color: '#1F6F4A' },
-  { key: 'desastre',    label: 'Désastres',        color: '#712B13' },
+  { key: 'science',     label: 'Science & Tech', color: '#137864' },
+  { key: 'politique',   label: 'Politique',       color: '#675DC2' },
+  { key: 'guerres',     label: 'Guerres',          color: '#B44722' },
+  { key: 'art',         label: 'Art & Culture',    color: '#A04C8A' },
+  { key: 'exploration', label: 'Exploration',      color: '#1E6CB9' },
+  { key: 'sport',       label: 'Sport',            color: '#985D19' },
+  { key: 'religion',    label: 'Religion',         color: '#86652C' },
+  { key: 'economie',    label: 'Économie',         color: '#227950' },
+  { key: 'desastre',    label: 'Désastres',        color: '#5F6B7C' },
 ];
 
 /** Libellé traduit d'une catégorie (repli : libellé FR, puis la clé brute). */

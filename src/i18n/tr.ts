@@ -133,7 +133,7 @@ const tr = {
     modeSprint: 'Sprint',
     modeSprintSub: '90 saniyede maks. olay',
     modeDaily: 'Günün meydanı',
-    modeDailySub: 'Her gün yenilenen 7 olay',
+    modeDailySub: 'Tarihte bugün yaşanmış 7 olay',
     modeExpert: 'Uzman',
     modeDuel: 'Yerel düello',
     modeTheme: 'Tematik',
@@ -170,6 +170,10 @@ const tr = {
   },
 
   game: {
+    noPoints: '0 puan',
+    missedHint: '{{n}} yıldan fazla farkta cevap puan kazandırmaz.',
+    yearMinus: 'Bir yıl önce',
+    yearPlus: 'Bir yıl sonra',
     score: 'Skor',
     confirmPlacement: 'Yerleşimi onayla',
     confirmTitle: 'İnce ayar',
@@ -271,6 +275,7 @@ const tr = {
   },
 
   pause: {
+    confirmHomeDaily: 'Ana ekrana dönülsün mü? Görevin kaydedildi: bu gece yarısına kadar sıradaki karttan devam edebilirsin.',
     title: 'Duraklat',
     resume: 'Devam et',
     restart: 'Yeniden başlat',
@@ -416,6 +421,11 @@ const tr = {
   },
 
   encyclopedia: {
+    lockedTitle: 'Keşfedilecek kart',
+    lockedHint: 'Oynadığında açılacak.',
+    playedTimes: '{{n}} kez oynandı',
+    bestGap: 'en iyi fark: {{value}}',
+    searchSeenOnly: 'Arama, keşfettiğin kartları kapsar.',
     title: 'Ansiklopedi',
     subtitle: 'Karşılaştığın tüm olaylar',
     counter: '{{seen}} / {{total}} keşfedildi',
@@ -438,6 +448,11 @@ const tr = {
   },
 
   leaderboard: {
+    reportTitle: 'Bu takma adı bildir',
+    reportBody: '“{{name}}” hakaret içeriyor ya da uygunsuz mu? Sıralamandan hemen kaldırılacak ve bildirilecek.',
+    reportCta: 'Bildir',
+    reportDone: 'Takma ad gizlendi ve bildirildi',
+    reportA11y: '{{name}} takma adını bildir',
     title: 'Rekorlarım',
     subtitle: 'Her modda en iyi 10 oyunun',
     tabMarathon: 'Maraton',
@@ -474,9 +489,20 @@ const tr = {
   },
 
   settings: {
-    sectionGallery: 'Galeri',
-    gallerySensitive: 'Hassas görselleri göster',
-    gallerySensitiveDesc: 'Savaşlar, felaketler, şiddet. Varsayılan olarak gizli.',
+    sectionContent: 'İçerik',
+    resetStatsConfirm: 'Puanların, geçmişin, seviyen ve tekrarların silinecek. Rozetler ve sefer korunur.',
+    resetBadgesConfirm: 'Rozetlerin silinecek. Puanların, seviyen ve sefer korunur.',
+    resetAllConfirm: 'Puanlar, geçmiş, seviye, tekrarlar, rozetler ve sefer: her şey silinecek. Ayarların korunur.',
+    resetScopePhone: 'Bu işlem bu telefon içindir. Geri alınamaz.',
+    resetScopeAccount: 'Bu işlem bu telefonu VE çevrim içi hesap yedeğini kapsar. Geri alınamaz. Yalnızca bu telefonu temizlemek için oturumu kapatırken bu telefonu silmeyi seç.',
+    resetEverywhere: 'Her yerden sil',
+    dataResetLater: 'Burada silindi. Bağlantı gelince çevrim içi yedek de güncellenecek.',
+    hourMinus: 'Bir saat önce',
+    hourPlus: 'Bir saat sonra',
+    minuteMinus: 'Beş dakika önce',
+    minutePlus: 'Beş dakika sonra',
+    gallerySensitive: 'Hassas içeriği göster',
+    gallerySensitiveDesc: 'Metinler: katliamlar, saldırılar, idamlar. Görseller: savaşlar, felaketler, şiddet. Varsayılan olarak, çevrim içi oyunlarda ise her zaman gizli.',
     galleryClear: 'Görsel alanını boşalt',
     galleryClearBody: 'Çevrimdışı oynamak için kaydedilen görseller silinecek. Galeri\'yi bir sonraki açışında yeniden indirilecek.',
     galleryCleared: 'Görseller silindi',
@@ -516,7 +542,6 @@ const tr = {
     notifDaily: 'Günlük hatırlatma',
     notifDailyTime: 'Hatırlatma saati',
     dataReset: 'Verileri sıfırla',
-    dataResetConfirm: 'Tüm ilerlemeni sil? Bu işlem geri alınamaz.',
     dataResetDone: 'Veriler silindi.',
     dataExport: 'Skorlarımı dışa aktar',
     versionLabel: 'Sürüm: {{v}}',
@@ -754,6 +779,12 @@ const tr = {
   },
 
   multiplayer: {
+    defaultPseudo: 'Oyuncu',
+    pseudoOffensive: 'Bu takma ad kabul edilmiyor. Başka bir tane seç: diğer oyuncular onu görür.',
+    offlineTitle: 'Bağlantı yok',
+    errOffline: 'Çevrim içi oyun için internet gerekir. Wi-Fi’yi veya mobil veriyi kontrol edip tekrar dene.',
+    offlineBodyPlay: 'Çevrim içi oyun için internet gerekir. Bu arada telefonundaki olaylarla çevrim dışı oynayabilirsin.',
+    playOffline: 'Çevrim dışı oyna',
     title: 'Çevrim içi çok oyunculu',
     subtitle: 'Bir oda koduyla başka bir oyuncuyla gerçek zamanlı karşı karşıya gel',
     notConfiguredTitle: 'Yapılandırma eksik',
@@ -815,6 +846,13 @@ const tr = {
     errCreateRetry: 'Kod oluşturulurken hata. Tekrar dene.',
     errGeneric: 'Bir hata oluştu. Tekrar dene.',
     game: {
+      rematch: 'Rövanş',
+      rematchAccept: 'Rövanşı kabul et',
+      rematchWanted: '{{name}} rövanş istiyor!',
+      recapTitle: 'Kart kart sonuçlar',
+      recapRight: 'Doğru',
+      recapWrong: 'Yanlış',
+      recapPassed: 'Tur geçildi',
       loading: 'Oyun yükleniyor…',
       turn: 'Tur {{n}} / {{total}}',
       yourTurn: 'Sıra sende!',
@@ -1032,6 +1070,8 @@ const tr = {
   },
 
   account: {
+    deletePasswordHint: 'Güvenliğin için şifreni gir. Doğrulanana kadar hiçbir şey silinmez.',
+    currentPassword: 'Şifre',
     title: 'Hesap ve yedekleme',
     guestTitle: 'Misafir modu',
     guestShort: 'İlerleme yalnızca bu telefonda kayıtlı',
@@ -1113,6 +1153,8 @@ const tr = {
     profile: 'Profil',
   },
   play: {
+    dailyResume: 'Günün görevine devam et',
+    dailyResumeSub: '{{n}}. kart / {{total}}',
     dailyCta: 'Günün meydan okumasına katıl',
     dailyDone: 'Günün meydan okuması tamamlandı',
     quick: 'Hızlı oyunlar',

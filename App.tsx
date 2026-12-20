@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, TouchableOpacity, AppState } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, TouchableOpacity, AppState, StatusBar, useColorScheme } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -10,7 +10,9 @@ import AppNavigator from './src/navigation/AppNavigator';
 import { getDatabase } from './src/database/init';
 import { seedDatabase } from './src/database/seed';
 import { ensureEnoughEvents } from './src/services/wikiEventsService';
-import { initSettings, isOnboardingCompleted, getLanguagePref } from './src/services/settingsService';
+import { initSettings, isOnboardingCompleted, getLanguagePref, getThemeMode, getThemeColor } from './src/services/settingsService';
+import { resolveThemeColors } from './src/theme/ThemeContext';
+import { flushPendingDailyScore } from './src/services/dailyOnlineService';
 import {
   setupNotificationHandler,
   ensureAndroidChannel,
@@ -26,7 +28,7 @@ import { syncNow, scheduleCloudBackup, flushCloudBackup } from './src/services/c
 
 /**
  * Point d'entrée : prépare la base SQLite, les réglages (dont la langue),
- * les sons, les notifications et les 200 événements de référence, puis
+ * les sons, les notifications et les fiches livrées avec l'app, puis
  * affiche la navigation. Le téléchargement Wikipédia et la connexion
  * Firebase continuent en arrière-plan sans bloquer le démarrage.
  */
@@ -37,6 +39,8 @@ export default function App() {
   const [isReady, setIsReady] = useState(false);
   const [statusText, setStatusText] = useState('');
   const [failed, setFailed] = useState(false);
+  // Avant la lecture des réglages, l'écran de chargement suit le thème du téléphone.
+  const systemDark = useColorScheme() === 'dark';
   const [initialRoute, setInitialRoute] =
     useState<'Onboarding' | 'Accueil'>('Accueil');
 
@@ -54,7 +58,7 @@ export default function App() {
       rescheduleDailyReminder().catch(() => {});
 
       setStatusText(i18n.t('app.loadingEvents'));
-      await seedDatabase();
+      await seedDatabase(getLanguagePref());
 
       ensureEnoughEvents(400).catch(() => {});
 
@@ -63,6 +67,8 @@ export default function App() {
           .then(() => ensureAnonymousAuth())
           // Compte relié : on récupère / fusionne / sauvegarde la progression.
           .then(() => syncNow())
+          // Score du défi du jour resté en attente faute de réseau.
+          .then(() => flushPendingDailyScore())
           .catch(() => {});
       }
 
@@ -86,20 +92,25 @@ export default function App() {
   }, []);
 
   if (!isReady) {
+    const mode = getThemeMode();
+    const dark = mode === 'system' ? systemDark : mode === 'dark';
+    const colors = resolveThemeColors(getThemeColor(), dark ? 'dark' : 'light');
+    const textStyle = [styles.loadingText, { color: colors.text }];
     return (
-      <View style={styles.loading}>
-        <Text style={styles.appName}>Chrono-Chasseur</Text>
+      <View style={[styles.loading, { backgroundColor: colors.background }]}>
+        <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} backgroundColor={colors.background} />
+        <Text style={[styles.appName, { color: colors.text }]}>Chrono-Chasseur</Text>
         {failed ? (
           <>
-            <Text style={styles.loadingText}>{i18n.t('app.startupError')}</Text>
-            <TouchableOpacity style={styles.retryBtn} onPress={init} activeOpacity={0.8}>
+            <Text style={textStyle}>{i18n.t('app.startupError')}</Text>
+            <TouchableOpacity style={[styles.retryBtn, { backgroundColor: colors.primaryFill }]} onPress={init} activeOpacity={0.8} accessibilityRole="button">
               <Text style={styles.retryTxt}>{i18n.t('common.retry')}</Text>
             </TouchableOpacity>
           </>
         ) : (
           <>
-            <ActivityIndicator size="large" color="#1D9E75" />
-            <Text style={styles.loadingText}>{statusText}</Text>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <Text style={textStyle}>{statusText}</Text>
           </>
         )}
       </View>
@@ -138,24 +149,20 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#F5EAD2',
     padding: 24,
   },
   appName: {
     fontSize: 26,
     fontWeight: '800',
-    color: '#1A1A2E',
     marginBottom: 24,
   },
   loadingText: {
     marginTop: 12,
     fontSize: 15,
-    color: '#333',
     textAlign: 'center',
   },
   retryBtn: {
     marginTop: 20,
-    backgroundColor: '#1D9E75',
     borderRadius: 10,
     paddingVertical: 12,
     paddingHorizontal: 28,

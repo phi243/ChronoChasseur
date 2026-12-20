@@ -519,7 +519,7 @@ const styles = StyleSheet.create({
     height: PIN_HEIGHT - 4, width: 40, alignItems: 'center', zIndex: 10,
   },
   trueMarkerLine: { width: 3, height: PIN_HEIGHT - 28, backgroundColor: '#4CAF50', marginTop: 16 },
-  trueMarkerLabel: { fontSize: 14, fontWeight: 'bold', color: '#4CAF50', marginTop: 2 },
+  trueMarkerLabel: { fontSize: 14, fontWeight: 'bold', color: '#7BD88F', marginTop: 2 },
 
   linkLine: { position: 'absolute', left: 0, top: ERA_BAND_HEIGHT + 38, height: 3, zIndex: 9 },
 });

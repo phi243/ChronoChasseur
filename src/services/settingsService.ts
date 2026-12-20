@@ -43,12 +43,14 @@ export interface AppSettings {
   multiplayerPseudo: string;
   /** Le rappel quotidien a déjà été proposé au joueur (pour ne pas insister). */
   reminderOffered: boolean;
-  /** Galerie : afficher les images de guerres, catastrophes, violences (masquées par défaut). */
+  /** Afficher le contenu sensible : textes violents, images de guerres ou de catastrophes (masqué par défaut). */
   showSensitiveImages: boolean;
   /** Tutoriel : chapitres terminés (identifiants, cf. tutorial/tours). */
   tutorialDone: string[];
   /** Tutoriel : bannière de l'accueil masquée par le joueur. */
   tutorialBannerHidden: boolean;
+  /** Joueurs signalés : leur pseudo n'apparaît plus dans le classement. */
+  hiddenPlayers: string[];
 }
 
 const DEFAULTS: AppSettings = {
@@ -70,6 +72,7 @@ const DEFAULTS: AppSettings = {
   showSensitiveImages: false,
   tutorialDone: [],
   tutorialBannerHidden: false,
+  hiddenPlayers: [],
 };
 
 let cache: AppSettings = { ...DEFAULTS };
@@ -94,6 +97,7 @@ const KEY_PREFS_UPDATED   = 'prefs_updated_at';
 const KEY_SENSITIVE_IMG   = 'show_sensitive_images';
 const KEY_TUTORIAL_DONE   = 'tutorial_done';
 const KEY_TUTORIAL_BANNER = 'tutorial_banner_hidden';
+const KEY_HIDDEN_PLAYERS  = 'hidden_players';
 
 /**
  * Réglages sauvegardés avec le compte en ligne (et donc retrouvés sur un autre
@@ -249,6 +253,7 @@ export async function initSettings(): Promise<AppSettings> {
     showSensitiveImages:   parseBool(await readRaw(KEY_SENSITIVE_IMG), DEFAULTS.showSensitiveImages),
     tutorialDone:          parseList(await readRaw(KEY_TUTORIAL_DONE)),
     tutorialBannerHidden:  parseBool(await readRaw(KEY_TUTORIAL_BANNER), DEFAULTS.tutorialBannerHidden),
+    hiddenPlayers:         parseList(await readRaw(KEY_HIDDEN_PLAYERS)),
   };
   initialized = true;
   return cache;
@@ -358,6 +363,15 @@ export async function setMultiplayerPseudo(pseudo: string): Promise<void> {
 
 export function wasReminderOffered(): boolean { return cache.reminderOffered; }
 
+/** Joueurs signalés depuis ce téléphone (identifiants anonymes). */
+export function getHiddenPlayers(): string[] { return cache.hiddenPlayers; }
+export async function hidePlayer(uid: string): Promise<void> {
+  if (cache.hiddenPlayers.includes(uid)) return;
+  cache.hiddenPlayers = [...cache.hiddenPlayers, uid].slice(-200);
+  await writeRaw(KEY_HIDDEN_PLAYERS, JSON.stringify(cache.hiddenPlayers));
+}
+
+/** Contenu sensible (textes et images) : masqué par défaut. */
 export function showsSensitiveImages(): boolean { return cache.showSensitiveImages; }
 export async function setShowSensitiveImages(v: boolean): Promise<void> {
   cache.showSensitiveImages = v;
@@ -427,7 +441,10 @@ export async function resetAllProgress(): Promise<void> {
 export async function eraseLocalPersonalData(): Promise<void> {
   await resetAllProgress();
   const db = await getDatabase();
-  for (const key of [KEY_MP_PSEUDO, KEY_LAST_COUNTRY, KEY_PREFS_UPDATED, 'cloud_last_backup']) {
+  for (const key of [
+    KEY_MP_PSEUDO, KEY_LAST_COUNTRY, KEY_PREFS_UPDATED,
+    'cloud_last_backup', 'cloud_last_fingerprint', 'cloud_sync_state', 'cloud_overwrite_uid',
+  ]) {
     await db.runAsync('DELETE FROM settings WHERE key = ?', [key]);
   }
   await initSettings();

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Chrono-Chasseur",
     "slug": "ChronoChasseur",
-    "version": "1.12.1",
+    "version": "1.13.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "splash": {
@@ -13,10 +13,19 @@
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "com.philippetankoy.chronochasseur",
-      "versionCode": 45,
+      "versionCode": 46,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#FAF5EB"
+      },
+      "splash": {
+        "image": "./assets/splash-icon.png",
+        "resizeMode": "contain",
+        "backgroundColor": "#FAF5EB",
+        "dark": {
+          "image": "./assets/splash-icon.png",
+          "backgroundColor": "#0E1116"
+        }
       },
       "permissions": [
         "POST_NOTIFICATIONS",
@@ -56,7 +65,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.philippetankoy.chronochasseur",
-      "buildNumber": "45"
+      "buildNumber": "46"
     },
     "plugins": [
       "expo-sqlite",

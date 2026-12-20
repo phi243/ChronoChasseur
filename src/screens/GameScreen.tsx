@@ -22,8 +22,10 @@ import {
   STREAK_MAX_ECART, STREAK_BONUS_1, ERROR_ECART, MARATHON_LIVES, EXPERT_MULTIPLIER, effectiveEcart,
 } from '../utils/scoring';
 import {
-  fetchTodayChallenge, markTodayChallengeCompleted, loadMoreEventsForCountry,
+  fetchTodayChallenge, markTodayChallengeCompleted, hasPlayedTodayChallenge, loadMoreEventsForCountry,
 } from '../services/wikiEventsService';
+import { getDailyProgress, saveDailyProgress, clearDailyProgress } from '../services/dailyProgressService';
+import { localDateString } from '../utils/date';
 import type { WikiLang } from '../services/wikiEventsService';
 import { useTheme } from '../theme/ThemeContext';
 import { START_YEAR, END_YEAR, formatYear } from '../constants/game';
@@ -61,15 +63,15 @@ interface ModeCfg {
 }
 
 const MODE_CONFIG: Record<string, ModeCfg> = {
-  marathon:   { maxEvents: Infinity, timerSec: null, lives: MARATHON_LIVES, labelKey: 'modes.marathon.name',        color: '#1D9E75' },
-  sprint:     { maxEvents: Infinity, timerSec: 90,   lives: null, labelKey: 'modes.sprint.name',          color: '#D85A30' },
-  quotidien:  { maxEvents: 7,        timerSec: null, lives: null, labelKey: 'modes.daily.name',           color: '#534AB7' },
-  expert:     { maxEvents: Infinity, timerSec: null, lives: MARATHON_LIVES, labelKey: 'modes.expert.name', color: '#712B13', noHint: true, noCategory: true, scoreMultiplier: EXPERT_MULTIPLIER },
+  marathon:   { maxEvents: Infinity, timerSec: null, lives: MARATHON_LIVES, labelKey: 'modes.marathon.name',        color: '#188462' },
+  sprint:     { maxEvents: Infinity, timerSec: 90,   lives: null, labelKey: 'modes.sprint.name',          color: '#C64E25' },
+  quotidien:  { maxEvents: 7,        timerSec: null, lives: null, labelKey: 'modes.daily.name',           color: '#655DBF' },
+  expert:     { maxEvents: Infinity, timerSec: null, lives: MARATHON_LIVES, labelKey: 'modes.expert.name', color: '#B7461F', noHint: true, noCategory: true, scoreMultiplier: EXPERT_MULTIPLIER },
   // Entraînement libre : sans vies ni chrono (anciens modes « Thématique », « Siècle ciblé », « Pays ciblé »).
-  libre:      { maxEvents: Infinity, timerSec: null, lives: null, labelKey: 'modes.free.name',             color: '#085041' },
-  revision:   { maxEvents: 20,       timerSec: null, lives: null, labelKey: 'home.modeReview',            color: '#0C447C' },
+  libre:      { maxEvents: Infinity, timerSec: null, lives: null, labelKey: 'modes.free.name',             color: '#137863' },
+  revision:   { maxEvents: 20,       timerSec: null, lives: null, labelKey: 'home.modeReview',            color: '#1E6CB9' },
   // Étapes « Reconnaissance » / « Le Gardien » de la campagne (réglées par l'étape).
-  campagne:   { maxEvents: 5,        timerSec: null, lives: null, labelKey: 'modes.campaign.name',        color: '#2F5D8A' },
+  campagne:   { maxEvents: 5,        timerSec: null, lives: null, labelKey: 'modes.campaign.name',        color: '#376DA2' },
 };
 
 function formatTime(sec: number) { return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; }
@@ -93,10 +95,10 @@ function playRevealSound(ecart: number) {
   else playSound('click');
 }
 
-type EmptyReason = 'country' | 'generic' | 'review' | 'daily';
+type EmptyReason = 'country' | 'generic' | 'review' | 'daily' | 'dailyDone';
 
 export default function GameScreen({ route, navigation }: Props) {
-  const { colors, theme } = useTheme();
+  const { colors, theme, accent } = useTheme();
   const t = useT();
   const { language } = useLanguage();
   const lang = language as WikiLang;
@@ -131,6 +133,9 @@ export default function GameScreen({ route, navigation }: Props) {
       }
     : baseConfig;
   const isDark = theme === 'dark';
+  /** Couleur du mode pour les textes et les icônes (toujours lisible sur le thème). */
+  const modeColor = accent(config.color);
+  const isDaily = modeKey === 'quotidien';
   const animsReduced = areAnimationsReduced();
 
   const getCenturyLabel = (year: number) => {
@@ -155,7 +160,7 @@ export default function GameScreen({ route, navigation }: Props) {
   const { height: windowHeight, fontScale } = useWindowDimensions();
   const compact = windowHeight / Math.max(1, fontScale) < 700;
   const [estimatedYear, setEstimatedYear] = useState<number | null>(null);
-  const [linkColor, setLinkColor] = useState('#1D9E75');
+  const [linkColor, setLinkColor] = useState('#188462');
   const [roundScore, setRoundScore] = useState(0);
   const [roundEcart, setRoundEcart] = useState(0);
   const [roundLabel, setRoundLabel] = useState('');
@@ -195,6 +200,8 @@ export default function GameScreen({ route, navigation }: Props) {
   const pausedAtRef = useRef<number | null>(null);
   const timerRunning = useRef(false);
   const dailyEventsRef = useRef<EventData[] | null>(null);
+  /** Jour du défi en cours : il ne change pas si minuit passe pendant la partie. */
+  const dailyDateRef = useRef(localDateString());
   /** Empêche de valider deux fois le même placement (double appui). */
   const confirmingRef = useRef(false);
   /** Empêche de terminer deux fois la partie (timer + bouton en même temps). */
@@ -230,8 +237,10 @@ export default function GameScreen({ route, navigation }: Props) {
   }, [timeLeft, paused, eventsPlayed, currentEvent]);
 
   /** Enregistre la partie (une seule fois) et débloque les badges mérités. */
-  const persistSession = async (): Promise<string[]> => {
+  const persistSession = async (finished = false): Promise<string[]> => {
     if (sessionSavedRef.current || eventsPlayedRef.current <= 0) return [];
+    // Défi du jour quitté en cours : déjà enregistré carte par carte, il sera repris.
+    if (isDaily && !finished) return [];
     // Entraînement : ni partie enregistrée ni badge (l'historique des cartes, lui, compte).
     if (practice) return [];
     sessionSavedRef.current = true;
@@ -282,9 +291,10 @@ export default function GameScreen({ route, navigation }: Props) {
     }
 
     const previousBest = await getBestScore(sessionKey).catch(() => 0);
-    const unlockedBadges = await persistSession();
-    if (modeKey === 'quotidien' && eventsPlayedRef.current > 0) {
-      await markTodayChallengeCompleted(totalScoreRef.current, eventsPlayedRef.current);
+    const unlockedBadges = await persistSession(true);
+    if (isDaily && eventsPlayedRef.current > 0) {
+      await markTodayChallengeCompleted(totalScoreRef.current, eventsPlayedRef.current, dailyDateRef.current);
+      await clearDailyProgress(lang).catch(() => {});
       // Classement commun du jour (si le défi joué est le défi partagé).
       submitDailyScore(totalScoreRef.current, eventsPlayedRef.current).catch(() => {});
       rescheduleDailyReminder().catch(() => {});
@@ -300,13 +310,32 @@ export default function GameScreen({ route, navigation }: Props) {
     });
   };
 
+  /** Défi du jour déjà commencé : on repart de la carte suivante, avec le même score. */
+  const resumeDaily = async () => {
+    const p = await getDailyProgress(lang).catch(() => null);
+    if (!p) return;
+    totalScoreRef.current = p.score;
+    eventsPlayedRef.current = p.played;
+    maxStreakRef.current = p.maxStreak;
+    perfectStreakRef.current = p.perfectStreak;
+    maxPerfectStreakRef.current = p.maxPerfectStreak;
+    perfectInSessionRef.current = p.perfectInSession;
+    setTotalScore(p.score);
+    setEventsPlayed(p.played);
+    setStreak(p.streak);
+    setMaxStreak(p.maxStreak);
+    setPerfectStreak(p.perfectStreak);
+  };
+
   /** Charge l'événement suivant. Renvoie false si aucun événement n'est disponible. */
   const loadNextEvent = async (): Promise<boolean> => {
     setLoadingEvent(true);
     let ev: EventData | null = null;
     try {
-      if (modeKey === 'quotidien') {
+      if (isDaily) {
         if (dailyEventsRef.current === null) {
+          if (await hasPlayedTodayChallenge()) { setEmptyReason('dailyDone'); return false; }
+          await resumeDaily();
           try {
             const daily = await fetchTodayChallenge(lang);
             dailyEventsRef.current = daily.map((d) => ({ ...d }));
@@ -443,6 +472,21 @@ export default function GameScreen({ route, navigation }: Props) {
       setPerfectStreak(nextPerfectStreak);
       if (ecartCalc === 0) perfectInSessionRef.current += 1;
 
+      // Défi du jour : la carte est comptée dès la réponse, avant de montrer la date.
+      if (isDaily) {
+        await saveDailyProgress({
+          date: dailyDateRef.current,
+          lang,
+          played: newPlayed,
+          score: newTotal,
+          streak: newStreak,
+          maxStreak: newMaxStreak,
+          perfectStreak: nextPerfectStreak,
+          maxPerfectStreak: maxPerfectStreakRef.current,
+          perfectInSession: perfectInSessionRef.current,
+        }).catch(() => {});
+      }
+
       triggerHaptic(ecartEff);
       playRevealSound(ecartEff);
 
@@ -479,7 +523,7 @@ export default function GameScreen({ route, navigation }: Props) {
       const evId = String(currentEvent.id);
       addExperience(Math.round(score / 10)).catch(() => {});
       recordEventHistory(evId, evSource, currentEvent.year, ecartCalc, modeKey).catch(() => {});
-      updateSrsAfterPlay(evSource, evId, ecartCalc).catch(() => {});
+      updateSrsAfterPlay(evSource, evId, ecartEff).catch(() => {});
     } finally {
       confirmingRef.current = false;
     }
@@ -564,10 +608,12 @@ export default function GameScreen({ route, navigation }: Props) {
     const countryLabel = filters.countryKey ? getCountryLabelTranslated(filters.countryKey) : '';
     const titleKey = isCountry ? 'game.countryNoEventsTitle'
       : emptyReason === 'review' ? 'game.reviewEmptyTitle'
+      : emptyReason === 'dailyDone' ? 'play.dailyDone'
       : 'game.noEventsTitle';
     const bodyKey = isCountry ? 'game.countryNoEventsBody'
       : emptyReason === 'review' ? 'game.reviewEmptyBody'
       : emptyReason === 'daily' ? 'game.dailyUnavailableBody'
+      : emptyReason === 'dailyDone' ? 'home.dailyComeBack'
       : 'game.noEventsBody';
     return (
       <SafeAreaView
@@ -579,7 +625,7 @@ export default function GameScreen({ route, navigation }: Props) {
 
         {isCountry && (loadingMoreCountry ? (
           <View style={{ alignItems: 'center', marginBottom: 24 }}>
-            <ActivityIndicator size="large" color={config.color} />
+            <ActivityIndicator size="large" color={modeColor} />
             <Text style={[styles.emptyHint, { color: colors.textDim }]}>{t('country.loadingMore')}</Text>
             {loadProgress.daysTried > 0 && (
               <Text style={{ color: colors.textDim, fontSize: 11, marginTop: 6 }}>
@@ -592,6 +638,7 @@ export default function GameScreen({ route, navigation }: Props) {
             onPress={handleLoadMoreCountry}
             style={[styles.emptyPrimaryBtn, { backgroundColor: config.color }]}
             activeOpacity={0.75}
+            accessibilityRole="button"
           >
             <Text style={styles.emptyPrimaryTxt}>
               {countryLabel ? t('country.loadMoreFor', { country: countryLabel }) : t('country.loadMore')}
@@ -604,6 +651,7 @@ export default function GameScreen({ route, navigation }: Props) {
             onPress={() => navigation.goBack()}
             style={[styles.emptySecondaryBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
             activeOpacity={0.75}
+            accessibilityRole="button"
           >
             <Text style={{ color: colors.text, fontSize: 14, fontWeight: '700' }}>{t('game.countryNoEventsCta')}</Text>
           </TouchableOpacity>
@@ -643,10 +691,10 @@ export default function GameScreen({ route, navigation }: Props) {
               accessibilityRole="button"
               accessibilityLabel={t('pause.title')}
             >
-              <AppIcon name="pause" size={20} color={config.color} />
+              <AppIcon name="pause" size={20} color={modeColor} />
             </TouchableOpacity>
             </TutorialTarget>
-            <Text style={[styles.modeLabel, { color: config.color }]} numberOfLines={1}>
+            <Text style={[styles.modeLabel, { color: modeColor }]} numberOfLines={1}>
               {headerLabel.toUpperCase()}
             </Text>
           </View>
@@ -673,7 +721,7 @@ export default function GameScreen({ route, navigation }: Props) {
                   key={i}
                   name={i < livesLeft ? 'heart' : 'heart-outline'}
                   size={18}
-                  color={i < livesLeft ? '#C5391E' : colors.textDim}
+                  color={i < livesLeft ? colors.danger : colors.textDim}
                 />
               ))}
             </View>
@@ -695,7 +743,7 @@ export default function GameScreen({ route, navigation }: Props) {
         </View>
         <View style={{ flex: 1, alignItems: 'flex-end' }}>
           <Text style={[styles.scoreLbl, { color: colors.textDim }]}>{t('common.score').toUpperCase()}</Text>
-          <Text style={[styles.scoreVal, { color: config.color }]}>{totalScore.toLocaleString()}</Text>
+          <Text style={[styles.scoreVal, { color: modeColor }]}>{totalScore.toLocaleString()}</Text>
         </View>
       </View>
 
@@ -712,7 +760,7 @@ export default function GameScreen({ route, navigation }: Props) {
 
       <View style={[styles.bottomArea, compact && styles.bottomAreaCompact]}>
         {!currentEvent || loadingEvent ? (
-          <ActivityIndicator size="large" color={config.color} />
+          <ActivityIndicator size="large" color={modeColor} />
         ) : gameState === 'result' ? (
           // Résultat affiché SOUS la frise : placement et bonne réponse restent visibles.
           <TutorialTarget id="game.result" style={styles.resultWrap}>
@@ -749,13 +797,14 @@ export default function GameScreen({ route, navigation }: Props) {
                   )}
                   <TutorialTarget id="game.keyboard">
                   <TouchableOpacity
-                    style={[styles.keyboardBtn, compact && { marginTop: 0 }, { backgroundColor: colors.surface, borderColor: config.color }]}
+                    style={[styles.keyboardBtn, compact && { marginTop: 0 }, { backgroundColor: colors.surface, borderColor: modeColor }]}
                     onPress={() => setDateInputVisible(true)}
                     activeOpacity={0.8}
+                    accessibilityRole="button"
                   >
                     <View style={styles.keyboardRow}>
-                      <AppIcon name="keypad-outline" size={16} color={config.color} />
-                      <Text style={[styles.keyboardBtnTxt, { color: config.color }]}>
+                      <AppIcon name="keypad-outline" size={16} color={modeColor} />
+                      <Text style={[styles.keyboardBtnTxt, { color: modeColor }]}>
                         {t('game.enterDate.button')}
                       </Text>
                     </View>
@@ -773,22 +822,21 @@ export default function GameScreen({ route, navigation }: Props) {
                 <TutorialTarget id="game.confirm" style={{ width: '100%' }}>
                 <View style={[styles.confirmBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                   <Text style={[styles.confirmSub, { color: colors.textDim }]}>{t('game.confirmTitle')}</Text>
-                  <Text style={{ color: colors.textDim, fontSize: 11, marginBottom: 4, textAlign: 'center' }}>
-                    {t('game.confirmSubtitle')}
-                  </Text>
                   <View style={styles.yearRow}>
                     <TouchableOpacity
                       style={[styles.adjBtn, { backgroundColor: colors.background }]}
                       onPress={() => adjustYear(-1)}
-                      accessibilityLabel="-1"
+                      accessibilityRole="button"
+                      accessibilityLabel={t('game.yearMinus')}
                     >
                       <Text style={[styles.adjBtnTxt, { color: colors.text }]}>−</Text>
                     </TouchableOpacity>
-                    <Text style={[styles.confirmYear, { color: config.color }]}>{formatYear(estimatedYear)}</Text>
+                    <Text style={[styles.confirmYear, { color: modeColor }]}>{formatYear(estimatedYear)}</Text>
                     <TouchableOpacity
                       style={[styles.adjBtn, { backgroundColor: colors.background }]}
                       onPress={() => adjustYear(1)}
-                      accessibilityLabel="+1"
+                      accessibilityRole="button"
+                      accessibilityLabel={t('game.yearPlus')}
                     >
                       <Text style={[styles.adjBtnTxt, { color: colors.text }]}>+</Text>
                     </TouchableOpacity>
@@ -804,15 +852,17 @@ export default function GameScreen({ route, navigation }: Props) {
                       setEstimatedYear(rounded);
                       timelineRef.current?.scrollToYear(rounded);
                     }}
-                    minimumTrackTintColor={config.color}
+                    minimumTrackTintColor={modeColor}
                     maximumTrackTintColor={colors.border}
-                    thumbTintColor={config.color}
+                    thumbTintColor={modeColor}
+                    accessibilityLabel={t('game.confirmTitle')}
+                    accessibilityValue={{ text: formatYear(estimatedYear) }}
                   />
                   <View style={styles.confirmBtns}>
-                    <TouchableOpacity style={[styles.changeBtn, { backgroundColor: colors.background }]} onPress={handleChange}>
+                    <TouchableOpacity style={[styles.changeBtn, { backgroundColor: colors.background }]} onPress={handleChange} accessibilityRole="button">
                       <Text style={[styles.changeTxt, { color: colors.textDim }]}>{t('game.changePosition')}</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity style={[styles.confirmBtn, { backgroundColor: config.color }]} onPress={handleConfirm}>
+                    <TouchableOpacity style={[styles.confirmBtn, { backgroundColor: config.color }]} onPress={handleConfirm} accessibilityRole="button">
                       <Text style={styles.confirmTxt}>{t('common.confirm')}</Text>
                     </TouchableOpacity>
                   </View>
@@ -821,7 +871,7 @@ export default function GameScreen({ route, navigation }: Props) {
               )}
             </View>
 
-            {gameState !== 'confirming' && (
+            {/* La carte reste visible pendant le réglage de l'année : on peut la relire avant de valider. */}
               <View style={styles.cardArea}>
                 {showHintBtns && (
                   <TutorialTarget id="game.hints">
@@ -829,12 +879,14 @@ export default function GameScreen({ route, navigation }: Props) {
                     <TouchableOpacity
                       style={[styles.hintBtn, { backgroundColor: hintCenturyBg, borderColor: hintCenturyBorder }]}
                       onPress={() => handleHint('century')}
+                      accessibilityRole="button"
                     >
                       <Text style={[styles.hintBtnTxt, { color: hintCenturyText }]}>{t('game.hintCentury')}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.hintBtn, { backgroundColor: hintDecadeBg, borderColor: hintDecadeBorder }]}
                       onPress={() => handleHint('decade')}
+                      accessibilityRole="button"
                     >
                       <Text style={[styles.hintBtnTxt, { color: hintDecadeText }]}>{t('game.hintDecade')}</Text>
                     </TouchableOpacity>
@@ -847,11 +899,12 @@ export default function GameScreen({ route, navigation }: Props) {
                   onDrop={handleDrop}
                   onDragMove={handleDragMove}
                   disabled={gameState !== 'playing' || paused}
-                  showCategory={showCategory}
+                  showCategory={showCategory && gameState === 'playing'}
+                  showHint={compact}
+                  resting={gameState === 'confirming'}
                 />
                 </TutorialTarget>
               </View>
-            )}
           </>
         )}
       </View>
@@ -868,6 +921,7 @@ export default function GameScreen({ route, navigation }: Props) {
       <PauseModal
         visible={paused}
         canFinish={eventsPlayed > 0}
+        resumable={isDaily}
         onResume={onResume}
         onRestart={onRestart}
         onHome={onHome}

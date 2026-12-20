@@ -368,7 +368,7 @@ export function TutorialOverlay({ host = 'root' }: { host?: 'root' | 'modal' }) 
         {advance === 'next' && (
           <TouchableOpacity
             onPress={c.next}
-            style={[passive ? styles.nextBtnCompact : styles.nextBtn, { backgroundColor: colors.primary }]}
+            style={[passive ? styles.nextBtnCompact : styles.nextBtn, { backgroundColor: colors.primaryFill }]}
             accessibilityRole="button"
           >
             <Text style={styles.nextTxt}>{isLast ? t('tutorial.finish') : t('common.next')}</Text>

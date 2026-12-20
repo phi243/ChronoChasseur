@@ -239,7 +239,7 @@ export default function FriseScreen({ route, navigation }: Props) {
         <AppIcon name="cloud-download-outline" size={44} color={color} />
         <Text style={[styles.emptyTitle, { color: colors.text }]}>{t('avantApres.emptyTitle')}</Text>
         <Text style={[styles.emptyBody, { color: colors.textDim }]}>{t('avantApres.emptyBody')}</Text>
-        <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: color }]} onPress={() => navigation.goBack()}>
+        <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: color }]} onPress={() => navigation.goBack()} accessibilityRole="button">
           <Text style={styles.primaryTxt}>{t('common.back')}</Text>
         </TouchableOpacity>
       </SafeAreaView>
@@ -255,7 +255,7 @@ export default function FriseScreen({ route, navigation }: Props) {
     <View style={styles.headerCenter}>
       <TutorialTarget id="frise.lives" style={styles.hearts}>
         {Array.from({ length: LIVES }, (_, i) => (
-          <AppIcon key={i} name={i < lives ? 'heart' : 'heart-outline'} size={17} color={i < lives ? '#C5391E' : colors.textDim} />
+          <AppIcon key={i} name={i < lives ? 'heart' : 'heart-outline'} size={17} color={i < lives ? colors.danger : colors.textDim} />
         ))}
       </TutorialTarget>
       {(isStage || practice) && (

@@ -40,7 +40,7 @@ export default function PlayChoiceModal({ visible, title, color, onClose, onSolo
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
       <View style={styles.overlay}>
-        <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} />
+        <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
         <View style={[styles.box, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <View style={[styles.strip, { backgroundColor: color }]} />
           <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
@@ -95,7 +95,7 @@ export default function PlayChoiceModal({ visible, title, color, onClose, onSolo
             </TouchableOpacity>
           </TutorialTarget>
 
-          <TouchableOpacity style={[styles.closeBtn, { backgroundColor: colors.background, borderColor: colors.border }]} onPress={onClose}>
+          <TouchableOpacity style={[styles.closeBtn, { backgroundColor: colors.background, borderColor: colors.border }]} onPress={onClose} accessibilityRole="button">
             <Text style={[styles.closeTxt, { color: colors.text }]}>{t('common.cancel')}</Text>
           </TouchableOpacity>
         </View>

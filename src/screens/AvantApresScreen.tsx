@@ -296,7 +296,7 @@ export default function AvantApresScreen({ route, navigation }: Props) {
         <AppIcon name="cloud-download-outline" size={44} color={color} />
         <Text style={[styles.emptyTitle, { color: colors.text }]}>{t('avantApres.emptyTitle')}</Text>
         <Text style={[styles.emptyBody, { color: colors.textDim }]}>{t('avantApres.emptyBody')}</Text>
-        <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: color }]} onPress={() => navigation.goBack()}>
+        <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: color }]} onPress={() => navigation.goBack()} accessibilityRole="button">
           <Text style={styles.primaryTxt}>{t('common.back')}</Text>
         </TouchableOpacity>
       </SafeAreaView>
@@ -339,7 +339,7 @@ export default function AvantApresScreen({ route, navigation }: Props) {
         <TutorialTarget id="aa.footer" style={styles.footer}>
           {revealed ? (
             <>
-              <Text style={[styles.feedback, { color: wasRight ? '#2E8B3E' : '#C0392B' }]}>
+              <Text style={[styles.feedback, { color: wasRight ? colors.success : colors.danger }]}>
                 {wasRight
                   ? t('avantApres.right', { n: lastPoints ?? 0 })
                   : t('avantApres.wrong', { gap: Math.abs(pair[0].year - pair[1].year) })}
@@ -349,7 +349,7 @@ export default function AvantApresScreen({ route, navigation }: Props) {
                   {wasRight && timeBonus ? t('avantApres.timeBack', { n: timeBonus }) : t('avantApres.timeLost', { n: WRONG_PENALTY })}
                 </Text>
               )}
-              <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: color }]} onPress={() => goNext()}>
+              <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: color }]} onPress={() => goNext()} accessibilityRole="button">
                 <Text style={styles.primaryTxt}>
                   {isStage && answered >= stage!.count ? t('avantApres.seeResult') : t('common.next')}
                 </Text>

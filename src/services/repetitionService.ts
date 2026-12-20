@@ -1,4 +1,12 @@
 import { getDatabase } from '../database/init';
+import { showsSensitiveImages } from './settingsService';
+
+/** Fiches violentes hors révision, sauf si le joueur a choisi de les voir. */
+function safeDueSql(): string {
+  return showsSensitiveImages()
+    ? ''
+    : " AND NOT EXISTS (SELECT 1 FROM wiki_events w WHERE event_source = 'wiki' AND w.id = event_id AND w.sensitive = 1)";
+}
 
 /**
  * Implémentation simplifiée de l'algorithme SM-2 (SuperMemo 2) de répétition espacée.
@@ -9,7 +17,9 @@ import { getDatabase } from '../database/init';
  *   - last_played_at : timestamp ISO de la dernière partie sur cet événement
  *   - due_at         : date ISO à laquelle cet événement redevient à réviser
  *
- * La "qualité" q de la réponse est déduite de l'écart en années :
+ * La "qualité" q de la réponse est déduite de l'écart en années, rapporté à
+ * l'époque comme pour les points (`effectiveEcart` : 100 ans d'écart dans
+ * l'Antiquité valent 25 ans au XXe siècle) :
  *   q=5 (parfait)     si ecart <= 5
  *   q=4 (bon)         si ecart <= 15
  *   q=3 (passable)    si ecart <= 40
@@ -50,7 +60,8 @@ function addDays(baseISO: string, days: number): string {
 }
 
 /**
- * Met à jour l'état SRS d'un événement après une partie.
+ * Met à jour l'état SRS d'un événement après une partie. `ecart` : écart
+ * « au barème » (cf. `effectiveEcart`), pas l'écart brut.
  * Renvoie le nouvel état pour qu'il puisse être affiché si besoin.
  */
 export async function updateSrsAfterPlay(
@@ -130,7 +141,7 @@ export async function getDueEvents(limit: number = 50): Promise<{
     event_source: string; event_id: string; due_at: string;
   }>(
     `SELECT event_source, event_id, due_at FROM event_srs
-     WHERE due_at IS NOT NULL AND due_at <= ?
+     WHERE due_at IS NOT NULL AND due_at <= ?${safeDueSql()}
      ORDER BY due_at ASC
      LIMIT ?`,
     [nowISO, limit]
@@ -172,7 +183,7 @@ export async function countDueEvents(): Promise<number> {
   const db = await getDatabase();
   const nowISO = new Date().toISOString();
   const row = await db.getFirstAsync<{ c: number }>(
-    `SELECT COUNT(*) as c FROM event_srs WHERE due_at IS NOT NULL AND due_at <= ?`,
+    `SELECT COUNT(*) as c FROM event_srs WHERE due_at IS NOT NULL AND due_at <= ?${safeDueSql()}`,
     [nowISO]
   );
   return row?.c ?? 0;

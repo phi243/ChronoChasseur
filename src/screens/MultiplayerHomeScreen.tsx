@@ -37,13 +37,14 @@ import {
 } from '../services/settingsService';
 import {
   createRoom, joinRoom, normalizeCode, isValidCode,
-  validatePseudo, generateDefaultPseudo, multiplayerErrorKey,
+  validatePseudo, generateDefaultPseudo, PSEUDO_ERROR_KEY,
 } from '../services/multiplayerService';
 import {
-  initFirebase, isFirebaseReady, ensureAnonymousAuth,
+  initFirebase, ensureAnonymousAuth,
 } from '../services/firebaseClient';
 import { isFirebaseConfigured } from '../services/firebaseConfig';
 import OptionSheet, { type SheetOption } from '../components/OptionSheet';
+import { useOnlineError } from '../components/useOnlineError';
 import { MODE_INFO } from '../constants/modes';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'MultijoueurAccueil'>;
@@ -54,6 +55,7 @@ export default function MultiplayerHomeScreen() {
   const t = useT();
   const dialog = useDialog();
   const { language } = useLanguage();
+  const showOnlineError = useOnlineError();
   const showError = (message: string) => dialog.show({ title: t('common.error'), message });
 
   const [pseudo, setPseudo] = useState<string>(getMultiplayerPseudo() || '');
@@ -64,7 +66,6 @@ export default function MultiplayerHomeScreen() {
   const [joinCode, setJoinCode] = useState<string>('');
   const [busy, setBusy] = useState<'create' | 'join' | null>(null);
   const [modeSheet, setModeSheet] = useState(false);
-  const [fbReady, setFbReady] = useState<boolean>(isFirebaseReady());
   const [fbConfigured] = useState<boolean>(isFirebaseConfigured());
 
   // L15-HF3 — refs pour scroller jusqu'au champ « code salon » au focus.
@@ -106,11 +107,8 @@ export default function MultiplayerHomeScreen() {
 
   useEffect(() => {
     if (!fbConfigured) return;
-    (async () => {
-      await initFirebase();
-      const uid = await ensureAnonymousAuth();
-      setFbReady(!!uid);
-    })();
+    // Prépare la connexion ; sans réseau, le message vient au moment de jouer.
+    initFirebase().then(() => ensureAnonymousAuth()).catch(() => {});
   }, [fbConfigured]);
 
   // Si le pseudo n'a jamais été défini, propose un pseudo par défaut.
@@ -128,16 +126,8 @@ export default function MultiplayerHomeScreen() {
 
   const onSavePseudo = async () => {
     const err = validatePseudo(pseudoDraft);
-    if (err === 'too-short') {
-      showError(t('multiplayer.pseudoTooShort'));
-      return;
-    }
-    if (err === 'too-long') {
-      showError(t('multiplayer.pseudoTooLong'));
-      return;
-    }
-    if (err === 'invalid-chars') {
-      showError(t('multiplayer.pseudoInvalidChars'));
+    if (err) {
+      showError(t(PSEUDO_ERROR_KEY[err]));
       return;
     }
     const trimmed = pseudoDraft.trim();
@@ -153,10 +143,6 @@ export default function MultiplayerHomeScreen() {
       setEditing(true);
       return;
     }
-    if (!fbReady) {
-      showError(t('multiplayer.firebaseNotReady'));
-      return;
-    }
     setModeSheet(true);
   };
 
@@ -166,16 +152,12 @@ export default function MultiplayerHomeScreen() {
       setEditing(true);
       return;
     }
-    if (!fbReady) {
-      showError(t('multiplayer.firebaseNotReady'));
-      return;
-    }
     setBusy('create');
     try {
       const res = await createRoom(pseudo, language as any, mode);
       navigation.replace('MultijoueurLobby', { code: res.code, role: 'host' });
     } catch (err: any) {
-      showError(t(multiplayerErrorKey(err?.message)));
+      showOnlineError(err, () => navigation.popToTop());
     } finally {
       setBusy(null);
     }
@@ -185,10 +167,6 @@ export default function MultiplayerHomeScreen() {
     if (!pseudo) {
       showError(t('multiplayer.pseudoRequired'));
       setEditing(true);
-      return;
-    }
-    if (!fbReady) {
-      showError(t('multiplayer.firebaseNotReady'));
       return;
     }
     const code = normalizeCode(joinCode);
@@ -201,7 +179,7 @@ export default function MultiplayerHomeScreen() {
       await joinRoom(code, pseudo);
       navigation.replace('MultijoueurLobby', { code, role: 'guest' });
     } catch (err: any) {
-      showError(t(multiplayerErrorKey(err?.message)));
+      showOnlineError(err, () => navigation.popToTop());
     } finally {
       setBusy(null);
     }
@@ -209,7 +187,7 @@ export default function MultiplayerHomeScreen() {
 
   return (
     <View style={[styles.safe, { backgroundColor: colors.background }]}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.primary} />
+      <StatusBar barStyle="light-content" backgroundColor={colors.primaryFill} />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'padding'}
         keyboardVerticalOffset={Platform.OS === 'android' ? 24 : 0}
@@ -227,7 +205,7 @@ export default function MultiplayerHomeScreen() {
 
           {!fbConfigured && (
             <View style={[styles.warnBox, { backgroundColor: colors.surface, borderColor: '#D85A30' }]}>
-              <Text style={[styles.warnTitle, { color: '#D85A30' }]}>
+              <Text style={[styles.warnTitle, { color: colors.alert }]}>
                 {t('multiplayer.notConfiguredTitle')}
               </Text>
               <Text style={[styles.warnBody, { color: colors.text }]}>
@@ -261,9 +239,10 @@ export default function MultiplayerHomeScreen() {
                   {t('multiplayer.pseudoHelp')}
                 </Text>
                 <TouchableOpacity
-                  style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
+                  style={[styles.primaryBtn, { backgroundColor: colors.primaryFill }]}
                   onPress={onSavePseudo}
                   activeOpacity={0.8}
+                  accessibilityRole="button"
                 >
                   <Text style={styles.primaryBtnTxt}>{t('common.save')}</Text>
                 </TouchableOpacity>
@@ -280,6 +259,7 @@ export default function MultiplayerHomeScreen() {
                   onPress={() => { setPseudoDraft(pseudo); setEditing(true); }}
                   style={[styles.editBtn, { borderColor: colors.border }]}
                   activeOpacity={0.7}
+                  accessibilityRole="button"
                 >
                   <Text style={{ color: colors.primary, fontWeight: '700' }}>
                     {t('multiplayer.editPseudo')}
@@ -295,12 +275,13 @@ export default function MultiplayerHomeScreen() {
           </Text>
           <TouchableOpacity
             style={[styles.bigBtn, {
-              backgroundColor: colors.primary,
-              opacity: busy || !fbReady ? 0.6 : 1,
+              backgroundColor: colors.primaryFill,
+              opacity: busy || !fbConfigured ? 0.6 : 1,
             }]}
             onPress={onCreate}
-            disabled={!!busy || !fbReady}
+            disabled={!!busy || !fbConfigured}
             activeOpacity={0.85}
+            accessibilityRole="button"
           >
             {busy === 'create' ? (
               <ActivityIndicator color="#fff" />
@@ -340,12 +321,13 @@ export default function MultiplayerHomeScreen() {
             />
             <TouchableOpacity
               style={[styles.primaryBtn, {
-                backgroundColor: colors.primary,
-                opacity: busy || !fbReady || !isValidCode(joinCode) ? 0.6 : 1,
+                backgroundColor: colors.primaryFill,
+                opacity: busy || !fbConfigured || !isValidCode(joinCode) ? 0.6 : 1,
               }]}
               onPress={onJoin}
-              disabled={!!busy || !fbReady || !isValidCode(joinCode)}
+              disabled={!!busy || !fbConfigured || !isValidCode(joinCode)}
               activeOpacity={0.85}
+              accessibilityRole="button"
             >
               {busy === 'join' ? (
                 <ActivityIndicator color="#fff" />

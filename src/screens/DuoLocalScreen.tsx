@@ -34,14 +34,14 @@ import { cleanFilters, withFilterLabel } from '../utils/gameFilters';
 type Props = NativeStackScreenProps<RootStackParamList, 'DuoLocal'>;
 type Player = 1 | 2;
 
-const P1_COLOR = '#1D9E75';
-const P2_COLOR = '#D85A30';
+const P1_COLOR = '#188462';
+const P2_COLOR = '#C64E25';
 const AA_ROUNDS = 8;
 const FRISE_CARDS = 12;
 const AA_POINTS = 100;
 
 export default function DuoLocalScreen({ route, navigation }: Props) {
-  const { colors, theme } = useTheme();
+  const { colors, theme, accent } = useTheme();
   const t = useT();
   const dialog = useDialog();
   const { language } = useLanguage();
@@ -188,7 +188,7 @@ export default function DuoLocalScreen({ route, navigation }: Props) {
         <AppIcon name="cloud-download-outline" size={44} color={info.color} />
         <Text style={[styles.emptyTitle, { color: colors.text }]}>{t('avantApres.emptyTitle')}</Text>
         <Text style={[styles.emptyBody, { color: colors.textDim }]}>{t('avantApres.emptyBody')}</Text>
-        <TouchableOpacity style={[styles.bigBtn, { backgroundColor: info.color }]} onPress={() => { leavingRef.current = true; navigation.goBack(); }}>
+        <TouchableOpacity style={[styles.bigBtn, { backgroundColor: info.color }]} onPress={() => { leavingRef.current = true; navigation.goBack(); }} accessibilityRole="button">
           <Text style={styles.bigBtnTxt}>{t('common.back')}</Text>
         </TouchableOpacity>
       </SafeAreaView>
@@ -200,7 +200,7 @@ export default function DuoLocalScreen({ route, navigation }: Props) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
         <View style={[styles.center, { flex: 1, padding: 24 }]}>
-          <Text style={[styles.overline, { color: info.color }]}>{modeLabel.toUpperCase()}</Text>
+          <Text style={[styles.overline, { color: accent(info.color) }]}>{modeLabel.toUpperCase()}</Text>
           <Text style={[styles.finalTitle, { color: colors.text }]}>
             {winner ? t('duel.wins', { player: pName(winner) }) : t('duel.tie')}
           </Text>
@@ -222,7 +222,7 @@ export default function DuoLocalScreen({ route, navigation }: Props) {
               </View>
             ))}
           </View>
-          <TouchableOpacity style={[styles.bigBtn, { backgroundColor: info.color, width: '100%' }]} onPress={() => navigation.replace('DuoLocal', { mode, filters })}>
+          <TouchableOpacity style={[styles.bigBtn, { backgroundColor: info.color, width: '100%' }]} onPress={() => navigation.replace('DuoLocal', { mode, filters })} accessibilityRole="button">
             <View style={styles.rowCenter}>
               <AppIcon name="refresh" size={18} color="#fff" />
               <Text style={styles.bigBtnTxt}>{t('duel.replay')}</Text>
@@ -231,6 +231,7 @@ export default function DuoLocalScreen({ route, navigation }: Props) {
           <TouchableOpacity
             style={[styles.bigBtn, styles.ghostBtn, { borderColor: colors.border, backgroundColor: colors.surface, width: '100%' }]}
             onPress={() => navigation.popToTop()}
+            accessibilityRole="button"
           >
             <Text style={[styles.bigBtnTxt, { color: colors.text }]}>{t('pause.home')}</Text>
           </TouchableOpacity>
@@ -267,7 +268,7 @@ export default function DuoLocalScreen({ route, navigation }: Props) {
           if (i === 1) {
             acc.push(
               <View key="mid" style={{ alignItems: 'center', flex: 1 }}>
-                <Text style={[styles.modeTxt, { color: info.color }]} numberOfLines={1}>{modeLabel.toUpperCase()}</Text>
+                <Text style={[styles.modeTxt, { color: accent(info.color) }]} numberOfLines={1}>{modeLabel.toUpperCase()}</Text>
                 <Text style={{ color: colors.text, fontSize: 16, fontWeight: '700' }}>{t('duel.round', { n: round, total: rounds })}</Text>
               </View>,
             );
@@ -306,7 +307,7 @@ export default function DuoLocalScreen({ route, navigation }: Props) {
         )}
 
         {answered && (
-          <TouchableOpacity style={[styles.bigBtn, { backgroundColor: isLast ? info.color : pColor(nextPlayer) }]} onPress={nextTurn}>
+          <TouchableOpacity style={[styles.bigBtn, { backgroundColor: isLast ? info.color : pColor(nextPlayer) }]} onPress={nextTurn} accessibilityRole="button">
             <Text style={styles.bigBtnTxt}>
               {isLast ? t('game.seeResults') : t('duo.handTo', { player: pName(nextPlayer) })}
             </Text>

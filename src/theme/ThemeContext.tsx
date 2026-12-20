@@ -1,5 +1,5 @@
 // src/theme/ThemeContext.tsx
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Appearance, ColorSchemeName } from 'react-native';
 import {
   getThemeColor as readThemeColor,
@@ -10,6 +10,8 @@ import {
   setParchmentEnabled as persistParchmentEnabled,
   onSettingsReloaded,
 } from '../services/settingsService';
+
+import { readable } from './contrast';
 
 // =================================================================
 // Types
@@ -23,8 +25,16 @@ export interface ThemeColors {
   surface:    string;
   text:       string;
   textDim:    string;
+  /** Couleur du thème pour du texte, une icône ou un contour. */
   primary:    string;
+  /** Couleur du thème en fond de bouton : toujours lisible sous un texte blanc. */
+  primaryFill: string;
   border:     string;
+  /** Réussite, erreur, avertissement, adversaire : lisibles sur les deux thèmes. */
+  success:    string;
+  danger:     string;
+  warn:       string;
+  alert:      string;
 
   /**
    * L12 — Couleur des ornements de coin (parchment).
@@ -39,11 +49,28 @@ export interface ThemeColors {
   ornamentOpacity: number;
 }
 
+/** Couleurs choisies à la main ; les autres en sont déduites (cf. `resolveColors`). */
+type BaseColors = Omit<ThemeColors, 'primaryFill' | 'success' | 'danger' | 'warn' | 'alert'>;
+
+/** Complète une palette : chaque texte atteint le contraste recommandé (4,5:1) sur son fond. */
+function resolveColors(base: BaseColors): ThemeColors {
+  return {
+    ...base,
+    textDim:     readable(readable(base.textDim, base.background), base.surface),
+    primary:     readable(readable(base.primary, base.background), base.surface),
+    primaryFill: readable(base.primary, '#ffffff', 4.6),
+    success:     readable('#2A7F39', base.surface, 4.6),
+    danger:      readable('#C33A20', base.surface, 4.6),
+    warn:        readable('#A85A10', base.surface, 4.6),
+    alert:       readable('#C64E25', base.surface, 4.6),
+  };
+}
+
 interface PaletteEntry {
   label: string;
   swatch: string;          // couleur visible dans le sélecteur
-  light: ThemeColors;
-  dark:  ThemeColors;
+  light: BaseColors;
+  dark:  BaseColors;
 }
 
 // =================================================================
@@ -169,9 +196,14 @@ export const DEFAULT_MODE:  ThemeMode      = 'system';
 // Compat héritage : ancien export `THEMES` (clair/sombre) basé sur la palette par défaut
 // — ne pas supprimer pour ne pas casser d'éventuels imports `import { THEMES } from`.
 // =================================================================
+/** Couleurs d'un thème hors du contexte (écran de chargement, avant le premier affichage). */
+export function resolveThemeColors(color: ThemeColorKey, theme: ThemeType): ThemeColors {
+  return resolveColors(PALETTES[color][theme]);
+}
+
 export const THEMES: Record<ThemeType, ThemeColors> = {
-  light: PALETTES[DEFAULT_COLOR].light,
-  dark:  PALETTES[DEFAULT_COLOR].dark,
+  light: resolveColors(PALETTES[DEFAULT_COLOR].light),
+  dark:  resolveColors(PALETTES[DEFAULT_COLOR].dark),
 };
 
 // =================================================================
@@ -186,6 +218,8 @@ interface ThemeContextValue {
   themeColor: ThemeColorKey;
   /** couleurs résolues (palette × variante) */
   colors: ThemeColors;
+  /** Couleur de mode / catégorie / époque, ajustée pour un texte sur ce thème. */
+  accent: (color: string) => string;
   /** liste des palettes pour l'écran Réglages */
   palettes: typeof PALETTES;
 
@@ -208,7 +242,8 @@ const ThemeContext = createContext<ThemeContextValue>({
   theme: 'dark',
   themeMode: DEFAULT_MODE,
   themeColor: DEFAULT_COLOR,
-  colors: PALETTES[DEFAULT_COLOR].dark,
+  colors: THEMES.dark,
+  accent: (color) => color,
   palettes: PALETTES,
   parchmentEnabled: true,
   toggleTheme:   () => {},
@@ -247,7 +282,8 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
     return systemScheme === 'dark' ? 'dark' : 'light';
   }, [themeMode, systemScheme]);
 
-  const colors = PALETTES[themeColor][resolvedTheme];
+  const colors = useMemo(() => resolveColors(PALETTES[themeColor][resolvedTheme]), [themeColor, resolvedTheme]);
+  const accent = useCallback((color: string) => readable(color, colors.surface), [colors.surface]);
 
   const setThemeMode = (m: ThemeMode) => {
     setThemeModeState(m);
@@ -281,6 +317,7 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
         themeMode,
         themeColor,
         colors,
+        accent,
         palettes: PALETTES,
         parchmentEnabled,
         toggleTheme,

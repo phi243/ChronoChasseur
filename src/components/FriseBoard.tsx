@@ -5,6 +5,7 @@ import { useT } from '../i18n/LanguageContext';
 import AppIcon from './AppIcon';
 import ExpandableText from './ExpandableText';
 import { maskYearHints } from '../utils/spoiler';
+import { bodyWithoutTitle } from '../utils/headline';
 import { formatYear, getCategoryColor, getCategoryLabel } from '../constants/game';
 
 /**
@@ -45,7 +46,7 @@ export const friseKey = (e: FriseEvent) => `${e._source ?? ''}:${e.id}`;
 
 /** Première phrase utile de la description (les titres Wikipédia seuls, « Prusse », sont trop vagues). */
 export function friseSummary(ev: FriseEvent): string {
-  const first = String(ev.desc ?? '').split(/\n+/).map((l) => l.trim()).find((l) => l.length > 0) ?? '';
+  const first = bodyWithoutTitle(ev.title, ev.desc ?? '').split(/\n+/).map((l) => l.trim()).find((l) => l.length > 0) ?? '';
   return first.replace(/^[a-zà-ÿ]/, (c) => c.toUpperCase());
 }
 
@@ -62,7 +63,7 @@ export default function FriseBoard({
   /** Texte affiché à la place de la consigne quand ce n'est pas son tour. */
   waitingLabel?: string;
 }) {
-  const { colors } = useTheme();
+  const { colors, accent } = useTheme();
   const t = useT();
   const { height, fontScale } = useWindowDimensions();
   const scrollRef = useRef<ScrollView>(null);
@@ -85,8 +86,8 @@ export default function FriseBoard({
       {reveal ? (
         <View style={[styles.feedbackCard, { backgroundColor: colors.surface, borderColor: reveal.ok ? '#2E8B3E' : '#C0392B' }]}>
           <View style={styles.feedbackRow}>
-            <AppIcon name={reveal.ok ? 'checkmark-circle' : 'close-circle'} size={22} color={reveal.ok ? '#2E8B3E' : '#C0392B'} />
-            <Text style={[styles.feedbackTitle, { color: reveal.ok ? '#2E8B3E' : '#C0392B' }]}>{reveal.headline}</Text>
+            <AppIcon name={reveal.ok ? 'checkmark-circle' : 'close-circle'} size={22} color={reveal.ok ? colors.success : colors.danger} />
+            <Text style={[styles.feedbackTitle, { color: reveal.ok ? colors.success : colors.danger }]}>{reveal.headline}</Text>
           </View>
           {placed[reveal.index] && (
             <>
@@ -95,7 +96,7 @@ export default function FriseBoard({
               </Text>
               {!!placed[reveal.index].ev.desc && (
                 <ExpandableText
-                  text={placed[reveal.index].ev.desc}
+                  text={bodyWithoutTitle(placed[reveal.index].ev.title, placed[reveal.index].ev.desc)}
                   title={placed[reveal.index].ev.title}
                   lines={3}
                   style={[styles.feedbackSub, { color: colors.textDim }]}
@@ -105,7 +106,7 @@ export default function FriseBoard({
             </>
           )}
           {reveal.action && (
-            <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: color }]} onPress={reveal.action.onPress}>
+            <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: color }]} onPress={reveal.action.onPress} accessibilityRole="button">
               <Text style={styles.primaryTxt}>{reveal.action.label}</Text>
             </TouchableOpacity>
           )}
@@ -113,8 +114,8 @@ export default function FriseBoard({
       ) : current ? (
         <View style={[styles.currentCard, { backgroundColor: colors.surface, borderColor: color, opacity: disabled ? 0.7 : 1 }]}>
           <View style={styles.cardTop}>
-            <View style={[styles.catPill, { backgroundColor: getCategoryColor(current.category) + '22', borderColor: getCategoryColor(current.category) }]}>
-              <Text style={[styles.catTxt, { color: getCategoryColor(current.category) }]}>{getCategoryLabel(current.category).toUpperCase()}</Text>
+            <View style={[styles.catPill, { backgroundColor: accent(getCategoryColor(current.category)) + '22', borderColor: accent(getCategoryColor(current.category)) }]}>
+              <Text style={[styles.catTxt, { color: accent(getCategoryColor(current.category)) }]}>{getCategoryLabel(current.category).toUpperCase()}</Text>
             </View>
             <Text style={[styles.instruction, { color: disabled ? colors.textDim : color }]}>
               {disabled && waitingLabel ? waitingLabel : t('frise.instruction')}
@@ -126,7 +127,7 @@ export default function FriseBoard({
           {/* Résumé + « Lire la suite » : texte complet, dates masquées. */}
           {!!current.desc && (
             <ExpandableText
-              text={maskYearHints(current.desc, current.year)}
+              text={maskYearHints(bodyWithoutTitle(current.title, current.desc), current.year)}
               title={maskYearHints(current.title, current.year)}
               lines={descLines}
               style={[styles.currentDesc, { color: colors.textDim }]}
@@ -164,7 +165,7 @@ export default function FriseBoard({
 }
 
 function Slot({ label, onPress, disabled, color }: { label: string; onPress: () => void; disabled: boolean; color: string }) {
-  const { colors } = useTheme();
+  const { colors, accent } = useTheme();
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -183,7 +184,7 @@ function Slot({ label, onPress, disabled, color }: { label: string; onPress: () 
 function PlacedRow({ card, highlight, anchorLabel }: {
   card: FriseCard; highlight: 'ok' | 'ko' | null; anchorLabel: string;
 }) {
-  const { colors } = useTheme();
+  const { colors, accent } = useTheme();
   const { ev } = card;
   const border = highlight === 'ok' ? '#2E8B3E' : highlight === 'ko' ? '#C0392B' : colors.border;
   const sum = friseSummary(ev);
@@ -196,7 +197,7 @@ function PlacedRow({ card, highlight, anchorLabel }: {
       <View style={{ flex: 1 }}>
         <Text style={[styles.rowTitle, { color: colors.text }]} numberOfLines={2}>{ev.title}</Text>
         {!!sum && sum.toLowerCase() !== ev.title.toLowerCase() && (
-          <ExpandableText text={ev.desc} title={ev.title} lines={2} style={[styles.rowDesc, { color: colors.textDim }]} />
+          <ExpandableText text={bodyWithoutTitle(ev.title, ev.desc)} title={ev.title} lines={2} style={[styles.rowDesc, { color: colors.textDim }]} />
         )}
         {card.anchor && <Text style={[styles.anchorTxt, { color: colors.textDim }]}>{anchorLabel}</Text>}
       </View>

@@ -6,6 +6,8 @@ import { useTheme } from '../theme/ThemeContext';
 import { getCategoryLabel, getCategoryColor, formatYear } from '../constants/game';
 import { formatYearSpan } from '../utils/scoring';
 import { useT } from '../i18n/LanguageContext';
+import { isTrustedUrl } from '../utils/links';
+import { bodyWithoutTitle } from '../utils/headline';
 
 /**
  * Modal de détail d'un événement (L16) — Défilement fluide et fermeture par clic extérieur
@@ -23,41 +25,34 @@ interface EventLike {
 interface Props {
   visible: boolean;
   event: EventLike | null;
-  ecart: number;
+  /** Écart du joueur en années ; null si la fiche n'a jamais été datée. */
+  ecart: number | null;
   onClose: () => void;
 }
 
-function isTitleSameAsDesc(title: string, desc: string): boolean {
-  const normalize = (s: string) =>
-    s.trim().toLowerCase().replace(/[.,;:\s…]+$/, '').replace(/\s+/g, ' ');
-  const t = normalize(title);
-  const d = normalize(desc);
-  if (!t || !d) return false;
-  return d === t || d.startsWith(t);
-}
-
 export default function EventDetailModal({ visible, event, ecart, onClose }: Props) {
-  const { colors } = useTheme();
+  const { colors, accent } = useTheme();
   const t = useT();
   if (!event) return null;
 
   const catLabel = getCategoryLabel(event.category);
-  const catColor = getCategoryColor(event.category);
+  const catColor = accent(getCategoryColor(event.category));
 
-  const ecartLabel = ecart === 0
-    ? t('eventDetail.exact')
-    : t('eventDetail.gap', { value: formatYearSpan(ecart) });
+  const ecartLabel = ecart === null
+    ? ''
+    : ecart === 0
+      ? t('eventDetail.exact')
+      : t('eventDetail.gap', { value: formatYearSpan(ecart) });
 
-  const showDesc = !isTitleSameAsDesc(event.title, event.desc);
+  const body = bodyWithoutTitle(event.title, event.desc);
 
   const handleOpenSource = async () => {
     if (!event.source) return;
-    // Uniquement des pages web : jamais d'autre type de lien (intent:, file:…)
-    // venu d'une source externe comme Wikipédia.
-    if (!/^https?:\/\//i.test(event.source)) return;
+    // Uniquement Wikipédia et ses sites frères : jamais un autre lien venu
+    // d'une source externe ou d'un autre joueur.
+    if (!isTrustedUrl(event.source)) return;
     try {
-      const supported = await Linking.canOpenURL(event.source);
-      if (supported) await Linking.openURL(event.source);
+      await Linking.openURL(event.source);
     } catch {
       // silent fail
     }
@@ -77,8 +72,7 @@ export default function EventDetailModal({ visible, event, ecart, onClose }: Pro
         <TouchableOpacity 
           style={StyleSheet.absoluteFillObject} 
           onPress={onClose} 
-          activeOpacity={1} 
-        />
+          activeOpacity={1} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
 
         <View style={[styles.sheet, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <View style={styles.handleBar} />
@@ -96,27 +90,28 @@ export default function EventDetailModal({ visible, event, ecart, onClose }: Pro
 
             <Text style={[styles.year, { color: colors.text }]}>{formatYear(event.year)}</Text>
             <Text style={[styles.title, { color: colors.text }]}>{event.title}</Text>
-            <Text style={[styles.ecart, { color: colors.textDim }]}>{ecartLabel}</Text>
+            {ecartLabel ? <Text style={[styles.ecart, { color: colors.textDim }]}>{ecartLabel}</Text> : null}
 
-            {showDesc && (
+            {body !== '' && (
               <>
                 <View style={[styles.divider, { backgroundColor: colors.border }]} />
                 <Text style={[styles.descLabel, { color: colors.textDim }]}>{t('eventDetail.inDetail').toUpperCase()}</Text>
-                <Text style={[styles.desc, { color: colors.text }]}>{event.desc}</Text>
+                <Text style={[styles.desc, { color: colors.text }]}>{body}</Text>
               </>
             )}
 
-            {event.source ? (
+            {isTrustedUrl(event.source) ? (
               <TouchableOpacity
                 style={[styles.sourceBtn, { borderColor: colors.border, backgroundColor: colors.background }]}
                 onPress={handleOpenSource}
                 activeOpacity={0.7}
+                accessibilityRole="button"
               >
                 <Text style={[styles.sourceBtnTxt, { color: colors.primary }]}>
                   {event._source === 'wiki' ? t('eventDetail.readWikipedia') : t('eventDetail.learnMore')}
                 </Text>
                 <Text style={[styles.sourceBtnSub, { color: colors.textDim }]} numberOfLines={1}>
-                  {event.source.replace(/^https?:\/\//, '')}
+                  {event.source!.replace(/^https?:\/\//, '')}
                 </Text>
               </TouchableOpacity>
             ) : null}
@@ -127,9 +122,10 @@ export default function EventDetailModal({ visible, event, ecart, onClose }: Pro
           </ScrollView>
 
           <TouchableOpacity
-            style={[styles.closeBtn, { backgroundColor: colors.primary }]}
+            style={[styles.closeBtn, { backgroundColor: colors.primaryFill }]}
             onPress={onClose}
             activeOpacity={0.85}
+            accessibilityRole="button"
           >
             <Text style={styles.closeBtnTxt}>{t('common.close')}</Text>
           </TouchableOpacity>

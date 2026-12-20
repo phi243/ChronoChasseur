@@ -133,7 +133,7 @@ const es = {
     modeSprint: 'Sprint',
     modeSprintSub: '90 segundos para máx. eventos',
     modeDaily: 'Reto del día',
-    modeDailySub: '7 eventos, renovados cada día',
+    modeDailySub: '7 hechos ocurridos un día como hoy',
     modeExpert: 'Experto',
     modeDuel: 'Duelo local',
     modeTheme: 'Temático',
@@ -170,6 +170,10 @@ const es = {
   },
 
   game: {
+    noPoints: '0 puntos',
+    missedHint: 'Con más de {{n}} años de diferencia, la respuesta no suma puntos.',
+    yearMinus: 'Un año antes',
+    yearPlus: 'Un año después',
     score: 'Puntuación',
     confirmPlacement: 'Confirmar colocación',
     confirmTitle: 'Ajuste fino',
@@ -271,6 +275,7 @@ const es = {
   },
 
   pause: {
+    confirmHomeDaily: '¿Volver al inicio? Tu desafío se guarda: podrás seguir en la carta siguiente hasta la medianoche.',
     title: 'Pausa',
     resume: 'Reanudar',
     restart: 'Reiniciar',
@@ -416,6 +421,11 @@ const es = {
   },
 
   encyclopedia: {
+    lockedTitle: 'Ficha por descubrir',
+    lockedHint: 'Se abrirá cuando la hayas jugado.',
+    playedTimes: 'Jugada {{n}} veces',
+    bestGap: 'mejor diferencia: {{value}}',
+    searchSeenOnly: 'La búsqueda abarca las fichas ya descubiertas.',
     title: 'Enciclopedia',
     subtitle: 'Todos los eventos que has descubierto',
     counter: '{{seen}} / {{total}} descubiertos',
@@ -438,6 +448,11 @@ const es = {
   },
 
   leaderboard: {
+    reportTitle: 'Denunciar este nombre',
+    reportBody: '¿«{{name}}» es ofensivo o inapropiado? Desaparecerá de tu clasificación y será denunciado.',
+    reportCta: 'Denunciar',
+    reportDone: 'Nombre oculto y denunciado',
+    reportA11y: 'Denunciar el nombre {{name}}',
     title: 'Mis récords',
     subtitle: 'Tus 10 mejores partidas por modo',
     tabMarathon: 'Maratón',
@@ -474,9 +489,20 @@ const es = {
   },
 
   settings: {
-    sectionGallery: 'Galería',
-    gallerySensitive: 'Mostrar imágenes sensibles',
-    gallerySensitiveDesc: 'Guerras, catástrofes, violencia. Ocultas por defecto.',
+    sectionContent: 'Contenido',
+    resetStatsConfirm: 'Se borrarán tus puntuaciones, tu historial, tu nivel y tus repasos. Las insignias y la campaña se conservan.',
+    resetBadgesConfirm: 'Se borrarán tus insignias. Tus puntuaciones, tu nivel y la campaña se conservan.',
+    resetAllConfirm: 'Puntuaciones, historial, nivel, repasos, insignias y campaña: se borrará todo. Tus ajustes se conservan.',
+    resetScopePhone: 'Esto afecta a este teléfono. No se puede deshacer.',
+    resetScopeAccount: 'Esto afecta a este teléfono Y a la copia de tu cuenta en línea. No se puede deshacer. Para vaciar solo este teléfono, cierra sesión y elige borrar este teléfono.',
+    resetEverywhere: 'Borrar en todas partes',
+    dataResetLater: 'Borrado aquí. La copia en línea se actualizará cuando vuelva la conexión.',
+    hourMinus: 'Una hora antes',
+    hourPlus: 'Una hora después',
+    minuteMinus: 'Cinco minutos antes',
+    minutePlus: 'Cinco minutos después',
+    gallerySensitive: 'Mostrar contenido sensible',
+    gallerySensitiveDesc: 'Textos: masacres, atentados, ejecuciones. Imágenes: guerras, catástrofes, violencia. Oculto por defecto y siempre oculto en línea.',
     galleryClear: 'Liberar el espacio de las imágenes',
     galleryClearBody: 'Se eliminarán las imágenes guardadas para jugar sin conexión. Se volverán a descargar al abrir la Galería.',
     galleryCleared: 'Imágenes eliminadas',
@@ -516,7 +542,6 @@ const es = {
     notifDaily: 'Recordatorio diario',
     notifDailyTime: 'Hora del recordatorio',
     dataReset: 'Restablecer datos',
-    dataResetConfirm: '¿Borrar todo tu progreso? Esta acción es irreversible.',
     dataResetDone: 'Datos borrados.',
     dataExport: 'Exportar mis puntuaciones',
     versionLabel: 'Versión: {{v}}',
@@ -754,6 +779,12 @@ const es = {
   },
 
   multiplayer: {
+    defaultPseudo: 'Jugador',
+    pseudoOffensive: 'Este nombre no está permitido. Elige otro: los demás jugadores lo ven.',
+    offlineTitle: 'Sin conexión',
+    errOffline: 'Una partida en línea necesita Internet. Comprueba el wifi o los datos móviles y vuelve a intentarlo.',
+    offlineBodyPlay: 'Una partida en línea necesita Internet. Mientras tanto, puedes jugar sin conexión con los eventos que ya tienes en el teléfono.',
+    playOffline: 'Jugar sin conexión',
     title: 'Multijugador en línea',
     subtitle: 'Enfréntate a otro jugador en tiempo real con un código de sala',
     notConfiguredTitle: 'Configuración faltante',
@@ -815,6 +846,13 @@ const es = {
     errCreateRetry: 'Error al generar el código. Vuelve a intentarlo.',
     errGeneric: 'Ha ocurrido un error. Vuelve a intentarlo.',
     game: {
+      rematch: 'Revancha',
+      rematchAccept: 'Aceptar la revancha',
+      rematchWanted: '¡{{name}} quiere la revancha!',
+      recapTitle: 'Carta por carta',
+      recapRight: 'Correcto',
+      recapWrong: 'Fallado',
+      recapPassed: 'Turno pasado',
       loading: 'Cargando la partida…',
       turn: 'Turno {{n}} / {{total}}',
       yourTurn: '¡Te toca jugar!',
@@ -1032,6 +1070,8 @@ const es = {
   },
 
   account: {
+    deletePasswordHint: 'Por seguridad, introduce tu contraseña. No se borra nada hasta que se verifique.',
+    currentPassword: 'Contraseña',
     title: 'Cuenta y copia de seguridad',
     guestTitle: 'Modo invitado',
     guestShort: 'Progreso guardado solo en este teléfono',
@@ -1113,6 +1153,8 @@ const es = {
     profile: 'Perfil',
   },
   play: {
+    dailyResume: 'Continúa el desafío de hoy',
+    dailyResumeSub: 'Carta {{n}} de {{total}}',
     dailyCta: 'Acepta el reto del día',
     dailyDone: 'Reto del día completado',
     quick: 'Partidas rápidas',

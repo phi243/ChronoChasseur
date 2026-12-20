@@ -1,27 +1,29 @@
 /**
- * Défi du jour en ligne : un défi commun et un classement partagé.
+ * Classement en ligne du défi du jour.
  *
- * Pour que les scores soient comparables, tout le monde doit jouer les MÊMES
- * cartes. Le premier joueur du jour (par langue) publie les 7 événements tirés
- * sur son téléphone dans `daily/{jour}_{langue}` ; les suivants reprennent ce
- * défi au lieu du leur. Chaque joueur enregistre ensuite une seule fois son
- * score dans `daily/{jour}_{langue}/scores/{uid}` (cf. firestore.rules).
+ * Tout le monde joue les mêmes cartes sans qu'elles passent par le réseau du
+ * jeu : chaque téléphone les tire lui-même de Wikipédia, avec le même tirage
+ * (cf. `fetchTodayChallenge`). Seuls un pseudo et un score sont envoyés, une
+ * seule fois par joueur, dans `daily/{jour}_{langue}/scores/{uid}` (cf.
+ * firestore.rules). Un défi joué hors connexion reste hors classement.
  *
- * Sans réseau ou sans Firebase, le défi reste local et hors classement : le
- * jeu fonctionne exactement comme avant.
+ * Un score obtenu pendant une coupure de réseau est gardé sur le téléphone et
+ * envoyé dès que possible (retour sur l'accueil, classement, redémarrage).
  */
 import {
-  doc, collection, getDoc, setDoc, runTransaction, query, orderBy, limit as qLimit,
+  doc, collection, getDoc, getDocFromServer, setDoc, query, orderBy, limit as qLimit,
   getDocs, where, getCountFromServer, serverTimestamp, Timestamp,
 } from 'firebase/firestore';
 import { initFirebase, ensureAnonymousAuth, getCurrentUid } from './firebaseClient';
-import { getOrCreatePseudo } from './multiplayerService';
+import { getOrCreatePseudo, displayPseudo } from './multiplayerService';
+import { getHiddenPlayers } from './settingsService';
 import { getDatabase } from '../database/init';
 import { localDateString } from '../utils/date';
-import type { DailyEvent } from './wikiEventsService';
 
-/** Clé `user_stats` : défi du jour joué en commun (`jour|langue`). */
+/** Clé `user_stats` : défi du jour commun, donc classé (`jour|langue`). */
 const SHARED_KEY = 'daily_shared';
+/** Clé `user_stats` : score à envoyer au classement (JSON PendingScore). */
+const PENDING_KEY = 'daily_pending_score';
 /** Durée de conservation en ligne (suppression par une règle TTL sur `expiresAt`). */
 const KEEP_DAYS = 30;
 
@@ -32,6 +34,8 @@ export interface DailyScoreRow {
   events: number;
 }
 
+interface PendingScore { date: string; lang: string; score: number; events: number }
+
 function dayDocId(date: string, lang: string): string {
   return `${date}_${lang}`;
 }
@@ -40,70 +44,71 @@ function expiry(): Timestamp {
   return Timestamp.fromMillis(Date.now() + KEEP_DAYS * 24 * 3600 * 1000);
 }
 
-/** Événement publiable (Firestore refuse les valeurs `undefined`). */
-function toShared(e: DailyEvent): DailyEvent {
-  return {
-    id: String(e.id), _source: e._source === 'wiki' ? 'wiki' : 'local',
-    title: e.title ?? '', desc: e.desc ?? '', year: Number(e.year),
-    category: e.category ?? '', difficulty: Number(e.difficulty) || 3, source: e.source ?? '',
-  };
-}
-
-function isValidEvent(e: any): e is DailyEvent {
-  return e && typeof e.title === 'string' && e.title.length > 0 && Number.isFinite(e.year);
-}
-
-/**
- * Défi commun du jour : celui déjà publié, ou `mine` que l'on publie. Renvoie
- * null si le jeu en ligne n'est pas disponible (le défi reste alors local).
- */
-export async function shareDailyChallenge(date: string, lang: string, mine: DailyEvent[]): Promise<DailyEvent[] | null> {
-  const fb = await initFirebase();
-  if (!fb) return null;
-  if (!(await ensureAnonymousAuth())) return null;
-  const ref = doc(fb.db, 'daily', dayDocId(date, lang));
-  const events = await runTransaction(fb.db, async (tx) => {
-    const snap = await tx.get(ref);
-    if (snap.exists()) {
-      const list = (snap.data().events as any[] | undefined) ?? [];
-      return list.filter(isValidEvent).map(toShared);
-    }
-    const out = mine.map(toShared);
-    tx.set(ref, { events: out, createdAt: serverTimestamp(), expiresAt: expiry() });
-    return out;
-  });
-  if (events.length === 0) return null;
+async function setStat(key: string, value: string): Promise<void> {
   const db = await getDatabase();
-  await db.runAsync('INSERT OR REPLACE INTO user_stats (key, value) VALUES (?, ?)', [SHARED_KEY, `${date}|${lang}`]);
-  return events;
+  await db.runAsync('INSERT OR REPLACE INTO user_stats (key, value) VALUES (?, ?)', [key, value]);
 }
 
-/** Le défi du jour joué ici est-il le défi commun (donc classé) ? Renvoie sa langue. */
+async function getStat(key: string): Promise<string> {
+  const db = await getDatabase();
+  const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM user_stats WHERE key = ?', [key]);
+  return row?.value ?? '';
+}
+
+/** Le défi tiré aujourd'hui est le défi commun : son score pourra être classé. */
+export async function markDailyRanked(date: string, lang: string): Promise<void> {
+  await setStat(SHARED_KEY, `${date}|${lang}`);
+}
+
+/** Langue du défi commun joué aujourd'hui, ou null s'il est hors classement. */
 async function sharedLangToday(): Promise<string | null> {
-  const db = await getDatabase();
-  const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM user_stats WHERE key = ?', [SHARED_KEY]);
-  const [date, lang] = (row?.value ?? '').split('|');
+  const [date, lang] = (await getStat(SHARED_KEY)).split('|');
   return date === localDateString() && lang ? lang : null;
 }
 
-/** Enregistre le score du défi du jour dans le classement commun (une seule fois). */
+/** Fin du défi : le score est retenu, puis envoyé tout de suite si le réseau le permet. */
 export async function submitDailyScore(score: number, eventsCount: number): Promise<void> {
   const lang = await sharedLangToday();
   if (!lang || eventsCount < 1) return;
+  const pending: PendingScore = { date: localDateString(), lang, score: Math.round(score), events: eventsCount };
+  await setStat(PENDING_KEY, JSON.stringify(pending));
+  await flushPendingDailyScore();
+}
+
+let flushing: Promise<void> | null = null;
+
+/** Envoie le score en attente, s'il y en a un (sans effet sinon). */
+export function flushPendingDailyScore(): Promise<void> {
+  if (!flushing) flushing = sendPending().catch(() => {}).finally(() => { flushing = null; });
+  return flushing;
+}
+
+async function sendPending(): Promise<void> {
+  let p: PendingScore | null = null;
+  try { p = JSON.parse((await getStat(PENDING_KEY)) || 'null'); } catch {}
+  if (!p) return;
+  // Le classement ne vit qu'une journée : un score de la veille n'y a plus sa place.
+  if (p.date !== localDateString()) { await setStat(PENDING_KEY, ''); return; }
+
   const fb = await initFirebase();
-  if (!fb) return;
-  const uid = await ensureAnonymousAuth();
-  if (!uid) return;
-  const pseudo = (await getOrCreatePseudo()).slice(0, 24);
-  const ref = doc(fb.db, 'daily', dayDocId(localDateString(), lang), 'scores', uid);
-  if ((await getDoc(ref)).exists()) return;
-  await setDoc(ref, {
-    pseudo,
-    score: Math.round(score),
-    events: eventsCount,
-    createdAt: serverTimestamp(),
-    expiresAt: expiry(),
-  });
+  const uid = fb ? await ensureAnonymousAuth() : null;
+  if (!fb || !uid) return;
+  const ref = doc(fb.db, 'daily', dayDocId(p.date, p.lang), 'scores', uid);
+  try {
+    // Lecture sur le serveur : échoue tout de suite hors connexion (on réessaiera).
+    if (!(await getDocFromServer(ref)).exists()) {
+      await setDoc(ref, {
+        pseudo: (await getOrCreatePseudo()).slice(0, 24),
+        score: p.score,
+        events: p.events,
+        createdAt: serverTimestamp(),
+        expiresAt: expiry(),
+      });
+    }
+  } catch (err: any) {
+    if (err?.code !== 'permission-denied') return;
+  }
+  await setStat(PENDING_KEY, '');
 }
 
 export interface DailyBoard {
@@ -120,15 +125,17 @@ export async function getDailyBoard(lang: string, size = 20): Promise<DailyBoard
   if (!fb) return null;
   const uid = await ensureAnonymousAuth();
   if (!uid) return null;
+  await flushPendingDailyScore();
   const scores = collection(fb.db, 'daily', dayDocId(localDateString(), lang), 'scores');
   const [topSnap, totalSnap, mineSnap] = await Promise.all([
     getDocs(query(scores, orderBy('score', 'desc'), qLimit(size))),
     getCountFromServer(scores),
     getDoc(doc(scores, uid)),
   ]);
-  const top: DailyScoreRow[] = topSnap.docs.map((d) => ({
+  const hidden = new Set(getHiddenPlayers());
+  const top: DailyScoreRow[] = topSnap.docs.filter((d) => !hidden.has(d.id)).map((d) => ({
     uid: d.id,
-    pseudo: String(d.data().pseudo ?? ''),
+    pseudo: displayPseudo(String(d.data().pseudo ?? '')),
     score: Number(d.data().score ?? 0),
     events: Number(d.data().events ?? 0),
   }));
@@ -144,4 +151,23 @@ export async function getDailyBoard(lang: string, size = 20): Promise<DailyBoard
 /** UID courant, pour repérer ma ligne dans le classement. */
 export function myUid(): string | null {
   return getCurrentUid();
+}
+
+/**
+ * Signale le pseudo d'un joueur : il disparaît tout de suite de ce téléphone,
+ * et le signalement est envoyé à l'équipe du jeu (sans aucune donnée sur la
+ * personne qui signale, hormis son identifiant anonyme).
+ */
+export async function reportPlayer(row: DailyScoreRow, lang: string): Promise<void> {
+  const fb = await initFirebase();
+  const uid = fb ? await ensureAnonymousAuth() : null;
+  if (!fb || !uid) return;
+  await setDoc(doc(fb.db, 'reports', `${uid}_${row.uid}`), {
+    reporter: uid,
+    reported: row.uid,
+    pseudo: row.pseudo.slice(0, 24),
+    where: dayDocId(localDateString(), lang),
+    createdAt: serverTimestamp(),
+    expiresAt: Timestamp.fromMillis(Date.now() + 180 * 24 * 3600 * 1000),
+  });
 }

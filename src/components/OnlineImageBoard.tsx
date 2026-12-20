@@ -132,7 +132,7 @@ function Banner({ ok, text }: { ok: boolean; text: string }) {
   const { colors } = useTheme();
   return (
     <View style={[styles.banner, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-      <AppIcon name={ok ? 'checkmark-circle' : 'close-circle'} size={16} color={ok ? '#2E8B3E' : '#C0392B'} />
+      <AppIcon name={ok ? 'checkmark-circle' : 'close-circle'} size={16} color={ok ? colors.success : colors.danger} />
       <Text style={[styles.bannerTxt, { color: colors.textDim }]} numberOfLines={2}>{text}</Text>
     </View>
   );

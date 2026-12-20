@@ -158,7 +158,7 @@ export default function DateInputModal({
           </View>
 
           <Text style={[styles.helper, {
-            color: signedYear !== null && !isValid ? '#D85A30' : colors.textDim,
+            color: signedYear !== null && !isValid ? colors.alert : colors.textDim,
           }]}>
             {helperText}
           </Text>
@@ -170,6 +170,7 @@ export default function DateInputModal({
               }]}
               onPress={onClose}
               activeOpacity={0.7}
+              accessibilityRole="button"
             >
               <Text style={[styles.btnCancelTxt, { color: colors.text }]}>
                 {t('common.cancel')}
@@ -182,6 +183,7 @@ export default function DateInputModal({
               onPress={onSubmit}
               disabled={!isValid}
               activeOpacity={0.85}
+              accessibilityRole="button"
             >
               <Text style={styles.btnConfirmTxt}>
                 {t('game.enterDate.place')}

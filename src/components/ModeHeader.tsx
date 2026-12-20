@@ -18,7 +18,7 @@ export default function ModeHeader({
   center?: React.ReactNode;
   score: number;
 }) {
-  const { colors } = useTheme();
+  const { colors, accent: legible } = useTheme();
   const t = useT();
   return (
     <View style={[styles.header, { borderBottomColor: color }]}>
@@ -29,14 +29,14 @@ export default function ModeHeader({
           accessibilityRole="button"
           accessibilityLabel={t('common.quit')}
         >
-          <AppIcon name="close" size={24} color={color} />
+          <AppIcon name="close" size={24} color={legible(color)} />
         </TouchableOpacity>
-        <Text style={[styles.label, { color }]} numberOfLines={2}>{label.toUpperCase()}</Text>
+        <Text style={[styles.label, { color: legible(color) }]} numberOfLines={2}>{label.toUpperCase()}</Text>
       </View>
       <View style={styles.center}>{center}</View>
       <View style={[styles.side, { alignItems: 'flex-end' }]}>
         <Text style={[styles.scoreLbl, { color: colors.textDim }]}>{t('common.score').toUpperCase()}</Text>
-        <Text style={[styles.scoreVal, { color }]}>{score.toLocaleString()}</Text>
+        <Text style={[styles.scoreVal, { color: legible(color) }]}>{score.toLocaleString()}</Text>
       </View>
     </View>
   );

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Text, Animated, TouchableOpacity, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
-import { getStreakMultiplier, formatYearSpan, ERROR_ECART, STREAK_BONUS_1, eraTolerance, type HintType } from '../utils/scoring';
+import { getStreakMultiplier, formatYearSpan, ERROR_ECART, STREAK_BONUS_1, eraTolerance, effectiveEcart, type HintType } from '../utils/scoring';
 import { formatYear } from '../constants/game';
 import { useT } from '../i18n/LanguageContext';
 import { areAnimationsReduced } from '../services/settingsService';
@@ -71,9 +71,10 @@ export default function ScorePopup({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  let ecartColor = '#27500A';
-  if (ecart > 10 && ecart <= 50) ecartColor = '#9A5A10';
-  else if (ecart > 50) ecartColor = '#B03A1A';
+  // Même lecture que les points : l'écart est rapporté à l'époque.
+  const graded = effectiveEcart(ecart, trueYear);
+  const missed = graded > ERROR_ECART;
+  const ecartColor = missed ? colors.danger : graded > 10 ? colors.warn : colors.success;
 
   const isPerfect = ecart === 0;
 
@@ -116,8 +117,8 @@ export default function ScorePopup({
             </View>
           )}
 
-          <Animated.Text style={[styles.score, compact && styles.scoreCompact, { color: colors.primary, transform: [{ scale: scoreScale }] }]}>
-            +{score} {t('common.points')}
+          <Animated.Text style={[styles.score, compact && styles.scoreCompact, { color: score > 0 ? colors.primary : colors.textDim, transform: [{ scale: scoreScale }] }]}>
+            {score > 0 ? `+${score} ${t('common.points')}` : t('game.noPoints')}
           </Animated.Text>
 
           <Text style={[styles.ecart, { color: ecartColor }]}>
@@ -128,16 +129,21 @@ export default function ScorePopup({
             {guessYear !== null && (
               <View style={[styles.dateExactBox, { backgroundColor: colors.background, borderColor: '#F2994A' }]}>
                 <Text style={[styles.dateExactLabel, { color: colors.textDim }]}>{t('game.yourAnswer').toUpperCase()}</Text>
-                <Text style={[styles.dateExactValue, { color: '#D9782A' }]}>{formatYear(guessYear)}</Text>
+                <Text style={[styles.dateExactValue, { color: colors.warn }]}>{formatYear(guessYear)}</Text>
               </View>
             )}
             <View style={[styles.dateExactBox, { backgroundColor: colors.background, borderColor: '#4CAF50' }]}>
               <Text style={[styles.dateExactLabel, { color: colors.textDim }]}>{t('game.exactAnswer').toUpperCase()}</Text>
-              <Text style={[styles.dateExactValue, { color: '#2E8B3E' }]}>{formatYear(trueYear)}</Text>
+              <Text style={[styles.dateExactValue, { color: colors.success }]}>{formatYear(trueYear)}</Text>
             </View>
           </View>
           {!compact && <Text style={[styles.compareHint, { color: colors.textDim }]}>{t('game.compareHint')}</Text>}
-          {eraTolerance(trueYear) > 1 && ecart > 0 && (
+          {missed && !lifeLost && (
+            <Text style={[styles.compareHint, { color: colors.textDim }]}>
+              {t('game.missedHint', { n: Math.round(ERROR_ECART * eraTolerance(trueYear)) })}
+            </Text>
+          )}
+          {eraTolerance(trueYear) > 1 && ecart > 0 && !missed && (
             <Text style={[styles.compareHint, { color: colors.textDim }]}>
               {t('game.eraTolerance', { n: eraTolerance(trueYear).toLocaleString() })}
             </Text>
@@ -192,15 +198,16 @@ export default function ScorePopup({
               style={[styles.detailsBtn, { borderColor: colors.border, backgroundColor: colors.background }]}
               onPress={onShowDetails}
               activeOpacity={0.7}
+              accessibilityRole="button"
             >
               <View style={styles.pillRow}>
                 <AppIcon name="book-outline" size={16} color={colors.primary} />
-                <Text style={[styles.detailsBtnTxt, { color: colors.primary }]}>{t('game.viewDetails')}</Text>
+                <Text style={[styles.detailsBtnTxt, styles.shrink, { color: colors.primary }]}>{t('game.viewDetails')}</Text>
               </View>
             </TouchableOpacity>
           )}
 
-          <TouchableOpacity style={[styles.nextBtn, { backgroundColor: colors.primary }]} onPress={onNext} activeOpacity={0.85}>
+          <TouchableOpacity style={[styles.nextBtn, { backgroundColor: colors.primaryFill }]} onPress={onNext} activeOpacity={0.85} accessibilityRole="button">
             <Text style={styles.nextBtnTxt}>{ctaLabel}</Text>
           </TouchableOpacity>
         </View>
@@ -245,6 +252,7 @@ const styles = StyleSheet.create({
   detailBadgeMalus:   { backgroundColor: '#FAECE7' },
   detailBadgeTxt: { fontSize: 12, color: '#633806', fontWeight: '500', textAlign: 'center' },
 
+  shrink: { flexShrink: 1, textAlign: 'center' },
   actionBlock: { width: '100%', marginTop: 8, flexDirection: 'row', gap: 10 },
   detailsBtn: {
     flex: 1, borderRadius: 12, borderWidth: 1, paddingVertical: 13, paddingHorizontal: 8,

@@ -100,7 +100,7 @@ export default function TutorialScreen() {
       <ScrollView contentContainerStyle={styles.scroll}>
         {firstRun && (
           <View style={styles.welcome}>
-            <View style={[styles.bubble, { backgroundColor: colors.primary + '14', borderColor: colors.primary }]}>
+            <View style={[styles.bubble, { backgroundColor: colors.primaryFill + '14', borderColor: colors.primary }]}>
               <AppIcon name="hourglass-outline" size={44} color={colors.primary} />
             </View>
             <Text style={[styles.welcomeTitle, { color: colors.text }]}>{t('tutorial.welcomeTitle')}</Text>
@@ -115,7 +115,7 @@ export default function TutorialScreen() {
             <Text style={[styles.progressCount, { color: colors.primary }]}>{doneCount} / {total}</Text>
           </View>
           <View style={[styles.track, { backgroundColor: colors.border }]}>
-            <View style={[styles.fill, { backgroundColor: colors.primary, width: `${Math.round(pct * 100)}%` }]} />
+            <View style={[styles.fill, { backgroundColor: colors.primaryFill, width: `${Math.round(pct * 100)}%` }]} />
           </View>
           {/* Jalons : un segment par chapitre */}
           <View style={styles.milestones}>
@@ -130,7 +130,7 @@ export default function TutorialScreen() {
           </Text>
           {nextChapter ? (
             <TouchableOpacity
-              style={[styles.resumeBtn, { backgroundColor: colors.primary }]}
+              style={[styles.resumeBtn, { backgroundColor: colors.primaryFill }]}
               onPress={() => openChapter(nextChapter)}
               activeOpacity={0.85}
               accessibilityRole="button"
@@ -189,11 +189,11 @@ export default function TutorialScreen() {
         })}
 
         {firstRun ? (
-          <TouchableOpacity onPress={skip} style={styles.linkBtn} activeOpacity={0.7}>
+          <TouchableOpacity onPress={skip} style={styles.linkBtn} activeOpacity={0.7} accessibilityRole="button">
             <Text style={[styles.linkTxt, { color: colors.textDim }]}>{t('tutorial.later')}</Text>
           </TouchableOpacity>
         ) : doneCount > 0 ? (
-          <TouchableOpacity onPress={restart} style={styles.linkBtn} activeOpacity={0.7}>
+          <TouchableOpacity onPress={restart} style={styles.linkBtn} activeOpacity={0.7} accessibilityRole="button">
             <Text style={[styles.linkTxt, { color: colors.textDim }]}>{t('tutorial.restartCta')}</Text>
           </TouchableOpacity>
         ) : null}

@@ -133,7 +133,7 @@ const zh = {
     modeSprint: '冲刺',
     modeSprintSub: '90 秒内最多事件',
     modeDaily: '每日挑战',
-    modeDailySub: '7 个事件，每天更新',
+    modeDailySub: '历史上的今天：7 个事件',
     modeExpert: '专家',
     modeDuel: '本地对决',
     modeTheme: '主题',
@@ -170,6 +170,10 @@ const zh = {
   },
 
   game: {
+    noPoints: '0 分',
+    missedHint: '误差超过 {{n}} 年不得分。',
+    yearMinus: '提前一年',
+    yearPlus: '推后一年',
     score: '分数',
     confirmPlacement: '确认放置',
     confirmTitle: '精细调整',
@@ -271,6 +275,7 @@ const zh = {
   },
 
   pause: {
+    confirmHomeDaily: '返回主页？挑战进度已保存：今晚零点前可从下一张卡片继续。',
     title: '暂停',
     resume: '继续',
     restart: '重新开始',
@@ -416,6 +421,11 @@ const zh = {
   },
 
   encyclopedia: {
+    lockedTitle: '待发现的卡片',
+    lockedHint: '玩过之后即可查看。',
+    playedTimes: '玩过 {{n}} 次',
+    bestGap: '最小误差 {{value}}',
+    searchSeenOnly: '搜索范围为已发现的卡片。',
     title: '百科',
     subtitle: '你所遇到的所有事件',
     counter: '{{seen}} / {{total}} 已发现',
@@ -438,6 +448,11 @@ const zh = {
   },
 
   leaderboard: {
+    reportTitle: '举报该昵称',
+    reportBody: '“{{name}}”含有侮辱或不当内容？它会立即从你的排行榜消失并被举报。',
+    reportCta: '举报',
+    reportDone: '昵称已隐藏并举报',
+    reportA11y: '举报昵称 {{name}}',
     title: '我的纪录',
     subtitle: '每种模式下你的前 10 局最佳成绩',
     tabMarathon: '马拉松',
@@ -474,9 +489,20 @@ const zh = {
   },
 
   settings: {
-    sectionGallery: '画廊',
-    gallerySensitive: '显示敏感图片',
-    gallerySensitiveDesc: '战争、灾难、暴力。默认隐藏。',
+    sectionContent: '内容',
+    resetStatsConfirm: '分数、历史、等级和复习记录将被删除。徽章和战役会保留。',
+    resetBadgesConfirm: '徽章将被删除。分数、等级和战役会保留。',
+    resetAllConfirm: '分数、历史、等级、复习、徽章和战役：全部删除。你的设置会保留。',
+    resetScopePhone: '仅影响本手机，且无法撤销。',
+    resetScopeAccount: '将同时影响本手机和你的在线账号备份，且无法撤销。若只想清空本手机，请退出登录并选择清除本手机。',
+    resetEverywhere: '全部清除',
+    dataResetLater: '本机已清除。恢复网络后将同步在线备份。',
+    hourMinus: '提前一小时',
+    hourPlus: '推后一小时',
+    minuteMinus: '提前五分钟',
+    minutePlus: '推后五分钟',
+    gallerySensitive: '显示敏感内容',
+    gallerySensitiveDesc: '文字：屠杀、袭击、处决。图片：战争、灾难、暴力。默认隐藏，在线对战中始终隐藏。',
     galleryClear: '释放图片占用的空间',
     galleryClearBody: '为离线游戏保存的图片将被删除。下次打开画廊时会重新下载。',
     galleryCleared: '图片已删除',
@@ -516,7 +542,6 @@ const zh = {
     notifDaily: '每日提醒',
     notifDailyTime: '提醒时间',
     dataReset: '重置数据',
-    dataResetConfirm: '清除所有进度？此操作不可逆。',
     dataResetDone: '数据已清除。',
     dataExport: '导出我的分数',
     versionLabel: '版本：{{v}}',
@@ -754,6 +779,12 @@ const zh = {
   },
 
   multiplayer: {
+    defaultPseudo: '玩家',
+    pseudoOffensive: '该昵称不可用。请换一个，其他玩家会看到它。',
+    offlineTitle: '没有网络连接',
+    errOffline: '在线对战需要网络。请检查 Wi-Fi 或移动数据后重试。',
+    offlineBodyPlay: '在线对战需要网络。你可以先用手机里已有的事件离线游玩。',
+    playOffline: '离线游玩',
     title: '在线多人',
     subtitle: '通过房间码与另一位玩家实时对战',
     notConfiguredTitle: '缺少配置',
@@ -815,6 +846,13 @@ const zh = {
     errCreateRetry: '生成房间码失败。请重试。',
     errGeneric: '出错了。请重试。',
     game: {
+      rematch: '再来一局',
+      rematchAccept: '接受再战',
+      rematchWanted: '{{name}} 想再来一局！',
+      recapTitle: '逐张回顾',
+      recapRight: '正确',
+      recapWrong: '错误',
+      recapPassed: '已跳过',
       loading: '正在加载对战…',
       turn: '回合 {{n}} / {{total}}',
       yourTurn: '轮到你了！',
@@ -1032,6 +1070,8 @@ const zh = {
   },
 
   account: {
+    deletePasswordHint: '为了安全，请输入密码。验证通过之前不会删除任何内容。',
+    currentPassword: '密码',
     title: '账号与备份',
     guestTitle: '游客模式',
     guestShort: '进度仅保存在这部手机上',
@@ -1113,6 +1153,8 @@ const zh = {
     profile: '我的',
   },
   play: {
+    dailyResume: '继续今日挑战',
+    dailyResumeSub: '第 {{n}}/{{total}} 张',
     dailyCta: '迎接今日挑战',
     dailyDone: '今日挑战已完成',
     quick: '快速游戏',

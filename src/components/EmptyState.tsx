@@ -44,7 +44,8 @@ export default function EmptyState({
         <TouchableOpacity
           onPress={onCtaPress}
           activeOpacity={0.85}
-          style={[styles.cta, { backgroundColor: accentColor }]}
+          style={[styles.cta, { backgroundColor: accent ?? colors.primaryFill }]}
+          accessibilityRole="button"
         >
           <Text style={styles.ctaTxt}>{ctaLabel}</Text>
         </TouchableOpacity>

@@ -6,7 +6,11 @@ import {
 import { hasPlayedTodayChallenge } from './wikiEventsService';
 import { i18n } from '../i18n';
 
+/** Ancien rappel unique répété chaque jour (avant 1.13) : annulé s'il existe encore. */
 const DAILY_NOTIF_ID = 'daily-challenge-reminder';
+/** Rappels programmés d'avance, un par jour (re-remplis à chaque ouverture de l'app). */
+const REMINDER_DAYS = 30;
+const reminderId = (i: number) => `${DAILY_NOTIF_ID}-${i}`;
 const ANDROID_CHANNEL = 'daily-challenge';
 
 /**
@@ -66,23 +70,30 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
 }
 
 /**
- * (Re)planifie la notification quotidienne en fonction des paramètres utilisateur.
- * - Annule l'éventuelle ancienne planification
- * - Si rappel désactivé → ne replanifie rien
- * - Si rappel activé → planifie une notif quotidienne à l'heure choisie
+ * (Re)programme le rappel du défi du jour.
  *
- * À appeler :
- *  1. au démarrage de l'app
- *  2. à chaque changement de paramètre (toggle rappel ou heure)
- *  3. après que l'utilisateur a joué le défi du jour (rafraîchissement de la prochaine occurrence)
+ * Un rappel par jour, sur les 30 prochains jours, au lieu d'une
+ * répétition sans fin : celui d'aujourd'hui n'est pas programmé si le défi est
+ * déjà fait, et un joueur qui n'ouvre plus l'app finit par ne plus en recevoir.
+ *
+ * À appeler au démarrage, quand le réglage ou l'heure change, et après le défi.
  */
-export async function rescheduleDailyReminder(): Promise<void> {
-  // Toujours annuler l'éventuelle ancienne planification
-  try {
-    await Notifications.cancelScheduledNotificationAsync(DAILY_NOTIF_ID);
-  } catch {
-    // ID inexistant : OK
-  }
+let rescheduling: Promise<void> = Promise.resolve();
+let lastRequest = 0;
+export function rescheduleDailyReminder(): Promise<void> {
+  // L'un après l'autre (deux appels simultanés laisseraient des rappels en double),
+  // et seulement le dernier demandé (l'heure change à chaque appui sur + ou −).
+  const request = ++lastRequest;
+  const run = () => (request === lastRequest ? reschedule() : Promise.resolve());
+  rescheduling = rescheduling.then(run, run);
+  return rescheduling;
+}
+
+async function reschedule(): Promise<void> {
+  const pending = await Notifications.getAllScheduledNotificationsAsync().catch(() => []);
+  await Promise.all(pending
+    .filter((n) => n.identifier.startsWith(DAILY_NOTIF_ID))
+    .map((n) => Notifications.cancelScheduledNotificationAsync(n.identifier).catch(() => {})));
 
   if (!isDailyReminderEnabled()) return;
 
@@ -93,23 +104,25 @@ export async function rescheduleDailyReminder(): Promise<void> {
   await ensureAndroidChannel();
 
   const { hour, minute } = getReminderTime();
-
-  // Déclencheur « DAILY » : seul type de répétition quotidienne accepté sur
-  // Android (l'ancien format { hour, minute, repeats } y est refusé).
-  await Notifications.scheduleNotificationAsync({
-    identifier: DAILY_NOTIF_ID,
-    content: {
-      title: i18n.t('notifications.title'),
-      body: i18n.t('notifications.body'),
-      sound: 'default',
-    },
-    trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DAILY,
-      hour,
-      minute,
-      channelId: ANDROID_CHANNEL,
-    },
-  });
+  const doneToday = await hasPlayedTodayChallenge().catch(() => false);
+  const now = new Date();
+  for (let i = doneToday ? 1 : 0; i < REMINDER_DAYS; i++) {
+    const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, hour, minute, 0);
+    if (date.getTime() <= now.getTime() + 30_000) continue;
+    await Notifications.scheduleNotificationAsync({
+      identifier: reminderId(i),
+      content: {
+        title: i18n.t('notifications.title'),
+        body: i18n.t('notifications.body'),
+        sound: 'default',
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date,
+        channelId: ANDROID_CHANNEL,
+      },
+    });
+  }
 }
 
 /**
@@ -120,29 +133,11 @@ export async function cancelAllNotifications(): Promise<void> {
   await Notifications.cancelAllScheduledNotificationsAsync();
 }
 
-/**
- * Pour debug / écran Réglages : renvoie un résumé lisible de la prochaine notif.
- */
+/** Écran Réglages : résumé lisible du rappel programmé, ou null. */
 export async function getNextNotificationInfo(): Promise<string | null> {
   const all = await Notifications.getAllScheduledNotificationsAsync();
-  const ours = all.find(n => n.identifier === DAILY_NOTIF_ID);
-  if (!ours) return null;
-  const t: any = ours.trigger;
-  if (typeof t?.hour === 'number' && typeof t?.minute === 'number') {
-    const time = `${String(t.hour).padStart(2, '0')}:${String(t.minute).padStart(2, '0')}`;
-    return i18n.t('notifications.everyDayAt', { time });
-  }
-  return i18n.t('notifications.scheduled');
-}
-
-/**
- * Helper : si l'utilisateur vient de jouer le défi du jour, on peut éviter
- * une notif redondante quelques heures plus tard. Comme `repeats: true` ne
- * permet pas un skip d'occurrence sur RN/Expo, on se contente de masquer la
- * notif si le défi est déjà fait au moment où elle est délivrée — pas
- * faisable de manière fiable côté JS, donc on laisse passer. Cette fonction
- * est conservée pour usage futur (Sprint D ou +).
- */
-export async function isTodaysChallengeAlreadyPlayed(): Promise<boolean> {
-  return hasPlayedTodayChallenge();
+  if (!all.some((n) => n.identifier.startsWith(DAILY_NOTIF_ID))) return null;
+  const { hour, minute } = getReminderTime();
+  const time = `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+  return i18n.t('notifications.everyDayAt', { time });
 }

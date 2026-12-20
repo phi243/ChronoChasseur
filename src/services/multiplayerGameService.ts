@@ -10,6 +10,8 @@ import {
 import { getFirebase } from './firebaseClient';
 import { pickMultiplayerEvents, MultiplayerEvent } from './multiplayerEventsService';
 import type { WikiLang } from './wikiEventsService';
+import type { RoomData } from './multiplayerService';
+import { isTrustedUrl } from '../utils/links';
 
 export interface Placement {
   eventIndex: number;
@@ -125,12 +127,22 @@ export async function startGame(code: string, language: string): Promise<void> {
   });
 }
 
+/** Cartes reçues de l'autre joueur : liens et images limités à Wikimedia. */
+function sanitizeEvents(events: MultiplayerEvent[] | undefined): MultiplayerEvent[] {
+  return (events ?? []).map((e) => ({
+    ...e,
+    source: isTrustedUrl(e.source) ? e.source : '',
+    ...(e.image ? { image: { ...e.image, url: isTrustedUrl(e.image.url) ? e.image.url : '' } } : {}),
+  }));
+}
+
 export function subscribeGameState(
   code: string,
   callback: (
     gameState: GameState | null,
     status: string | null,
     race?: { host: RaceState; guest: RaceState },
+    room?: RoomData,
   ) => void,
 ): () => void {
   const fb = getFirebase();
@@ -140,10 +152,12 @@ export function subscribeGameState(
   return onSnapshot(doc(db, 'rooms', code), (snapshot) => {
     if (snapshot.exists()) {
       const data = snapshot.data();
+      const gs = data.gameState as GameState | undefined;
       callback(
-        (data.gameState as GameState) || null,
+        gs ? { ...gs, events: sanitizeEvents(gs.events) } : null,
         (data.status as string) || null,
         { host: (data.raceHost as RaceState) ?? EMPTY_RACE, guest: (data.raceGuest as RaceState) ?? EMPTY_RACE },
+        data as RoomData,
       );
     } else {
       callback(null, null);

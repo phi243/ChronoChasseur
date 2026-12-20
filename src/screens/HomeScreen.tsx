@@ -8,7 +8,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Constants from 'expo-constants';
 import { getBestScore } from '../database/sessions';
 import {
-  countAvailableEvents, countPlayableEvents, ensureEnoughEventsForLang, freshenEvents, hasPlayedTodayChallenge,
+  countAvailableEvents, countPlayableEvents, ensureEnoughEventsForLang, freshenEvents, hasPlayedTodayChallenge, DAILY_CHALLENGE_SIZE,
 } from '../services/wikiEventsService';
 import { useTheme } from '../theme/ThemeContext';
 import { getTotalExperience, getLevel, getTitleKey, getXPForLevel } from '../services/levelService';
@@ -33,8 +33,11 @@ import PlayChoiceModal from '../components/PlayChoiceModal';
 import { launchSolo, launchLocal, launchOnline, onlineDescFor } from '../utils/playLauncher';
 import { ensureImages } from '../services/imageService';
 import { getLanguagePref } from '../services/settingsService';
-import { createRoom, getOrCreatePseudo, multiplayerErrorKey } from '../services/multiplayerService';
+import { createRoom, getOrCreatePseudo } from '../services/multiplayerService';
+import { useOnlineError } from '../components/useOnlineError';
 import { syncNow } from '../services/cloudSyncService';
+import { getDailyProgress } from '../services/dailyProgressService';
+import { flushPendingDailyScore } from '../services/dailyOnlineService';
 import { getEraLabel } from '../constants/game';
 import AppIcon, { IconBadge, type IconName } from '../components/AppIcon';
 import { TutorialTarget, useTutorial, useTutorialScroller } from '../tutorial/TutorialContext';
@@ -64,11 +67,12 @@ const QUICK_SUB: Record<(typeof QUICK_MODES)[number], string> = {
  *   - Profil    : compte, réglages, thème, à propos
  */
 export default function HomeScreen() {
-  const { colors, theme, toggleTheme } = useTheme();
+  const { colors, theme, toggleTheme, accent } = useTheme();
   const navigation = useNavigation<Nav>();
   const t = useT();
   const dialog = useDialog();
   const { language } = useLanguage();
+  const showOnlineError = useOnlineError();
   const { launch } = useStageLauncher();
   const { width } = useWindowDimensions();
 
@@ -77,6 +81,8 @@ export default function HomeScreen() {
   const [playableCount, setPlayableCount] = useState(0);
   const [bestScores, setBestScores] = useState<Record<string, number>>({});
   const [dailyDone, setDailyDone] = useState(false);
+  /** Défi du jour commencé : nombre de cartes déjà jouées (0 = pas commencé). */
+  const [dailyPlayed, setDailyPlayed] = useState(0);
   const [xp, setXp] = useState(0);
   const [dueCount, setDueCount] = useState(0);
   const [encyclopedia, setEncyclopedia] = useState<{ seen: number; total: number }>({ seen: 0, total: 0 });
@@ -137,6 +143,9 @@ export default function HomeScreen() {
     for (const m of [...QUICK_MODES, 'img_epoque', 'img_quiz']) scores[m] = await getBestScore(m);
     setBestScores(scores);
     setDailyDone(await hasPlayedTodayChallenge());
+    setDailyPlayed((await getDailyProgress(lang).catch(() => null))?.played ?? 0);
+    // Score du jour resté en attente faute de réseau.
+    void flushPendingDailyScore();
     setXp(await getTotalExperience());
     setDueCount(await countDueEvents());
     try { setEncyclopedia(await getEncyclopediaProgress(lang)); } catch {}
@@ -202,8 +211,8 @@ export default function HomeScreen() {
       const pseudo = await getOrCreatePseudo();
       const res = await createRoom(pseudo, getLanguagePref(), mode, {});
       navigation.navigate('MultijoueurLobby', { code: res.code, role: 'host' });
-    } catch (err: any) {
-      dialog.show({ title: t('common.error'), message: t(multiplayerErrorKey(err?.message)) });
+    } catch (err) {
+      showOnlineError(err, () => navigation.navigate('ImageJeu', { mode, players: 1 }));
     }
   };
 
@@ -267,13 +276,14 @@ export default function HomeScreen() {
     try {
       await launchOnline(navigation, customGame);
       setCustomPlayAll(false);
-    } catch (err: any) {
-      dialog.show({ title: t('common.error'), message: t(multiplayerErrorKey(err?.message)) });
+    } catch (err) {
+      setCustomPlayAll(false);
+      showOnlineError(err, () => launchSolo(navigation, customGame));
     }
   };
   const friendsOptions: SheetOption[] = [
     { key: 'duel', icon: 'phone-portrait-outline', color: MODE_INFO.duel.color, title: t('play.friendsLocal'), desc: t('modes.duel.desc'), step: true, onPress: () => setSheet('duo') },
-    { key: 'online', icon: 'globe-outline', color: '#A04D1F', title: t('play.friendsOnline'), desc: t('home.multiplayerSub'), onPress: () => navigation.navigate('MultijoueurAccueil') },
+    { key: 'online', icon: 'globe-outline', color: '#A95121', title: t('play.friendsOnline'), desc: t('home.multiplayerSub'), onPress: () => navigation.navigate('MultijoueurAccueil') },
   ];
 
   // Duel sur ce téléphone : choix du mode.
@@ -375,10 +385,14 @@ export default function HomeScreen() {
               {t('modes.daily.name').toUpperCase()} · {dayLabel}
             </Text>
             <Text style={[styles.dailyTitle, { color: dailyDone ? colors.text : '#fff' }]}>
-              {dailyDone ? t('play.dailyDone') : t('play.dailyCta')}
+              {dailyDone ? t('play.dailyDone') : dailyPlayed > 0 ? t('play.dailyResume') : t('play.dailyCta')}
             </Text>
             <Text style={[styles.dailySub, { color: dailyDone ? colors.textDim : 'rgba(255,255,255,0.9)' }]}>
-              {dailyDone ? t('home.dailyAlreadyPlayed') : t('home.modeDailySub')}
+              {dailyDone
+                ? t('home.dailyAlreadyPlayed')
+                : dailyPlayed > 0
+                  ? t('play.dailyResumeSub', { n: Math.min(dailyPlayed + 1, DAILY_CHALLENGE_SIZE), total: DAILY_CHALLENGE_SIZE })
+                  : t('home.modeDailySub')}
             </Text>
           </View>
           {!dailyDone && <AppIcon name="arrow-forward" size={22} color="#fff" />}
@@ -403,7 +417,7 @@ export default function HomeScreen() {
               <View key={c.key} style={[styles.sealDot, { backgroundColor: i < campaign.seals ? c.color : colors.border }]} />
             ))}
           </View>
-          <TouchableOpacity style={[styles.campaignBtn, { backgroundColor: campaignColor }]} onPress={continueCampaign} activeOpacity={0.85}>
+          <TouchableOpacity style={[styles.campaignBtn, { backgroundColor: campaignColor }]} onPress={continueCampaign} activeOpacity={0.85} accessibilityRole="button">
             <Text style={styles.campaignBtnTxt} numberOfLines={1}>
               {campaign.next
                 ? (campaign.stars === 0 ? t('campaign.begin') : t('campaign.continueAt', { era: getEraLabel(campaign.next.chapter), stage: t(`campaign.kinds.${campaign.next.kind}.name`) }))
@@ -412,7 +426,7 @@ export default function HomeScreen() {
             <AppIcon name="arrow-forward" size={18} color="#fff" />
           </TouchableOpacity>
           {campaign.expedition && (
-            <Text style={[styles.expHint, { color: nextCh?.color ?? colors.textDim }]}>
+            <Text style={[styles.expHint, { color: nextCh ? accent(nextCh.color) : colors.textDim }]}>
               {t('campaign.expeditionHint', { era: getEraLabel(weeklyExpedition().chapter.key) })}
             </Text>
           )}
@@ -433,11 +447,11 @@ export default function HomeScreen() {
                 activeOpacity={0.75}
                 accessibilityRole="button"
               >
-                <AppIcon name={info.icon} size={22} color={info.color} />
+                <AppIcon name={info.icon} size={22} color={accent(info.color)} />
                 <Text style={[styles.quickTitle, { color: colors.text }]} numberOfLines={1}>{t(info.labelKey)}</Text>
                 <Text style={[styles.quickSub, { color: colors.textDim }]} numberOfLines={3}>{t(QUICK_SUB[k])}</Text>
                 {bestScores[k] > 0 && (
-                  <Text style={[styles.best, { color: info.color }]}>{t('home.bestScore', { n: bestScores[k].toLocaleString() })}</Text>
+                  <Text style={[styles.best, { color: accent(info.color) }]}>{t('home.bestScore', { n: bestScores[k].toLocaleString() })}</Text>
                 )}
               </TouchableOpacity>
             );
@@ -482,7 +496,7 @@ export default function HomeScreen() {
                 <Text style={[styles.campaignTitle, { color: colors.text, fontSize: 17 }]}>{t(info.labelKey)}</Text>
                 <Text style={[styles.rowSub, { color: colors.textDim }]}>{m.sub}</Text>
                 {bestScores[m.key] > 0 && (
-                  <Text style={[styles.best, { color: info.color, marginTop: 4 }]}>{t('home.bestScore', { n: bestScores[m.key].toLocaleString() })}</Text>
+                  <Text style={[styles.best, { color: accent(info.color), marginTop: 4 }]}>{t('home.bestScore', { n: bestScores[m.key].toLocaleString() })}</Text>
                 )}
               </View>
               <AppIcon name="chevron-forward" size={18} color={colors.textDim} />
@@ -497,7 +511,7 @@ export default function HomeScreen() {
   const galleryOptions: SheetOption[] = imgMode ? [
     { key: 'solo', icon: 'person-outline', color: MODE_INFO[imgMode].color, title: t('gallery.playSolo'), desc: t('gallery.playSoloDesc'), onPress: () => navigation.navigate('ImageJeu', { mode: imgMode, players: 1 }) },
     { key: 'duo', icon: 'phone-portrait-outline', color: MODE_INFO.duel.color, title: t('play.friendsLocal'), desc: t('gallery.playDuoDesc'), onPress: () => navigation.navigate('ImageJeu', { mode: imgMode, players: 2 }) },
-    { key: 'online', icon: 'globe-outline', color: '#A04D1F', title: t('play.friendsOnline'), desc: t('gallery.playOnlineDesc'), onPress: () => { playImagesOnline(imgMode); } },
+    { key: 'online', icon: 'globe-outline', color: '#A95121', title: t('play.friendsOnline'), desc: t('gallery.playOnlineDesc'), onPress: () => { playImagesOnline(imgMode); } },
   ] : [];
 
   const renderLearn = () => (
@@ -680,7 +694,7 @@ export default function HomeScreen() {
             >
               <View>
                 <AppIcon name={active ? tb.iconActive : tb.icon} size={24} color={active ? colors.primary : colors.textDim} />
-                {tb.dot && <View style={[styles.tabDot, { backgroundColor: '#D85A30', borderColor: colors.surface }]} />}
+                {tb.dot && <View style={[styles.tabDot, { backgroundColor: '#C64E25', borderColor: colors.surface }]} />}
                 {!!tb.badge && tb.badge > 0 && (
                   <View style={[styles.tabBadge, { backgroundColor: MODE_INFO.revision.color, borderColor: colors.surface }]}>
                     <Text style={styles.tabBadgeTxt}>{tb.badge > 99 ? '99+' : tb.badge}</Text>

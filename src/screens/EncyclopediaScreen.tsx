@@ -1,13 +1,16 @@
-import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useState, useCallback } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   View, Text, StyleSheet, FlatList, TextInput, TouchableOpacity, ScrollView,
   SafeAreaView, StatusBar, ActivityIndicator,
 } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
-import { ERAS, CATEGORIES } from '../constants/game';
+import { ERAS, getCategoryColor, getCategoryLabel, getEraLabel } from '../constants/game';
+import { formatYearSpan } from '../utils/scoring';
+import AppIcon from '../components/AppIcon';
 import {
-  listEncyclopediaEvents,
-  getEncyclopediaSummary,
+  loadEncyclopedia,
+  filterEncyclopedia,
   listAvailableCountries,
   EncyclopediaEvent,
   EncyclopediaSummary,
@@ -30,31 +33,16 @@ import type { WikiLang } from '../services/wikiEventsService';
 
 type FilterMode = 'era' | 'country';
 
-const ERA_LABEL_KEY: Record<string, string> = {
-  prehistoire: 'eras.prehistory',
-  antiquite: 'eras.antiquity',
-  moyenage: 'eras.middleAges',
-  renaissance: 'eras.renaissance',
-  lumieres: 'eras.enlightenment',
-  xix: 'eras.nineteenth',
-  xx: 'eras.twentieth',
-  xxi: 'eras.twentyFirst',
-};
-
-function getCategoryColor(key: string): string {
-  return CATEGORIES.find((c) => c.key === key)?.color ?? '#8A8A8A';
-}
-
 export default function EncyclopediaScreen() {
-  const { colors, theme } = useTheme();
+  const { colors, theme, accent } = useTheme();
   const t = useT();
   const dialog = useDialog();
   const { language } = useLanguage();
   const lang = language as WikiLang;
 
-  const [events, setEvents] = useState<EncyclopediaEvent[]>([]);
+  /** Toutes les fiches (null : première lecture en cours). */
+  const [allEvents, setAllEvents] = useState<EncyclopediaEvent[] | null>(null);
   const [summary, setSummary] = useState<EncyclopediaSummary | null>(null);
-  const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
 
   const [search, setSearch] = useState('');
@@ -74,38 +62,30 @@ export default function EncyclopediaScreen() {
   const ERA_FILTERS = useMemo(
     () => [
       { key: 'all', label: t('encyclopedia.chipsAll') },
-      ...ERAS.map((e) => ({ key: e.key, label: t(ERA_LABEL_KEY[e.key] ?? '') || e.label })),
+      ...ERAS.map((e) => ({ key: e.key, label: getEraLabel(e.key) })),
     ],
     [language]
   );
 
+  // Une seule lecture à l'ouverture (et après un téléchargement) ; les filtres
+  // et la recherche s'appliquent ensuite en mémoire, sans attente.
   const refresh = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [evts, sum] = await Promise.all([
-        listEncyclopediaEvents({
-          eraKey: filterMode === 'era' && eraFilter !== 'all' ? eraFilter : undefined,
-          countryKey: filterMode === 'country' && countryFilter !== 'all' ? countryFilter : undefined,
-          search: search || undefined,
-          seenOnly,
-          lang,
-        }),
-        getEncyclopediaSummary(lang),
-      ]);
-      setEvents(evts);
-      setSummary(sum);
-    } finally {
-      setLoading(false);
-    }
-  }, [filterMode, eraFilter, countryFilter, search, seenOnly, lang]);
+    const data = await loadEncyclopedia(lang);
+    setAllEvents(data.events);
+    setSummary(data.summary);
+  }, [lang]);
+  useFocusEffect(useCallback(() => {
+    refresh().catch(() => { setAllEvents((cur) => cur ?? []); });
+  }, [refresh]));
 
-  useEffect(() => { refresh(); }, [filterMode, eraFilter, countryFilter, seenOnly, lang]);
-
-  // Recherche : debounce 300 ms
-  useEffect(() => {
-    const dt = setTimeout(() => { refresh(); }, 300);
-    return () => clearTimeout(dt);
-  }, [search]);
+  const loading = allEvents === null;
+  const query = useDeferredValue(search);
+  const events = useMemo(() => filterEncyclopedia(allEvents ?? [], {
+    eraKey: filterMode === 'era' && eraFilter !== 'all' ? eraFilter : undefined,
+    countryKey: filterMode === 'country' && countryFilter !== 'all' ? countryFilter : undefined,
+    search: query,
+    seenOnly,
+  }), [allEvents, filterMode, eraFilter, countryFilter, query, seenOnly]);
 
   const handleLoadMore = async () => {
     if (loadingMore) return;
@@ -166,19 +146,40 @@ export default function EncyclopediaScreen() {
   })();
 
   const renderItem = ({ item }: { item: EncyclopediaEvent }) => {
-    const catColor = getCategoryColor(item.category);
-    const yearsText = item.bestEcart === 1
-      ? `1 ${t('common.yearShort')}`
-      : `${item.bestEcart} ${t('common.yearShortPlural')}`;
+    const catColor = accent(getCategoryColor(item.category));
+    const category = getCategoryLabel(item.category);
+    // Jamais jouée : rien qui donne la réponse (elle peut tomber dans une partie).
+    if (!item.seen) {
+      return (
+        <View
+          style={[styles.row, { backgroundColor: colors.surface, borderColor: colors.border, borderStyle: 'dashed' }]}
+          accessible
+          accessibilityLabel={`${t('encyclopedia.lockedTitle')}. ${category}. ${t('encyclopedia.lockedHint')}`}
+        >
+          <View style={[styles.yearPill, { borderColor: colors.border }]}>
+            <AppIcon name="lock-closed" size={14} color={colors.textDim} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, { color: colors.textDim }]}>{t('encyclopedia.lockedTitle')}</Text>
+            <Text style={[styles.sub, { color: colors.textDim }]} numberOfLines={1}>
+              {item.era ? `${getEraLabel(item.era)} · ` : ''}{category}
+            </Text>
+          </View>
+        </View>
+      );
+    }
+    // Vue seulement en « Avant ou après » ou dans une frise : pas d'écart en années.
+    const best = item.bestEcart === null
+      ? ''
+      : item.bestEcart === 0
+        ? ` · ${t('eventDetail.exact')}`
+        : ` · ${t('encyclopedia.bestGap', { value: formatYearSpan(item.bestEcart) })}`;
     return (
       <TouchableOpacity
-        style={[styles.row, {
-          backgroundColor: colors.surface,
-          borderColor: colors.border,
-          opacity: item.seen ? 1 : 0.55,
-        }]}
+        style={[styles.row, { backgroundColor: colors.surface, borderColor: colors.border }]}
         onPress={() => setSelected(item)}
         activeOpacity={0.75}
+        accessibilityRole="button"
       >
         <View style={[styles.yearPill, { backgroundColor: catColor + '22', borderColor: catColor }]}>
           <Text style={[styles.yearTxt, { color: catColor }]} numberOfLines={1}>
@@ -191,13 +192,11 @@ export default function EncyclopediaScreen() {
             {item.title}
           </Text>
           <Text style={[styles.sub, { color: colors.textDim }]} numberOfLines={1}>
-            {item.seen
-              ? `${t('encyclopedia.seenLabel')} · ${item.timesPlayed}× · ${yearsText}`
-              : t('badges.locked')}
+            {t('encyclopedia.playedTimes', { n: item.timesPlayed })}{best}
           </Text>
         </View>
 
-        <Text style={[styles.chev, { color: colors.textDim }]}>›</Text>
+        <AppIcon name="chevron-forward" size={18} color={colors.textDim} />
       </TouchableOpacity>
     );
   };
@@ -212,10 +211,10 @@ export default function EncyclopediaScreen() {
 
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <Text style={[styles.headerCount, { color: colors.text }]}>
-          {t('encyclopedia.counter', { seen: seenCount.toLocaleString(), total: totalCount.toLocaleString() })}
+          {loading ? t('common.loading') : t('encyclopedia.counter', { seen: seenCount.toLocaleString(), total: totalCount.toLocaleString() })}
         </Text>
         <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
-          <View style={[styles.progressFill, { backgroundColor: colors.primary, width: `${progressPct}%` }]} />
+          <View style={[styles.progressFill, { backgroundColor: colors.primaryFill, width: `${progressPct}%` }]} />
         </View>
         <Text style={[styles.headerSub, { color: colors.textDim }]}>
           {t('encyclopedia.growthHint')}
@@ -240,6 +239,7 @@ export default function EncyclopediaScreen() {
             borderColor: colors.border,
           }]}
           placeholder={t('encyclopedia.searchPlaceholder')}
+          accessibilityLabel={t('encyclopedia.searchPlaceholder')}
           placeholderTextColor={colors.textDim}
           value={search}
           onChangeText={setSearch}
@@ -247,11 +247,12 @@ export default function EncyclopediaScreen() {
         />
         <TouchableOpacity
           style={[styles.toggleSeen, {
-            backgroundColor: seenOnly ? colors.primary : colors.surface,
+            backgroundColor: seenOnly ? colors.primaryFill : colors.surface,
             borderColor: seenOnly ? colors.primary : colors.border,
           }]}
           onPress={() => setSeenOnly((v) => !v)}
           activeOpacity={0.75}
+          accessibilityRole="button"
         >
           <Text style={{ color: seenOnly ? '#fff' : colors.textDim, fontWeight: '700', fontSize: 11 }}>
             {seenOnly ? `✓ ${t('encyclopedia.seenLabel')}` : t('encyclopedia.chipsAll')}
@@ -262,10 +263,11 @@ export default function EncyclopediaScreen() {
       <View style={styles.toggleRow}>
         <TouchableOpacity
           style={[styles.toggleBtn, {
-            backgroundColor: filterMode === 'era' ? colors.primary : colors.surface,
+            backgroundColor: filterMode === 'era' ? colors.primaryFill : colors.surface,
             borderColor: filterMode === 'era' ? colors.primary : colors.border,
           }]}
           onPress={() => setFilterMode('era')}
+          accessibilityRole="button"
         >
           <Text style={{ color: filterMode === 'era' ? '#fff' : colors.text, fontWeight: '700', fontSize: 12 }}>
             {t('encyclopedia.toggleByEra')}
@@ -273,10 +275,11 @@ export default function EncyclopediaScreen() {
         </TouchableOpacity>
         <TouchableOpacity
           style={[styles.toggleBtn, {
-            backgroundColor: filterMode === 'country' ? colors.primary : colors.surface,
+            backgroundColor: filterMode === 'country' ? colors.primaryFill : colors.surface,
             borderColor: filterMode === 'country' ? colors.primary : colors.border,
           }]}
           onPress={() => setFilterMode('country')}
+          accessibilityRole="button"
         >
           <Text style={{ color: filterMode === 'country' ? '#fff' : colors.text, fontWeight: '700', fontSize: 12 }}>
             {t('encyclopedia.toggleByCountry')}
@@ -296,11 +299,13 @@ export default function EncyclopediaScreen() {
               <TouchableOpacity
                 key={item.key}
                 style={[styles.chip, {
-                  backgroundColor: active ? colors.primary : colors.surface,
+                  backgroundColor: active ? colors.primaryFill : colors.surface,
                   borderColor: active ? colors.primary : colors.border,
                 }]}
                 onPress={() => setActiveKey(item.key)}
                 activeOpacity={0.75}
+                accessibilityRole="button"
+                accessibilityState={{ selected: !!active }}
               >
                 <Text
                   numberOfLines={1}
@@ -324,6 +329,7 @@ export default function EncyclopediaScreen() {
           onPress={handleLoadMore}
           disabled={loadingMore}
           activeOpacity={0.75}
+          accessibilityRole="button"
         >
           {loadingMore ? (
             <ActivityIndicator size="small" color={colors.primary} />
@@ -344,7 +350,7 @@ export default function EncyclopediaScreen() {
         <View style={styles.loader}>
           <Text style={{ color: colors.textDim, textAlign: 'center', paddingHorizontal: 32 }}>
             {search
-              ? t('encyclopedia.noResultsFor', { q: search })
+              ? `${t('encyclopedia.noResultsFor', { q: search })} ${t('encyclopedia.searchSeenOnly')}`
               : t('encyclopedia.noResults')}
           </Text>
         </View>
@@ -371,7 +377,7 @@ export default function EncyclopediaScreen() {
           source: selected.source_url,
           _source: selected.source,
         } : null}
-        ecart={selected?.bestEcart ?? 0}
+        ecart={selected?.bestEcart ?? null}
         onClose={() => setSelected(null)}
       />
     </SafeAreaView>
@@ -419,7 +425,6 @@ const styles = StyleSheet.create({
   yearTxt: { fontSize: 11, fontWeight: '700' },
   title: { fontSize: 14, fontWeight: '600', marginBottom: 2 },
   sub: { fontSize: 11 },
-  chev: { fontSize: 22, marginLeft: 4 },
 
   loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
 });

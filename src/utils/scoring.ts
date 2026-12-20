@@ -2,15 +2,15 @@ import { i18n } from '../i18n';
 
 /**
  * Calcul du score à partir de l'écart en années (barème par paliers).
- * Plage : 50 → 1000 pts.
+ * Au-delà de 100 ans (au barème), la réponse est fausse : aucun point.
  */
 export function calculateScore(ecart: number): number {
   if (ecart <= 1)   return 1000;
   if (ecart <= 5)   return 850;
   if (ecart <= 15)  return 650;
   if (ecart <= 40)  return 400;
-  if (ecart <= 100) return 200;
-  return 50;
+  if (ecart <= ERROR_ECART) return 200;
+  return 0;
 }
 
 /**
@@ -97,10 +97,11 @@ export function applySpeedBonus(score: number, elapsedSec: number): number {
   return score;
 }
 
+/** Couleur du trait entre la réponse et la bonne date (la frise est toujours sur fond sombre). */
 export function getScoreColor(ecart: number): string {
-  if (ecart <= 10) return '#27500A';
-  if (ecart <= 50) return '#633806';
-  return '#712B13';
+  if (ecart <= 10) return '#7BD88F';
+  if (ecart <= ERROR_ECART) return '#F2B441';
+  return '#FF8A6B';
 }
 
 /** Appréciation traduite du placement selon l'écart. */

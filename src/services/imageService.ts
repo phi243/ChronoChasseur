@@ -35,10 +35,11 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { getDatabase } from '../database/init';
 import { END_YEAR, ERAS } from '../constants/game';
 import {
-  USER_AGENT, feedUrl, mapCategory, pickMainPage, cleanText, isDateLikeTitle, isWikipediaReachable, withTimeout,
+  USER_AGENT, feedUrl, mapCategory, pickMainPage, cleanText, isDateLikeTitle, isWikipediaReachable,
   type WikiLang,
 } from './wikiEventsService';
 import { showsSensitiveImages } from './settingsService';
+import { withTimeout } from '../utils/async';
 
 /** Images jamais jouées gardées prêtes hors connexion. */
 export const READY_TARGET = 60;
@@ -79,7 +80,7 @@ const SPOILER_NAME_RE = /(^|[\s_\-(])(map|maps|carte|karte|mapa|harita|flag|drap
 const SPOILER_CAT_RE = /\b(maps?|flags?|logos?|coats of arms|posters?|documents?|texts?|inscriptions?|signs?|charts?|diagrams?|stamps?|coins?|banknotes?|plaques?|newspapers?|front pages?|book covers?|title pages?|manuscripts?|letters?|signatures?|calendars?|timelines?|screenshots?|infographics?|heraldry|seals?)\b/i;
 
 /** Sujets sensibles (multilingue) : guerres, attentats, catastrophes, violences. */
-const SENSITIVE_RE = /(massacre|g[ée]nocid|holocaust|shoah|attentat|terroris|bombard|bombing|bombalama|ex[ée]cut|ejecuci|idam|pendaison|hanged|ahorcad|assassin|asesin|suikast|meurtre|murder|cinayet|tu[ée]e?s\b|killed|muertos|[öo]ld[üu]r|morts?\b|dead\b|victim|v[ií]ctima|kurban|cadavre|corpse|cad[áa]ver|ceset|concentration|toplama kamp|lynch|tortur|guerre|\bwar\b|guerra|sava[sş]|bataille|battle|batalla|muharebe|naufrage|shipwreck|naufragio|s[ée]isme|earthquake|terremoto|deprem|tsunami|explosion|explosi[oó]n|patlama|incendie|incendio|yang[ıi]n|[ée]meute|riot|epidemi|pand[ée]mi|famine|hambruna|k[ıi]tl[ıi]k|屠杀|恐怖|爆炸|处决|暗杀|战争|战役|地震|海啸|空难|遇难|死亡|饥荒)/i;
+const SENSITIVE_RE = /(massacre|g[ée]nocid|holocaust|shoah|attentat|terroris|bombard|bombing|bombalama|ex[ée]cut|ejecuci|idam|pendaison|hanged|ahorcad|assassin|asesin|suikast|meurtre|murder|cinayet|tu[ée]e?s\b|abattu|abatido|derrib|vurul|shot down|gunned|killed|muertos|[öo]ld[üu]r|morts?\b|dead\b|victim|v[ií]ctima|kurban|cadavre|corpse|cad[áa]ver|ceset|concentration|toplama kamp|lynch|tortur|guerre|\bwar\b|guerra|sava[sş]|bataille|battle|batalla|muharebe|naufrage|shipwreck|naufragio|s[ée]isme|earthquake|terremoto|deprem|tsunami|explosion|explosi[oó]n|patlama|incendie|incendio|yang[ıi]n|[ée]meute|riot|epidemi|pand[ée]mi|famine|hambruna|k[ıi]tl[ıi]k|屠杀|恐怖|爆炸|处决|暗杀|战争|战役|地震|海啸|空难|遇难|死亡|饥荒|击落|擊落)/i;
 const SENSITIVE_CAT_RE = /(corpses|dead bodies|victims|executions|massacres?|war crimes|atrocities|bombings?|terrorism|genocide|holocaust|concentration camps?|disasters?|shipwrecks?|casualties|injured|wounded|battles?|wars?\b)/i;
 
 // ===== Outils =====
@@ -115,8 +116,9 @@ async function ensureDir(): Promise<void> {
   } catch {}
 }
 
-function sensitiveClause(): string {
-  return showsSensitiveImages() ? '' : 'AND sensitive = 0';
+/** `safeOnly` : partie en ligne, images sensibles toujours écartées (l'adversaire n'a rien choisi). */
+function sensitiveClause(safeOnly = false): string {
+  return showsSensitiveImages() && !safeOnly ? '' : 'AND sensitive = 0';
 }
 
 // ===== Récupération des images (flux + Commons) =====
@@ -493,11 +495,13 @@ function rowToCard(r: any): GalleryCard {
  * connues, en commençant par celles qui ne sont pas téléchargées (la réserve
  * hors connexion reste intacte) ; sinon uniquement les fichiers présents.
  */
-export async function drawImageCards(lang: WikiLang, count: number, online = false): Promise<GalleryCard[]> {
+export async function drawImageCards(
+  lang: WikiLang, count: number, online = false, safeOnly = false,
+): Promise<GalleryCard[]> {
   const db = await getDatabase();
   const rows = await db.getAllAsync<any>(
     `SELECT * FROM image_cards
-      WHERE lang = ? ${online ? '' : 'AND local_path IS NOT NULL'} ${sensitiveClause()}
+      WHERE lang = ? ${online ? '' : 'AND local_path IS NOT NULL'} ${sensitiveClause(safeOnly)}
       ORDER BY played_count ASC, (local_path IS NULL) ${online ? 'DESC' : 'ASC'}, RANDOM() LIMIT ?`,
     [lang, count * 3],
   );
@@ -556,13 +560,13 @@ async function cacheLiveImages(cards: GalleryCard[]): Promise<GalleryCard[]> {
  * (on attend seulement s'il ne reste presque plus de fiches neuves).
  * Hors connexion : la réserve téléchargée.
  */
-export async function drawImagesForPlay(lang: WikiLang, count: number): Promise<GalleryCard[]> {
+export async function drawImagesForPlay(lang: WikiLang, count: number, safeOnly = false): Promise<GalleryCard[]> {
   const online = await isWikipediaReachable(lang);
   if (online) {
     const explore = collectCards(lang, 3).catch(() => 0);
     if ((await countFreshRemote(lang)) < count * 2) await withTimeout(explore, 8000, 0);
   }
-  const cards = await drawImageCards(lang, count, online);
+  const cards = await drawImageCards(lang, count, online, safeOnly);
   return online ? withTimeout(cacheLiveImages(cards), 15000, cards) : cards;
 }
 

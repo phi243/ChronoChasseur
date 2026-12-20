@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { i18n, setLanguage as applyLanguage, LangCode, SUPPORTED_LANGUAGES } from './index';
 import { getLanguagePref, setLanguagePref, onSettingsReloaded } from '../services/settingsService';
+import { seedDatabase } from '../database/seed';
 
 interface LanguageContextValue {
   language: LangCode;
@@ -41,6 +42,9 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     setLanguageState(code);
     setBumpKey((k) => k + 1);
   }), []);
+
+  // Les fiches livrées avec l'app suivent la langue (sans effet si elles y sont déjà).
+  useEffect(() => { seedDatabase(language).catch(() => {}); }, [language]);
 
   const value = useMemo<LanguageContextValue>(
     () => ({ language, setLanguage, availableLanguages: SUPPORTED_LANGUAGES, bumpKey }),

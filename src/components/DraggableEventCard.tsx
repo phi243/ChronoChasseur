@@ -6,6 +6,7 @@ import {
 import { useTheme } from '../theme/ThemeContext';
 import { getCategoryLabel, getCategoryColor } from '../constants/game';
 import { maskYearHints } from '../utils/spoiler';
+import { bodyWithoutTitle } from '../utils/headline';
 import { useT } from '../i18n/LanguageContext';
 import AppIcon from './AppIcon';
 
@@ -40,15 +41,22 @@ interface Props {
   showCategory?: boolean;
   /** false pour afficher le texte sans masque (jamais pendant une partie). */
   maskDates?: boolean;
+  /** Consigne « glisse la carte » sur la carte (inutile si elle est déjà affichée à côté). */
+  showHint?: boolean;
+  /** Carte rappelée pendant le réglage de l'année : fixe, texte plus court. */
+  resting?: boolean;
 }
 
 /** Au-delà de ce seuil (px), un mouvement devient un glisser. */
 const DRAG_SLOP = 6;
+/** Interligne de la description (style `desc`). */
+const DESC_LINE_HEIGHT = 19;
 
 export default function DraggableEventCard({
   event, onDrop, onDragMove, disabled, showCategory = true, maskDates = true,
+  showHint = true, resting = false,
 }: Props) {
-  const { colors } = useTheme();
+  const { colors, accent } = useTheme();
   const t = useT();
   const { height: rawHeight, fontScale } = useWindowDimensions();
   // Hauteur « utile » : un grand texte système compte comme un écran plus petit.
@@ -56,10 +64,11 @@ export default function DraggableEventCard({
   const pan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   const [isDragging, setIsDragging] = useState(false);
   const [readerOpen, setReaderOpen] = useState(false);
-  const [truncated, setTruncated] = useState(false);
+  /** Hauteur réelle du texte entier, mesurée hors champ (fiable avec un grand texte système). */
+  const [fullHeight, setFullHeight] = useState(0);
 
   // Nombre de lignes de description selon la hauteur d'écran (petit téléphone → moins).
-  const descLines = windowHeight < 700 ? 2 : windowHeight < 800 ? 3 : 5;
+  const descLines = resting ? 2 : windowHeight < 700 ? 2 : windowHeight < 800 ? 3 : 5;
 
   // Refs synchronisées sur les props (le PanResponder est créé une seule fois).
   const disabledRef = useRef<boolean>(!!disabled);
@@ -75,7 +84,6 @@ export default function DraggableEventCard({
     pan.setValue({ x: 0, y: 0 });
     setIsDragging(false);
     setReaderOpen(false);
-    setTruncated(false);
   }, [event.title, event.year, pan]);
 
   const springBack = () => {
@@ -112,16 +120,25 @@ export default function DraggableEventCard({
   ).current;
 
   const catLabel = getCategoryLabel(event.category);
-  const catColor = getCategoryColor(event.category);
+  const baseCatColor = getCategoryColor(event.category);
+  const catColor = accent(baseCatColor);
 
   const title = useMemo(
     () => (maskDates ? maskYearHints(event.title, event.year) : event.title),
     [event.title, event.year, maskDates],
   );
   const desc = useMemo(
-    () => (maskDates ? maskYearHints(event.desc ?? '', event.year) : event.desc ?? ''),
-    [event.desc, event.year, maskDates],
+    () => {
+      const body = bodyWithoutTitle(event.title, event.desc ?? '');
+      return maskDates ? maskYearHints(body, event.year) : body;
+    },
+    [event.title, event.desc, event.year, maskDates],
   );
+
+  // Sur la carte : pas de ligne vide entre les paragraphes ; carte au repos, la première phrase suffit.
+  const cardText = resting ? desc.split('\n\n')[0] : desc.replace(/\n{2,}/g, '\n');
+  const truncated = fullHeight > descLines * DESC_LINE_HEIGHT * Math.max(1, fontScale) + 2
+    || cardText.length < desc.length - 4;
 
   return (
     <>
@@ -139,11 +156,9 @@ export default function DraggableEventCard({
             zIndex: isDragging ? 50 : 1,
           },
         ]}
-        accessibilityRole="adjustable"
-        accessibilityHint={t('game.cardDrag')}
       >
-        <View style={[styles.handleBar, { backgroundColor: isDragging ? colors.primary : colors.border }]} />
-        <View style={styles.hintRow}>
+        {!resting && <View style={[styles.handleBar, { backgroundColor: isDragging ? colors.primaryFill : colors.border }]} />}
+        {!resting && (showHint || isDragging) && <View style={styles.hintRow}>
           <AppIcon
             name={isDragging ? 'arrow-up' : 'hand-left-outline'}
             size={12}
@@ -152,7 +167,7 @@ export default function DraggableEventCard({
           <Text style={[styles.dragHint, { color: isDragging ? colors.primary : colors.textDim }]}>
             {isDragging ? t('game.cardRelease') : t('game.cardDrag')}
           </Text>
-        </View>
+        </View>}
 
         {showCategory && (
           <View style={[styles.catPill, { backgroundColor: catColor + '22', borderColor: catColor }]}>
@@ -160,7 +175,7 @@ export default function DraggableEventCard({
           </View>
         )}
 
-        <Text style={[styles.title, { color: colors.text }]} numberOfLines={3}>
+        <Text style={[styles.title, { color: colors.text }]} numberOfLines={resting ? 2 : 3}>
           {title}
         </Text>
 
@@ -170,12 +185,15 @@ export default function DraggableEventCard({
             <Text
               style={[styles.desc, { color: colors.textDim }]}
               numberOfLines={descLines}
-              onTextLayout={(e) => setTruncated(e.nativeEvent.lines.length > descLines)}
             >
-              {desc}
+              {cardText}
             </Text>
-            {/* Toujours rendu (texte mesuré ci-dessus) : visible si le texte est coupé. */}
-            {(truncated || desc.length > descLines * 45) && (
+            {/* Texte entier, invisible, pour savoir s'il a été coupé (onTextLayout ne compte que
+                les lignes visibles). Limité : au-delà de quelques lignes, la réponse est connue. */}
+            <View style={styles.measure} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <Text style={styles.desc} onLayout={(e) => setFullHeight(e.nativeEvent.layout.height)}>{cardText.slice(0, 600)}</Text>
+            </View>
+            {truncated && (
               <TouchableOpacity
                 onPress={() => setReaderOpen(true)}
                 style={styles.readMore}
@@ -193,7 +211,7 @@ export default function DraggableEventCard({
       {/* Texte complet (toujours masqué pendant la partie). */}
       <Modal visible={readerOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setReaderOpen(false)}>
         <View style={styles.backdrop}>
-          <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setReaderOpen(false)} />
+          <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setReaderOpen(false)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
           <View style={[styles.reader, { backgroundColor: colors.surface, borderColor: colors.border, maxHeight: rawHeight * 0.8 }]}>
             <View style={[styles.readerStrip, { backgroundColor: catColor }]} />
             <View style={styles.readerBody}>
@@ -207,9 +225,10 @@ export default function DraggableEventCard({
                 <Text style={[styles.readerText, { color: colors.text }]}>{desc}</Text>
               </ScrollView>
               <TouchableOpacity
-                style={[styles.readerBtn, { backgroundColor: colors.primary }]}
+                style={[styles.readerBtn, { backgroundColor: colors.primaryFill }]}
                 onPress={() => setReaderOpen(false)}
                 activeOpacity={0.85}
+                accessibilityRole="button"
               >
                 <Text style={styles.readerBtnTxt}>{t('game.backToCard')}</Text>
               </TouchableOpacity>
@@ -247,7 +266,8 @@ const styles = StyleSheet.create({
   catTxt: { fontSize: 9, fontWeight: '700', letterSpacing: 0.5 },
   title: { fontSize: 16, fontWeight: '700', lineHeight: 21 },
   descSep: { height: 1, marginTop: 10, marginBottom: 8 },
-  desc: { fontSize: 13, lineHeight: 19 },
+  desc: { fontSize: 13, lineHeight: DESC_LINE_HEIGHT },
+  measure: { position: 'absolute', left: 16, right: 16, top: 0, opacity: 0 },
   readMore: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 2, marginTop: 6, paddingVertical: 2 },
   readMoreTxt: { fontSize: 13, fontWeight: '700' },
 

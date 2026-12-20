@@ -30,14 +30,14 @@ import { PRACTICE_ROUNDS } from '../tutorial/tours';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ImageJeu'>;
 
-const P1_COLOR = '#1D9E75';
-const P2_COLOR = '#D85A30';
+const P1_COLOR = '#188462';
+const P2_COLOR = '#C64E25';
 const SOLO_ROUNDS = 10;
 const DUO_ROUNDS = 12;
 const MIN_ROUNDS = 4;
 
 export default function ImageGameScreen({ route, navigation }: Props) {
-  const { colors, theme } = useTheme();
+  const { colors, theme, accent } = useTheme();
   const t = useT();
   const dialog = useDialog();
   const { language } = useLanguage();
@@ -161,7 +161,7 @@ export default function ImageGameScreen({ route, navigation }: Props) {
         <AppIcon name="images-outline" size={44} color={info.color} />
         <Text style={[styles.emptyTitle, { color: colors.text }]}>{t('gallery.notEnoughTitle')}</Text>
         <Text style={[styles.emptyBody, { color: colors.textDim }]}>{t('gallery.notEnoughBody')}</Text>
-        <TouchableOpacity style={[styles.bigBtn, { backgroundColor: info.color }]} onPress={() => { leavingRef.current = true; navigation.goBack(); }}>
+        <TouchableOpacity style={[styles.bigBtn, { backgroundColor: info.color }]} onPress={() => { leavingRef.current = true; navigation.goBack(); }} accessibilityRole="button">
           <Text style={styles.bigBtnTxt}>{t('common.back')}</Text>
         </TouchableOpacity>
       </SafeAreaView>
@@ -174,7 +174,7 @@ export default function ImageGameScreen({ route, navigation }: Props) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
         <View style={[styles.center, { flex: 1, padding: 24 }]}>
-          <Text style={[styles.overline, { color: info.color }]}>{t(info.labelKey).toUpperCase()}</Text>
+          <Text style={[styles.overline, { color: accent(info.color) }]}>{t(info.labelKey).toUpperCase()}</Text>
           <Text style={[styles.finalTitle, { color: colors.text }]}>
             {winner ? t('duel.wins', { player: pName(winner) }) : t('duel.tie')}
           </Text>
@@ -193,13 +193,13 @@ export default function ImageGameScreen({ route, navigation }: Props) {
               </View>
             ))}
           </View>
-          <TouchableOpacity style={[styles.bigBtn, { backgroundColor: info.color, width: '100%' }]} onPress={() => navigation.replace('ImageJeu', { mode, players })}>
+          <TouchableOpacity style={[styles.bigBtn, { backgroundColor: info.color, width: '100%' }]} onPress={() => navigation.replace('ImageJeu', { mode, players })} accessibilityRole="button">
             <View style={styles.rowCenter}>
               <AppIcon name="refresh" size={18} color="#fff" />
               <Text style={styles.bigBtnTxt}>{t('duel.replay')}</Text>
             </View>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.bigBtn, styles.ghostBtn, { borderColor: colors.border, backgroundColor: colors.surface, width: '100%' }]} onPress={() => navigation.popToTop()}>
+          <TouchableOpacity style={[styles.bigBtn, styles.ghostBtn, { borderColor: colors.border, backgroundColor: colors.surface, width: '100%' }]} onPress={() => navigation.popToTop()} accessibilityRole="button">
             <Text style={[styles.bigBtnTxt, { color: colors.text }]}>{t('pause.home')}</Text>
           </TouchableOpacity>
         </View>
@@ -231,7 +231,7 @@ export default function ImageGameScreen({ route, navigation }: Props) {
         <View style={[styles.duoHeader, { borderBottomColor: info.color }]}>
           {renderBadge(1)}
           <View style={styles.duoMid}>
-            <Text style={[styles.modeTxt, { color: info.color }]} numberOfLines={1}>{t(info.labelKey).toUpperCase()}</Text>
+            <Text style={[styles.modeTxt, { color: accent(info.color) }]} numberOfLines={1}>{t(info.labelKey).toUpperCase()}</Text>
             <Text style={{ color: colors.text, fontSize: 15, fontWeight: '700' }}>{index + 1} / {cards.length}</Text>
           </View>
           {renderBadge(2)}

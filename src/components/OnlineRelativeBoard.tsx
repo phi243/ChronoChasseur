@@ -20,8 +20,8 @@ import type { GameState } from '../services/multiplayerGameService';
  * Le coup est envoyé tel quel (`guessedYear` = carte choisie ou emplacement).
  */
 
-const ME_COLOR = '#1D9E75';
-const OPP_COLOR = '#D85A30';
+const ME_COLOR = '#188462';
+const OPP_COLOR = '#C64E25';
 const AA_POINTS = 100;
 const REVEAL_MS = 1800;
 
@@ -99,7 +99,7 @@ export default function OnlineRelativeBoard({
         </Text>
         {showOppResult && (
           <View style={[styles.banner, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <AppIcon name={oppLast.correct ? 'checkmark-circle' : 'close-circle'} size={16} color={oppLast.correct ? '#2E8B3E' : '#C0392B'} />
+            <AppIcon name={oppLast.correct ? 'checkmark-circle' : 'close-circle'} size={16} color={oppLast.correct ? colors.success : colors.danger} />
             <Text style={[styles.bannerTxt, { color: colors.textDim }]}>
               {oppLast.passed ? t('multiplayer.game.turnPassed') : oppLast.correct ? t('duo.oppRight', { n: oppLast.points }) : t('duo.oppWrong')}
             </Text>
@@ -116,10 +116,10 @@ export default function OnlineRelativeBoard({
         />
         {local && (
           <>
-            <Text style={[styles.feedback, { color: local.ok ? '#2E8B3E' : '#C0392B' }]}>
+            <Text style={[styles.feedback, { color: local.ok ? colors.success : colors.danger }]}>
               {local.ok ? t('avantApres.right', { n: local.points }) : t('avantApres.wrong', { gap: Math.abs(pair[0].year - pair[1].year) })}
             </Text>
-            <TouchableOpacity style={[styles.continueBtn, { backgroundColor: ME_COLOR }]} onPress={dismiss} activeOpacity={0.85}>
+            <TouchableOpacity style={[styles.continueBtn, { backgroundColor: ME_COLOR }]} onPress={dismiss} activeOpacity={0.85} accessibilityRole="button">
               <Text style={styles.continueTxt}>{t('gallery.continue')}</Text>
             </TouchableOpacity>
           </>

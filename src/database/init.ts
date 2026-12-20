@@ -1,6 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 
-let db: SQLite.SQLiteDatabase | null = null;
+let opening: Promise<SQLite.SQLiteDatabase> | null = null;
 
 /**
  * Schéma SQLite (L8).
@@ -16,9 +16,20 @@ let db: SQLite.SQLiteDatabase | null = null;
  *     et est traitée comme `lang='fr'` par compatibilité).
  */
 
-export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
-  if (db) return db;
-  db = await SQLite.openDatabaseAsync('chrono-chasseur.db');
+/**
+ * Base de données de l'app, ouverte et mise à jour une seule fois : les appels
+ * simultanés attendent tous la même ouverture (personne ne lit une table qui
+ * n'est pas encore créée).
+ */
+export function getDatabase(): Promise<SQLite.SQLiteDatabase> {
+  if (!opening) {
+    opening = openAndMigrate().catch((err) => { opening = null; throw err; });
+  }
+  return opening;
+}
+
+async function openAndMigrate(): Promise<SQLite.SQLiteDatabase> {
+  const db = await SQLite.openDatabaseAsync('chrono-chasseur.db');
 
   await db.execAsync(`
     CREATE TABLE IF NOT EXISTS events (
@@ -166,6 +177,8 @@ export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
   await migrateAddLangColumn(db, 'wiki_events');
   await migrateAddLangColumn(db, 'daily_events');
   await migrateAddColumn(db, 'event_history', 'mode', 'TEXT');
+  // Textes violents (massacres, attentats…) : masqués sauf choix du joueur.
+  await migrateAddColumn(db, 'wiki_events', 'sensitive', 'INTEGER NOT NULL DEFAULT 0');
   // Galerie : nature du sujet (Wikidata) et courte description, pour des leurres proches.
   await migrateAddColumn(db, 'image_cards', 'description', 'TEXT');
   await migrateAddColumn(db, 'image_cards', 'qid', 'TEXT');

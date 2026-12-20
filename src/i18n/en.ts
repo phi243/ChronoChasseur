@@ -135,7 +135,7 @@ const en = {
     modeSprint: 'Sprint',
     modeSprintSub: '90 seconds for max events',
     modeDaily: 'Daily challenge',
-    modeDailySub: '7 events, renewed every day',
+    modeDailySub: '7 events that happened on this day in history',
     modeExpert: 'Expert',
     modeDuel: 'Local duel',
     modeTheme: 'Themed',
@@ -157,7 +157,7 @@ const en = {
     multiplayerSection: 'Play online',
     multiplayerSub: 'Create or join a room with another player',
     xpToNext: '{{n}} XP to reach level {{level}}',
-    dailyComeBack: 'You already completed today\'s challenge. Come back tomorrow for 7 new events!',
+    dailyComeBack: 'You already completed today’s challenge. Come back tomorrow for 7 new events!',
   },
 
   modeSelect: {
@@ -172,6 +172,10 @@ const en = {
   },
 
   game: {
+    noPoints: '0 points',
+    missedHint: 'Beyond a gap of {{n}} years, the answer scores nothing.',
+    yearMinus: 'One year earlier',
+    yearPlus: 'One year later',
     score: 'Score',
     confirmPlacement: 'Confirm placement',
     confirmTitle: 'Fine tuning',
@@ -273,6 +277,7 @@ const en = {
   },
 
   pause: {
+    confirmHomeDaily: 'Back to the home screen? Your challenge is saved: you can resume at the next card until midnight tonight.',
     title: 'Pause',
     resume: 'Resume',
     restart: 'Restart',
@@ -418,6 +423,11 @@ const en = {
   },
 
   encyclopedia: {
+    lockedTitle: 'Card to discover',
+    lockedHint: 'It opens once you have played it.',
+    playedTimes: 'Played {{n}}×',
+    bestGap: 'best gap: {{value}}',
+    searchSeenOnly: 'Search covers the cards you have already discovered.',
     title: 'Encyclopedia',
     subtitle: 'Every event you have come across',
     counter: '{{seen}} / {{total}} discovered',
@@ -440,6 +450,11 @@ const en = {
   },
 
   leaderboard: {
+    reportTitle: 'Report this name',
+    reportBody: 'Is “{{name}}” insulting or inappropriate? It will disappear from your leaderboard right away and be reported.',
+    reportCta: 'Report',
+    reportDone: 'Name hidden and reported',
+    reportA11y: 'Report the name {{name}}',
     title: 'My records',
     subtitle: 'Your top 10 games per mode',
     tabMarathon: 'Marathon',
@@ -476,9 +491,20 @@ const en = {
   },
 
   settings: {
-    sectionGallery: 'Gallery',
-    gallerySensitive: 'Show sensitive images',
-    gallerySensitiveDesc: 'Wars, disasters, violence. Hidden by default.',
+    sectionContent: 'Content',
+    resetStatsConfirm: 'Your scores, history, level and reviews will be erased. Badges and the campaign are kept.',
+    resetBadgesConfirm: 'Your badges will be erased. Your scores, level and campaign are kept.',
+    resetAllConfirm: 'Scores, history, level, reviews, badges and campaign: everything will be erased. Your settings are kept.',
+    resetScopePhone: 'This applies to this phone. It cannot be undone.',
+    resetScopeAccount: 'This applies to this phone AND your online account backup. It cannot be undone. To clear only this phone, sign out and choose “Erase this phone”.',
+    resetEverywhere: 'Erase everywhere',
+    dataResetLater: 'Erased here. The online backup will follow when the connection is back.',
+    hourMinus: 'One hour earlier',
+    hourPlus: 'One hour later',
+    minuteMinus: 'Five minutes earlier',
+    minutePlus: 'Five minutes later',
+    gallerySensitive: 'Show sensitive content',
+    gallerySensitiveDesc: 'Texts: massacres, attacks, executions. Images: wars, disasters, violence. Hidden by default, and always hidden online.',
     galleryClear: 'Free up image storage',
     galleryClearBody: 'Images saved for offline play will be deleted. They will download again next time you open the Gallery.',
     galleryCleared: 'Images deleted',
@@ -518,7 +544,6 @@ const en = {
     notifDaily: 'Daily reminder',
     notifDailyTime: 'Reminder time',
     dataReset: 'Reset data',
-    dataResetConfirm: 'Erase all your progress? This action is irreversible.',
     dataResetDone: 'Data erased.',
     dataExport: 'Export my scores',
     versionLabel: 'Version: {{v}}',
@@ -756,6 +781,12 @@ const en = {
   },
 
   multiplayer: {
+    defaultPseudo: 'Player',
+    pseudoOffensive: 'This name is not allowed. Choose another one: other players can see it.',
+    offlineTitle: 'No connection',
+    errOffline: 'Online games need the internet. Check your Wi-Fi or mobile data, then try again.',
+    offlineBodyPlay: 'Online games need the internet. Meanwhile, you can play offline with the events already on your phone.',
+    playOffline: 'Play offline',
     title: 'Online multiplayer',
     subtitle: 'Play against another player in real time via a room code',
     notConfiguredTitle: 'Configuration missing',
@@ -817,6 +848,13 @@ const en = {
     errCreateRetry: 'Code generation error. Try again.',
     errGeneric: 'Something went wrong. Try again.',
     game: {
+      rematch: 'Rematch',
+      rematchAccept: 'Accept the rematch',
+      rematchWanted: '{{name}} wants a rematch!',
+      recapTitle: 'Card by card',
+      recapRight: 'Right',
+      recapWrong: 'Missed',
+      recapPassed: 'Turn skipped',
       loading: 'Loading the game…',
       turn: 'Turn {{n}} / {{total}}',
       yourTurn: 'Your turn!',
@@ -1034,6 +1072,8 @@ const en = {
   },
 
   account: {
+    deletePasswordHint: 'For your safety, enter your password. Nothing is deleted until it is verified.',
+    currentPassword: 'Password',
     title: 'Account & backup',
     guestTitle: 'Guest mode',
     guestShort: 'Progress saved on this phone only',
@@ -1115,6 +1155,8 @@ const en = {
     profile: 'Profile',
   },
   play: {
+    dailyResume: 'Resume today’s challenge',
+    dailyResumeSub: 'Card {{n}} of {{total}}',
     dailyCta: 'Take today\'s challenge',
     dailyDone: 'Daily challenge done',
     quick: 'Quick games',

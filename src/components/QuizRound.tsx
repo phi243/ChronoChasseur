@@ -36,7 +36,7 @@ export default function QuizRound({
   nextLabel: string;
   disabled?: boolean;
 }) {
-  const { colors } = useTheme();
+  const { colors, accent: legible } = useTheme();
   const t = useT();
   const { height, fontScale } = useWindowDimensions();
   const compact = height / Math.max(1, fontScale) < 720;
@@ -92,7 +92,7 @@ export default function QuizRound({
           activeOpacity={0.8}
           accessibilityRole="button"
         >
-          <Text style={[styles.optionLetter, { color }]}>{String.fromCharCode(65 + i)}</Text>
+          <Text style={[styles.optionLetter, { color: legible(color) }]}>{String.fromCharCode(65 + i)}</Text>
           <Text style={[styles.optionTxt, { color: colors.text }]} numberOfLines={2}>{maskYearHints(labels[i], c.year)}</Text>
           {choice !== null && i === answer && <AppIcon name="checkmark-circle" size={20} color="#2E8B3E" />}
           {choice !== null && i === choice && i !== answer && <AppIcon name="close-circle" size={20} color="#C0392B" />}
@@ -126,16 +126,16 @@ export default function QuizRound({
       {done && (
         <View style={[styles.infoCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <View style={styles.resultRow}>
-            <AppIcon name={choice === answer ? 'checkmark-circle' : 'close-circle'} size={18} color={choice === answer ? '#2E8B3E' : '#C0392B'} />
+            <AppIcon name={choice === answer ? 'checkmark-circle' : 'close-circle'} size={18} color={choice === answer ? colors.success : colors.danger} />
             <Text style={[styles.resultTxt, { color: colors.text }]}>{t('gallery.quizSubjectLine', { subject: card.subject })}</Text>
           </View>
           <View style={styles.resultRow}>
-            <AppIcon name={eraChoices[era!] === truthEra ? 'checkmark-circle' : 'close-circle'} size={18} color={eraChoices[era!] === truthEra ? '#2E8B3E' : '#C0392B'} />
+            <AppIcon name={eraChoices[era!] === truthEra ? 'checkmark-circle' : 'close-circle'} size={18} color={eraChoices[era!] === truthEra ? colors.success : colors.danger} />
             <Text style={[styles.resultTxt, { color: colors.text }]}>
               {t('gallery.quizEraLine', { era: getEraLabel(truthEra), year: formatYear(card.year) })}
             </Text>
           </View>
-          <Text style={[styles.points, { color }]}>
+          <Text style={[styles.points, { color: legible(color) }]}>
             +{(choice === answer ? SUBJECT_POINTS : 0) + (eraChoices[era!] === truthEra ? ERA_POINTS : 0)}
           </Text>
           {!!card.text && (
@@ -144,7 +144,7 @@ export default function QuizRound({
         </View>
       )}
       {done && (
-        <TouchableOpacity style={[styles.primary, { backgroundColor: color }]} onPress={onNext} activeOpacity={0.85}>
+        <TouchableOpacity style={[styles.primary, { backgroundColor: color }]} onPress={onNext} activeOpacity={0.85} accessibilityRole="button">
           <Text style={styles.primaryTxt}>{nextLabel}</Text>
         </TouchableOpacity>
       )}

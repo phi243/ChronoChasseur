@@ -47,6 +47,8 @@ import AppIcon, { IconBadge } from '../components/AppIcon';
 import OnlineRelativeBoard from '../components/OnlineRelativeBoard';
 import OnlineImageBoard from '../components/OnlineImageBoard';
 import OnlineRaceBoard from '../components/OnlineRaceBoard';
+import OnlineEndPanel from '../components/OnlineEndPanel';
+import type { RoomData } from '../services/multiplayerService';
 /** Course : attente max de l'adversaire après la fin du chrono (s), avant de clore. */
 const RACE_GRACE_SEC = 20;
 /** Durée d'affichage du feedback (vraie année + points) après placement. */
@@ -78,6 +80,8 @@ export default function MultiplayerGameScreen() {
   /** Course : progression des deux joueurs. */
   const [race, setRace] = useState<{ host: RaceState; guest: RaceState }>({ host: EMPTY_RACE, guest: EMPTY_RACE });
   const [raceStart] = useState(Date.now());
+  /** Salon (mode, filtres, pseudos) : gardé pour la revanche même s'il est supprimé ensuite. */
+  const [room, setRoom] = useState<RoomData | null>(null);
 
   const timelineRef = useRef<TimelineHandle>(null);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -89,8 +93,9 @@ export default function MultiplayerGameScreen() {
 
   // ===== Souscription au salon =====
   useEffect(() => {
-    const unsub = subscribeGameState(code, (gs, st, rc) => {
+    const unsub = subscribeGameState(code, (gs, st, rc, rm) => {
       if (rc) setRace(rc);
+      if (rm) setRoom(rm);
       if (gs == null && st == null) {
         // Salon supprimé : abandon de l'adversaire, sauf si la partie était finie
         // (dans ce cas on garde l'écran de résultats affiché).
@@ -201,6 +206,12 @@ export default function MultiplayerGameScreen() {
     navigation.replace('MultijoueurAccueil');
   }, [deleteRoom, navigation]);
 
+  const goToRematch = useCallback((nextCode: string, nextRole: 'host' | 'guest') => {
+    leavingRef.current = true;
+    void deleteRoom();
+    navigation.replace('MultijoueurLobby', { code: nextCode, role: nextRole });
+  }, [deleteRoom, navigation]);
+
   /** Envoie un placement (glisser-déposer ou saisie clavier). */
   const performPlacement = useCallback(async (guessedYear: number) => {
     if (submitting || !gameState) return;
@@ -276,9 +287,9 @@ export default function MultiplayerGameScreen() {
         {statusBar}
         <View style={styles.center}>
           <IconBadge name="exit-outline" color="#D85A30" size={72} style={styles.endIcon} />
-          <Text style={[styles.endTitle, { color: '#D85A30' }]}>{t('multiplayer.game.opponentLeftTitle')}</Text>
+          <Text style={[styles.endTitle, { color: colors.alert }]}>{t('multiplayer.game.opponentLeftTitle')}</Text>
           <Text style={[styles.endBody, { color: colors.text }]}>{t('multiplayer.game.opponentLeftBody')}</Text>
-          <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: colors.primary }]} onPress={goHome} activeOpacity={0.85}>
+          <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: colors.primaryFill }]} onPress={goHome} activeOpacity={0.85} accessibilityRole="button">
             <Text style={styles.primaryBtnTxt}>{t('common.back')}</Text>
           </TouchableOpacity>
         </View>
@@ -304,41 +315,19 @@ export default function MultiplayerGameScreen() {
 
   // 3) Partie terminée → écran de fin.
   if (status === 'finished') {
-    const isWinner = myScore > oppScore;
-    const isTie    = myScore === oppScore;
-    const headline = isTie ? t('multiplayer.game.tie') : isWinner ? t('multiplayer.game.youWon') : t('multiplayer.game.youLost');
-    const headlineColor = isTie ? colors.text : (isWinner ? '#2E9E5B' : '#D85A30');
-
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
         {statusBar}
-        <View style={styles.center}>
-          <IconBadge
-            name={isTie ? 'people' : isWinner ? 'trophy' : 'flag'}
-            color={headlineColor === colors.text ? colors.primary : headlineColor}
-            size={72}
-            filled={isWinner}
-            style={styles.endIcon}
-          />
-          <Text style={[styles.endTitle, { color: colors.text }]}>{t('multiplayer.game.finished')}</Text>
-          <Text style={[styles.endHeadline, { color: headlineColor }]}>{headline}</Text>
-
-          <View style={[styles.scoreCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <View style={styles.scoreRow}>
-              <Text style={[styles.scoreLabel, { color: colors.textDim }]}>{t('multiplayer.game.yourScore')}</Text>
-              <Text style={[styles.scoreValue, { color: colors.text }]}>{myScore.toLocaleString()} {t('multiplayer.game.ptsSuffix')}</Text>
-            </View>
-            <View style={[styles.scoreSep, { backgroundColor: colors.border }]} />
-            <View style={styles.scoreRow}>
-              <Text style={[styles.scoreLabel, { color: colors.textDim }]}>{t('multiplayer.game.opponentScore')}</Text>
-              <Text style={[styles.scoreValue, { color: colors.text }]}>{oppScore.toLocaleString()} {t('multiplayer.game.ptsSuffix')}</Text>
-            </View>
-          </View>
-
-          <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: colors.primary }]} onPress={onFinishBack} activeOpacity={0.85}>
-            <Text style={styles.primaryBtnTxt}>{t('common.back')}</Text>
-          </TouchableOpacity>
-        </View>
+        <OnlineEndPanel
+          gameState={gameState}
+          race={race}
+          role={role}
+          room={room}
+          myScore={myScore}
+          oppScore={oppScore}
+          onRematch={goToRematch}
+          onLeave={onFinishBack}
+        />
       </SafeAreaView>
     );
   }
@@ -357,6 +346,7 @@ export default function MultiplayerGameScreen() {
               style={[styles.quitBtn, { borderColor: colors.border }]}
               onPress={() => confirmQuit(goHome)}
               activeOpacity={0.7}
+              accessibilityRole="button"
             >
               <Text style={[styles.quitBtnTxt, { color: colors.text }]}>{t('multiplayer.game.quit')}</Text>
             </TouchableOpacity>
@@ -392,10 +382,11 @@ export default function MultiplayerGameScreen() {
           <AppIcon name="hourglass-outline" size={16} color={colors.textDim} />
           <Text style={[styles.turnBannerTxt, { color: colors.text }]}>{t('multiplayer.game.oppIdle')}</Text>
           <TouchableOpacity
-            style={[styles.passBtn, { backgroundColor: colors.primary, opacity: passing ? 0.6 : 1 }]}
+            style={[styles.passBtn, { backgroundColor: colors.primaryFill, opacity: passing ? 0.6 : 1 }]}
             onPress={passOpponentTurn}
             disabled={passing}
             activeOpacity={0.85}
+            accessibilityRole="button"
           >
             <Text style={styles.passBtnTxt}>{t('multiplayer.game.passTurn')}</Text>
           </TouchableOpacity>
@@ -437,7 +428,7 @@ export default function MultiplayerGameScreen() {
             <Text style={[styles.turnTxt, { color: colors.text }]}>
               {t('multiplayer.game.turn', { n: Math.min(gameState.currentTurn + 1, totalTurns), total: totalTurns })}
             </Text>
-            <Text style={[styles.statusTxt, { color: isMyTurn ? colors.primary : '#D85A30' }]}>
+            <Text style={[styles.statusTxt, { color: isMyTurn ? colors.primary : colors.alert }]}>
               {feedback
                 ? t('multiplayer.game.placed')
                 : (isMyTurn ? t('multiplayer.game.yourTurn') : t('multiplayer.game.opponentThinking'))}
@@ -447,6 +438,7 @@ export default function MultiplayerGameScreen() {
             style={[styles.quitBtn, { borderColor: colors.border }]}
             onPress={() => confirmQuit(goHome)}
             activeOpacity={0.7}
+            accessibilityRole="button"
           >
             <Text style={[styles.quitBtnTxt, { color: colors.text }]}>{t('multiplayer.game.quit')}</Text>
           </TouchableOpacity>
@@ -510,11 +502,11 @@ export default function MultiplayerGameScreen() {
           <View style={[styles.confirmBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={[styles.confirmSub, { color: colors.textDim }]}>{t('game.confirmTitle')}</Text>
             <View style={styles.yearRow}>
-              <TouchableOpacity style={[styles.adjBtn, { backgroundColor: colors.background }]} onPress={() => proposeYear(pendingYear - 1)} accessibilityLabel="-1">
+              <TouchableOpacity style={[styles.adjBtn, { backgroundColor: colors.background }]} onPress={() => proposeYear(pendingYear - 1)} accessibilityLabel="-1" accessibilityRole="button">
                 <Text style={[styles.adjBtnTxt, { color: colors.text }]}>{'\u2212'}</Text>
               </TouchableOpacity>
               <Text style={[styles.confirmYear, { color: colors.primary }]}>{formatYear(pendingYear)}</Text>
-              <TouchableOpacity style={[styles.adjBtn, { backgroundColor: colors.background }]} onPress={() => proposeYear(pendingYear + 1)} accessibilityLabel="+1">
+              <TouchableOpacity style={[styles.adjBtn, { backgroundColor: colors.background }]} onPress={() => proposeYear(pendingYear + 1)} accessibilityLabel="+1" accessibilityRole="button">
                 <Text style={[styles.adjBtnTxt, { color: colors.text }]}>+</Text>
               </TouchableOpacity>
             </View>
@@ -530,10 +522,10 @@ export default function MultiplayerGameScreen() {
               thumbTintColor={colors.primary}
             />
             <View style={styles.confirmBtns}>
-              <TouchableOpacity style={[styles.changeBtn, { backgroundColor: colors.background }]} onPress={() => setPendingYear(null)}>
+              <TouchableOpacity style={[styles.changeBtn, { backgroundColor: colors.background }]} onPress={() => setPendingYear(null)} accessibilityRole="button">
                 <Text style={{ color: colors.textDim, fontWeight: '600' }}>{t('game.changePosition')}</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.changeBtn, { backgroundColor: colors.primary }]} onPress={confirmPending}>
+              <TouchableOpacity style={[styles.changeBtn, { backgroundColor: colors.primaryFill }]} onPress={confirmPending} accessibilityRole="button">
                 <Text style={{ color: '#fff', fontWeight: '700' }}>{t('common.confirm')}</Text>
               </TouchableOpacity>
             </View>
@@ -545,6 +537,7 @@ export default function MultiplayerGameScreen() {
             style={[styles.keyboardBtn, { backgroundColor: colors.surface, borderColor: colors.primary }]}
             onPress={() => setDateInputVisible(true)}
             activeOpacity={0.8}
+            accessibilityRole="button"
           >
             <Text style={[styles.keyboardBtnTxt, { color: colors.primary }]}>{t('game.enterDate.button')}</Text>
           </TouchableOpacity>
@@ -591,7 +584,7 @@ export default function MultiplayerGameScreen() {
         visible={dateInputVisible}
         minYear={START_YEAR}
         maxYear={END_YEAR}
-        accent={colors.primary}
+        accent={colors.primaryFill}
         colors={colors}
         t={t}
         onConfirm={onDateConfirmed}
@@ -643,13 +636,7 @@ const styles = StyleSheet.create({
 
   endIcon:     { marginBottom: 14 },
   endTitle:    { fontSize: 26, fontWeight: '800', marginBottom: 8, textAlign: 'center' },
-  endHeadline: { fontSize: 22, fontWeight: '800', marginBottom: 20, textAlign: 'center' },
   endBody:     { fontSize: 15, lineHeight: 21, textAlign: 'center', marginBottom: 24 },
-  scoreCard:   { width: '100%', maxWidth: 340, borderRadius: 14, borderWidth: 1, padding: 16, marginBottom: 24 },
-  scoreRow:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 6 },
-  scoreLabel:  { fontSize: 13, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.4 },
-  scoreValue:  { fontSize: 22, fontWeight: '800' },
-  scoreSep:    { height: 1, marginVertical: 6 },
 
   primaryBtn:    { borderRadius: 12, paddingVertical: 14, paddingHorizontal: 32, minWidth: 200, alignItems: 'center' },
   primaryBtnTxt: { color: '#fff', fontWeight: '800', fontSize: 15, letterSpacing: 0.4 },

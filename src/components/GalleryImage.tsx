@@ -66,6 +66,8 @@ export default function GalleryImage({
         onPress={() => setFull(true)}
         accessibilityRole="imagebutton"
         accessibilityLabel={t('gallery.zoomA11y')}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
       >
         {!failed ? (
           <Image
@@ -96,7 +98,7 @@ export default function GalleryImage({
       </TouchableOpacity>
 
       <Modal visible={full} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setFull(false)}>
-        <TouchableOpacity style={styles.fullBackdrop} activeOpacity={1} onPress={() => setFull(false)}>
+        <TouchableOpacity style={styles.fullBackdrop} activeOpacity={1} onPress={() => setFull(false)} accessibilityRole="button">
           <Image source={sourceOf(card.uri)} style={styles.fullImage} resizeMode="contain" />
           <View style={styles.closeHint}>
             <AppIcon name="close" size={22} color="#fff" />

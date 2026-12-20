@@ -9,23 +9,25 @@ import { modeInfo } from '../constants/modes';
 import { parseSessionKey, withFilterLabel } from '../utils/gameFilters';
 import { useT, useLanguage } from '../i18n/LanguageContext';
 import EmptyState from '../components/EmptyState';
-import { getDailyBoard, myUid, DailyBoard } from '../services/dailyOnlineService';
-import { getLanguagePref } from '../services/settingsService';
+import { getDailyBoard, myUid, reportPlayer, DailyBoard, DailyScoreRow } from '../services/dailyOnlineService';
+import { useDialog } from '../components/AppDialog';
+import AppIcon from '../components/AppIcon';
+import { getLanguagePref, hidePlayer } from '../services/settingsService';
 
 /** Couleurs du podium (or, argent, bronze). */
 const RANK_COLORS: Record<number, string> = { 1: '#C9A227', 2: '#9AA3AE', 3: '#B07A4A' };
 
 const MODE_KEYS: { key: string; tabKey: string; color: string }[] = [
-  { key: 'marathon',  tabKey: 'leaderboard.tabMarathon', color: '#1D9E75' },
-  { key: 'sprint',    tabKey: 'leaderboard.tabSprint',   color: '#D85A30' },
-  { key: 'quotidien', tabKey: 'leaderboard.tabDaily',    color: '#534AB7' },
-  { key: 'expert',    tabKey: 'leaderboard.tabExpert',   color: '#712B13' },
-  { key: 'frise',      tabKey: 'modes.frise.name',        color: '#8A5A2B' },
-  { key: 'avantapres', tabKey: 'modes.avantApres.name',   color: '#B03A6B' },
+  { key: 'marathon',  tabKey: 'leaderboard.tabMarathon', color: '#188462' },
+  { key: 'sprint',    tabKey: 'leaderboard.tabSprint',   color: '#C64E25' },
+  { key: 'quotidien', tabKey: 'leaderboard.tabDaily',    color: '#655DBF' },
+  { key: 'expert',    tabKey: 'leaderboard.tabExpert',   color: '#B7461F' },
+  { key: 'frise',      tabKey: 'modes.frise.name',        color: '#925F2D' },
+  { key: 'avantapres', tabKey: 'modes.avantApres.name',   color: '#B63C6F' },
   { key: 'img_epoque', tabKey: 'modes.imgEpoch.name',     color: '#1F7A8C' },
   { key: 'img_quiz',   tabKey: 'modes.imgQuiz.name',      color: '#9A4F96' },
   // Records « À la carte » : un par jeu et par filtre (thème, siècle, pays).
-  { key: 'custom',     tabKey: 'play.custom',             color: '#085041' },
+  { key: 'custom',     tabKey: 'play.custom',             color: '#137863' },
 ];
 
 const LOCALE_FOR_LANG: Record<string, string> = {
@@ -48,7 +50,8 @@ function formatDate(iso: string, locale: string): string {
 }
 
 export default function LeaderboardScreen() {
-  const { colors, theme } = useTheme();
+  const { colors, theme, accent } = useTheme();
+  const dialog = useDialog();
   const t = useT();
   const { language } = useLanguage();
   const locale = LOCALE_FOR_LANG[language] ?? 'fr-FR';
@@ -73,6 +76,22 @@ export default function LeaderboardScreen() {
   useEffect(() => {
     if (activeMode === 'quotidien' && dailyView === 'world') loadBoard();
   }, [activeMode, dailyView]);
+
+  /** Pseudo déplacé : masqué sur ce téléphone et signalé. */
+  const onReport = async (row: DailyScoreRow) => {
+    const ok = await dialog.confirm({
+      icon: 'flag-outline',
+      title: t('leaderboard.reportTitle'),
+      message: t('leaderboard.reportBody', { name: row.pseudo }),
+      confirmText: t('leaderboard.reportCta'),
+      destructive: true,
+    });
+    if (!ok) return;
+    await hidePlayer(row.uid);
+    setBoard((b) => (b && b !== 'loading' ? { ...b, top: b.top.filter((r) => r.uid !== row.uid) } : b));
+    dialog.toast(t('leaderboard.reportDone'));
+    reportPlayer(row, getLanguagePref()).catch(() => {});
+  };
 
   const refresh = async (mode: string) => {
     setLoading(true);
@@ -142,7 +161,7 @@ export default function LeaderboardScreen() {
             {item.lastDate ? ` · ${formatDate(item.lastDate, locale)}` : ''}
           </Text>
         </View>
-        <Text style={[styles.score, { color: info.color }]}>{item.best.toLocaleString(locale)}</Text>
+        <Text style={[styles.score, { color: accent(info.color) }]}>{item.best.toLocaleString(locale)}</Text>
       </View>
     );
   };
@@ -169,7 +188,7 @@ export default function LeaderboardScreen() {
           return (
             <View style={[styles.row, {
               backgroundColor: colors.surface,
-              borderColor: isMe ? '#534AB7' : colors.border,
+              borderColor: isMe ? '#655DBF' : colors.border,
               borderWidth: isMe ? 2 : 1,
             }]}>
               <View style={[styles.rankCircle, podium ? { backgroundColor: podium, borderColor: podium } : { borderColor: colors.border }]}>
@@ -181,7 +200,18 @@ export default function LeaderboardScreen() {
                 </Text>
                 <Text style={[styles.rowSub, { color: colors.textDim }]}>{t('leaderboard.dailyCards', { n: item.events })}</Text>
               </View>
-              <Text style={[styles.score, { color: '#534AB7' }]}>{item.score.toLocaleString(locale)}</Text>
+              <Text style={[styles.score, { color: accent('#655DBF') }]}>{item.score.toLocaleString(locale)}</Text>
+              {!isMe && (
+                <TouchableOpacity
+                  onPress={() => onReport(item)}
+                  style={styles.reportBtn}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('leaderboard.reportA11y', { name: item.pseudo })}
+                >
+                  <AppIcon name="flag-outline" size={17} color={colors.textDim} />
+                </TouchableOpacity>
+              )}
             </View>
           );
         }}
@@ -201,7 +231,7 @@ export default function LeaderboardScreen() {
 
   return (
     <View style={[styles.safe, { backgroundColor: colors.background }]}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.primary} />
+      <StatusBar barStyle="light-content" backgroundColor={colors.primaryFill} />
 
       <View style={styles.tabs}>
         {MODE_KEYS.map((m) => {
@@ -215,6 +245,8 @@ export default function LeaderboardScreen() {
               }]}
               onPress={() => setActiveMode(m.key)}
               activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityState={{ selected: !!active }}
             >
               <Text style={{
                 color: active ? '#fff' : colors.text,
@@ -235,9 +267,11 @@ export default function LeaderboardScreen() {
             return (
               <TouchableOpacity
                 key={v}
-                style={[styles.segmentBtn, on && { backgroundColor: '#534AB7' }]}
+                style={[styles.segmentBtn, on && { backgroundColor: '#655DBF' }]}
                 onPress={() => setDailyView(v)}
                 activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityState={{ selected: !!on }}
               >
                 <Text style={{ color: on ? '#fff' : colors.text, fontWeight: on ? '700' : '500', fontSize: 13 }}>
                   {v === 'mine' ? t('leaderboard.dailyMine') : t('leaderboard.dailyWorld')}
@@ -319,6 +353,7 @@ export default function LeaderboardScreen() {
 }
 
 const styles = StyleSheet.create({
+  reportBtn: { padding: 8, marginLeft: 4 },
   safe: { flex: 1 },
   tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingTop: 12 },
   tab: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1 },

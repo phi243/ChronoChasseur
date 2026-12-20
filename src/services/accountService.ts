@@ -21,6 +21,7 @@ import { initFirebase, ensureAnonymousAuth, getCurrentUser, notifyAccountChanged
 import { GOOGLE_WEB_CLIENT_ID, isGoogleSignInConfigured } from './firebaseConfig';
 import { syncNow, deleteCloudData } from './cloudSyncService';
 import { getLanguagePref, eraseLocalPersonalData } from './settingsService';
+import { withTimeout } from '../utils/async';
 
 export interface AccountInfo {
   uid: string | null;
@@ -30,6 +31,8 @@ export interface AccountInfo {
   hasPassword: boolean;
   /** Adresse confirmée (toujours vrai avec Google). */
   emailVerified: boolean;
+  /** Après une connexion : la progression a-t-elle pu être réunie tout de suite ? */
+  synced?: boolean;
 }
 
 /** Codes d'erreur renvoyés à l'interface (traduits via `account.errors.*`). */
@@ -114,8 +117,8 @@ async function requireUser(): Promise<User> {
 /** Après toute connexion / liaison : on réunit la progression du compte et du téléphone. */
 async function afterSignIn(): Promise<AccountInfo> {
   notifyAccountChanged();
-  await syncNow().catch(() => false);
-  return describeAccount();
+  const synced = await syncNow().catch(() => false);
+  return { ...describeAccount(), synced };
 }
 
 // ===== E-mail =====
@@ -266,6 +269,11 @@ export async function addPasswordToAccount(password: string): Promise<AddPasswor
 export async function signOutAccount(eraseThisPhone = false): Promise<void> {
   const fb = await initFirebase();
   if (!fb) return;
+  // Avant d'effacer ce téléphone, tout doit être sur le compte : sans réseau,
+  // on s'arrête là plutôt que de perdre les dernières parties.
+  if (eraseThisPhone && !(await withTimeout(syncNow(), 20000, false))) {
+    throw new AccountServiceError('network');
+  }
   try { if (googleConfigured) await GoogleSignin.signOut(); } catch {}
   await fbSignOut(fb.auth);
   // Effacement APRÈS la déconnexion : aucune sauvegarde ne peut envoyer
@@ -275,15 +283,23 @@ export async function signOutAccount(eraseThisPhone = false): Promise<void> {
   notifyAccountChanged();
 }
 
-/** Supprime le compte et sa sauvegarde en ligne (la progression locale reste). */
-export async function deleteAccount(): Promise<void> {
+/**
+ * Supprime le compte et sa sauvegarde en ligne (la progression locale reste).
+ * Firebase exige une connexion récente : on la redemande TOUJOURS avant
+ * d'effacer quoi que ce soit (mot de passe, ou Google). Un refus ou un mauvais
+ * mot de passe laisse donc le compte et sa sauvegarde intacts.
+ */
+export async function deleteAccount(password?: string): Promise<void> {
   try {
     const user = await requireUser();
     if (user.isAnonymous) return;
-    // Firebase exige une connexion récente pour supprimer un compte :
-    // avec Google, on la redemande d'abord (sans rien effacer avant).
-    if (describeAccount(user).hasGoogle) {
+    const info = describeAccount(user);
+    if (password && info.email) {
+      await reauthenticateWithCredential(user, EmailAuthProvider.credential(info.email, password));
+    } else if (info.hasGoogle) {
       await reauthenticateWithCredential(user, await getGoogleCredential());
+    } else {
+      throw new AccountServiceError('recent-login');
     }
     await deleteCloudData();
     await deleteUser(user);

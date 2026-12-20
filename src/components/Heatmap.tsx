@@ -208,13 +208,14 @@ export default function Heatmap({ mode = 'all' }: { mode?: string }) {
           style={[styles.navBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
           accessibilityLabel={t('stats.heatmapPrev')}
           hitSlop={6}
+          accessibilityRole="button"
         >
           <AppIcon name="chevron-back" size={18} color={colors.text} />
         </TouchableOpacity>
         <View style={styles.navCenter}>
           <Text style={[styles.periodLabel, { color: colors.text }]} numberOfLines={1}>{periodLabel}</Text>
           {!isAtToday && (
-            <TouchableOpacity onPress={() => setPageBack(0)} activeOpacity={0.7} hitSlop={6}>
+            <TouchableOpacity onPress={() => setPageBack(0)} activeOpacity={0.7} hitSlop={6} accessibilityRole="button">
               <Text style={[styles.todayLink, { color: colors.primary }]}>{t('stats.heatmapToday')}</Text>
             </TouchableOpacity>
           )}
@@ -226,6 +227,7 @@ export default function Heatmap({ mode = 'all' }: { mode?: string }) {
           style={[styles.navBtn, { backgroundColor: colors.surface, borderColor: colors.border, opacity: isAtToday ? 0.3 : 1 }]}
           accessibilityLabel={t('stats.heatmapNext')}
           hitSlop={6}
+          accessibilityRole="button"
         >
           <AppIcon name="chevron-forward" size={18} color={colors.text} />
         </TouchableOpacity>

@@ -50,14 +50,14 @@ export interface Chapter {
 
 /** Ordre conseillé : on joue d'abord, on découvre ensuite le reste de l'app. */
 export const CHAPTERS: Chapter[] = [
-  { id: 'basics',     icon: 'locate-outline',      color: '#1D9E75', practice: 'classic' },
-  { id: 'home',       icon: 'home-outline',        color: '#2F5D8A', tour: 'home' },
-  { id: 'avantapres', icon: 'swap-vertical',       color: '#B03A6B', practice: 'avantapres' },
-  { id: 'frise',      icon: 'git-commit-outline',  color: '#8A5A2B', practice: 'frise' },
-  { id: 'custom',     icon: 'options-outline',     color: '#085041', tour: 'custom' },
+  { id: 'basics',     icon: 'locate-outline',      color: '#188462', practice: 'classic' },
+  { id: 'home',       icon: 'home-outline',        color: '#376DA2', tour: 'home' },
+  { id: 'avantapres', icon: 'swap-vertical',       color: '#B63C6F', practice: 'avantapres' },
+  { id: 'frise',      icon: 'git-commit-outline',  color: '#925F2D', practice: 'frise' },
+  { id: 'custom',     icon: 'options-outline',     color: '#137863', tour: 'custom' },
   { id: 'gallery',    icon: 'images-outline',      color: '#1F7A8C', tour: 'gallery', practice: 'img_epoque' },
-  { id: 'friends',    icon: 'people-outline',      color: '#633806', tour: 'friends' },
-  { id: 'learn',      icon: 'library-outline',     color: '#0C447C', tour: 'learn' },
+  { id: 'friends',    icon: 'people-outline',      color: '#985D19', tour: 'friends' },
+  { id: 'learn',      icon: 'library-outline',     color: '#1E6CB9', tour: 'learn' },
 ];
 
 const k = (s: string) => `tour.${s}`;

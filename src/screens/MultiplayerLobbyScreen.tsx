@@ -10,7 +10,7 @@ import type { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
 import {
-  subscribeRoom, leaveRoom, markGuestReady, multiplayerErrorKey, type RoomData,
+  subscribeRoom, leaveRoom, markGuestReady, displayPseudo, type RoomData,
 } from '../services/multiplayerService';
 import { useDialog } from '../components/AppDialog';
 import { withFilterLabel } from '../utils/gameFilters';
@@ -37,6 +37,7 @@ import { getCurrentUid } from '../services/firebaseClient';
 import { startGame } from '../services/multiplayerGameService';
 
 import AppIcon from '../components/AppIcon';
+import { useOnlineError } from '../components/useOnlineError';
 type Nav = NativeStackNavigationProp<RootStackParamList, 'MultijoueurLobby'>;
 type Route = RouteProp<RootStackParamList, 'MultijoueurLobby'>;
 
@@ -46,6 +47,7 @@ export default function MultiplayerLobbyScreen() {
   const route = useRoute<Route>();
   const t = useT();
   const dialog = useDialog();
+  const showOnlineError = useOnlineError();
   const { code, role } = route.params;
 
   const isHost = role === 'host';
@@ -148,7 +150,7 @@ export default function MultiplayerLobbyScreen() {
     } catch (e: any) {
       transitioningRef.current = false;
       setStarting(false);
-      dialog.show({ title: t('common.error'), message: t(multiplayerErrorKey(e?.message)) });
+      showOnlineError(e);
     }
   };
 
@@ -156,11 +158,12 @@ export default function MultiplayerLobbyScreen() {
     return (
       <View style={[styles.safe, { backgroundColor: colors.background }]}>
         <View style={styles.center}>
-          <Text style={[styles.errTitle, { color: '#D85A30' }]}>{t('common.error')}</Text>
+          <Text style={[styles.errTitle, { color: colors.alert }]}>{t('common.error')}</Text>
           <Text style={[styles.errBody, { color: colors.text }]}>{t('multiplayer.lobbyError')}</Text>
           <TouchableOpacity
-            style={[styles.primaryBtn, { backgroundColor: colors.primary, marginTop: 16 }]}
+            style={[styles.primaryBtn, { backgroundColor: colors.primaryFill, marginTop: 16 }]}
             onPress={() => navigation.replace('MultijoueurAccueil')}
+            accessibilityRole="button"
           >
             <Text style={styles.primaryBtnTxt}>{t('common.back')}</Text>
           </TouchableOpacity>
@@ -185,7 +188,7 @@ export default function MultiplayerLobbyScreen() {
 
   return (
     <View style={[styles.safe, { backgroundColor: colors.background }]}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.primary} />
+      <StatusBar barStyle="light-content" backgroundColor={colors.primaryFill} />
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={[styles.modeBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Text style={[styles.modeLabel, { color: colors.textDim }]}>{t('multiplayer.lobbyMode').toUpperCase()}</Text>
@@ -196,13 +199,13 @@ export default function MultiplayerLobbyScreen() {
         <View style={[styles.codeBox, { backgroundColor: colors.surface, borderColor: colors.primary }]}>
           <Text style={[styles.codeTxt, { color: colors.primary }]}>{code}</Text>
           <View style={styles.codeBtnRow}>
-            <TouchableOpacity style={[styles.codeBtn, { borderColor: colors.border }]} onPress={onCopyCode} activeOpacity={0.7}>
+            <TouchableOpacity style={[styles.codeBtn, { borderColor: colors.border }]} onPress={onCopyCode} activeOpacity={0.7} accessibilityRole="button">
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <AppIcon name="copy-outline" size={16} color={colors.primary} />
                 <Text style={{ color: colors.text, fontWeight: '700' }}>{t('multiplayer.copyCode')}</Text>
               </View>
             </TouchableOpacity>
-            <TouchableOpacity style={[styles.codeBtn, { borderColor: colors.border }]} onPress={onShareCode} activeOpacity={0.7}>
+            <TouchableOpacity style={[styles.codeBtn, { borderColor: colors.border }]} onPress={onShareCode} activeOpacity={0.7} accessibilityRole="button">
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <AppIcon name="share-social-outline" size={16} color={colors.primary} />
                 <Text style={{ color: colors.text, fontWeight: '700' }}>{t('common.share')}</Text>
@@ -214,10 +217,10 @@ export default function MultiplayerLobbyScreen() {
 
         <Text style={[styles.section, { color: colors.textDim }]}>{t('multiplayer.playersSection').toUpperCase()}</Text>
         <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <PlayerRow colors={colors} youTag={t('multiplayer.youTag')} label={t('multiplayer.roleHost')} pseudo={room.hostPseudo} isMe={getCurrentUid() === room.hostUid} status={t('multiplayer.statusJoined')} />
+          <PlayerRow colors={colors} youTag={t('multiplayer.youTag')} label={t('multiplayer.roleHost')} pseudo={displayPseudo(room.hostPseudo)} isMe={getCurrentUid() === room.hostUid} status={t('multiplayer.statusJoined')} />
           <View style={[styles.sep, { backgroundColor: colors.border }]} />
           {guestPresent ? (
-            <PlayerRow colors={colors} youTag={t('multiplayer.youTag')} label={t('multiplayer.roleGuest')} pseudo={room.guestPseudo} isMe={getCurrentUid() === room.guestUid} status={guestReady ? t('multiplayer.statusReady') : t('multiplayer.statusWaiting')} ready={guestReady} />
+            <PlayerRow colors={colors} youTag={t('multiplayer.youTag')} label={t('multiplayer.roleGuest')} pseudo={displayPseudo(room.guestPseudo)} isMe={getCurrentUid() === room.guestUid} status={guestReady ? t('multiplayer.statusReady') : t('multiplayer.statusWaiting')} ready={guestReady} />
           ) : (
             <View style={styles.playerRow}>
               <Text style={[styles.roleTxt, { color: colors.textDim }]}>{t('multiplayer.roleGuest')}</Text>
@@ -232,17 +235,18 @@ export default function MultiplayerLobbyScreen() {
               <Text style={[styles.readyLabel, { color: colors.text }]}>{t('multiplayer.readyLabel')}</Text>
               <Text style={[styles.readyDesc, { color: colors.textDim }]}>{t('multiplayer.readyDesc')}</Text>
             </View>
-            <Switch value={ready} onValueChange={onToggleReady} />
+            <Switch value={ready} onValueChange={onToggleReady} accessibilityLabel={t('multiplayer.readyLabel')} />
           </View>
         )}
 
         {isHost && (
           <View style={styles.hostActions}>
             <TouchableOpacity
-              style={[styles.bigBtn, { backgroundColor: (guestReady && !starting) ? colors.primary : colors.background, borderColor: colors.border, borderWidth: (guestReady && !starting) ? 0 : 1 }]}
+              style={[styles.bigBtn, { backgroundColor: (guestReady && !starting) ? colors.primaryFill : colors.background, borderColor: colors.border, borderWidth: (guestReady && !starting) ? 0 : 1 }]}
               disabled={!guestReady || starting}
               onPress={onStartGame}
               activeOpacity={0.85}
+              accessibilityRole="button"
             >
               {starting ? (
                 <ActivityIndicator color={guestReady ? '#fff' : colors.textDim} />
@@ -273,7 +277,7 @@ function PlayerRow({ colors, label, pseudo, isMe, status, ready, youTag }: any) 
           {pseudo}{isMe ? ` ${youTag}` : ''}
         </Text>
       </View>
-      <Text style={[styles.statusBadge, { color: ready ? '#4CAF50' : colors.textDim, borderColor: ready ? '#4CAF50' : colors.textDim }]}>
+      <Text style={[styles.statusBadge, { color: ready ? colors.success : colors.textDim, borderColor: ready ? '#4CAF50' : colors.textDim }]}>
         {status}
       </Text>
     </View>

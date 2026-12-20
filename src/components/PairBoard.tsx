@@ -5,6 +5,7 @@ import { useT } from '../i18n/LanguageContext';
 import AppIcon from './AppIcon';
 import ExpandableText from './ExpandableText';
 import { maskYearHints } from '../utils/spoiler';
+import { bodyWithoutTitle } from '../utils/headline';
 import { formatYear, getCategoryColor, getCategoryLabel } from '../constants/game';
 import type { PairEvent } from '../utils/pairs';
 
@@ -22,7 +23,7 @@ export default function PairBoard({
   onAnswer: (idx: 0 | 1) => void;
   disabled?: boolean;
 }) {
-  const { colors } = useTheme();
+  const { colors, accent } = useTheme();
   const t = useT();
   const { height, fontScale } = useWindowDimensions();
   const h = height / Math.max(1, fontScale);
@@ -38,7 +39,7 @@ export default function PairBoard({
         const isFirst = i === firstIdx;
         const picked = chosen === i;
         const border = !revealed ? colors.border : isFirst ? '#2E8B3E' : picked ? '#C0392B' : colors.border;
-        const catColor = getCategoryColor(ev.category);
+        const catColor = accent(getCategoryColor(ev.category));
         return (
           <TouchableOpacity
             key={`${ev._source}:${ev.id}-${i}`}
@@ -70,7 +71,7 @@ export default function PairBoard({
             {/* Texte résumé + « Lire la suite » (masqué tant qu'on n'a pas répondu). */}
             {!!ev.desc && (
               <ExpandableText
-                text={revealed ? ev.desc : maskYearHints(ev.desc, ev.year)}
+                text={revealed ? bodyWithoutTitle(ev.title, ev.desc) : maskYearHints(bodyWithoutTitle(ev.title, ev.desc), ev.year)}
                 title={revealed ? ev.title : maskYearHints(ev.title, ev.year)}
                 lines={descLines}
                 style={[styles.desc, { color: colors.textDim }]}
@@ -79,7 +80,7 @@ export default function PairBoard({
             {revealed && isFirst && (
               <View style={styles.firstTag}>
                 <AppIcon name="checkmark-circle" size={16} color="#2E8B3E" />
-                <Text style={[styles.firstTagTxt, { color: '#2E8B3E' }]}>{t('avantApres.cameFirst')}</Text>
+                <Text style={[styles.firstTagTxt, { color: colors.success }]}>{t('avantApres.cameFirst')}</Text>
               </View>
             )}
           </TouchableOpacity>

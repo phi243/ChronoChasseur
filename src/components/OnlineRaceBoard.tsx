@@ -155,11 +155,11 @@ export default function OnlineRaceBoard({
         ) : pendingYear !== null ? (
           <View style={[styles.confirmBox, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <View style={styles.yearRow}>
-              <TouchableOpacity style={[styles.adjBtn, { backgroundColor: colors.background }]} onPress={() => propose(pendingYear - 1)} accessibilityLabel="-1">
+              <TouchableOpacity style={[styles.adjBtn, { backgroundColor: colors.background }]} onPress={() => propose(pendingYear - 1)} accessibilityLabel="-1" accessibilityRole="button">
                 <Text style={[styles.adjTxt, { color: colors.text }]}>{'−'}</Text>
               </TouchableOpacity>
               <Text style={[styles.year, { color: colors.primary }]}>{formatYear(pendingYear)}</Text>
-              <TouchableOpacity style={[styles.adjBtn, { backgroundColor: colors.background }]} onPress={() => propose(pendingYear + 1)} accessibilityLabel="+1">
+              <TouchableOpacity style={[styles.adjBtn, { backgroundColor: colors.background }]} onPress={() => propose(pendingYear + 1)} accessibilityLabel="+1" accessibilityRole="button">
                 <Text style={[styles.adjTxt, { color: colors.text }]}>+</Text>
               </TouchableOpacity>
             </View>
@@ -175,10 +175,10 @@ export default function OnlineRaceBoard({
               thumbTintColor={colors.primary}
             />
             <View style={styles.btns}>
-              <TouchableOpacity style={[styles.btn, { backgroundColor: colors.background }]} onPress={() => setPendingYear(null)}>
+              <TouchableOpacity style={[styles.btn, { backgroundColor: colors.background }]} onPress={() => setPendingYear(null)} accessibilityRole="button">
                 <Text style={{ color: colors.textDim, fontWeight: '600' }}>{t('game.changePosition')}</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.btn, { backgroundColor: colors.primary, opacity: sending ? 0.6 : 1 }]} onPress={confirm} disabled={sending}>
+              <TouchableOpacity style={[styles.btn, { backgroundColor: colors.primaryFill, opacity: sending ? 0.6 : 1 }]} onPress={confirm} disabled={sending} accessibilityRole="button">
                 <Text style={{ color: '#fff', fontWeight: '700' }}>{t('common.confirm')}</Text>
               </TouchableOpacity>
             </View>
@@ -189,6 +189,7 @@ export default function OnlineRaceBoard({
               style={[styles.keyboardBtn, { backgroundColor: colors.surface, borderColor: colors.primary }]}
               onPress={() => setDateInput(true)}
               activeOpacity={0.8}
+              accessibilityRole="button"
             >
               <Text style={[styles.keyboardTxt, { color: colors.primary }]}>{t('game.enterDate.button')}</Text>
             </TouchableOpacity>
@@ -211,7 +212,7 @@ export default function OnlineRaceBoard({
         visible={dateInput}
         minYear={START_YEAR}
         maxYear={END_YEAR}
-        accent={colors.primary}
+        accent={colors.primaryFill}
         colors={colors}
         t={t}
         onConfirm={(y) => { setDateInput(false); propose(y); }}

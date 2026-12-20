@@ -77,7 +77,7 @@ export default function StageResultScreen({ route, navigation }: Props) {
   if (!stage || !chapter) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-        <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: colors.primary }]} onPress={backToMap}>
+        <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: colors.primaryFill }]} onPress={backToMap} accessibilityRole="button">
           <Text style={styles.primaryTxt}>{t('campaign.backToMap')}</Text>
         </TouchableOpacity>
       </SafeAreaView>
@@ -138,7 +138,7 @@ export default function StageResultScreen({ route, navigation }: Props) {
 
         <View style={styles.actions}>
           {next && success ? (
-            <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: color }]} onPress={() => launch(next, { replace: true, showStory: next.index === 1 })}>
+            <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: color }]} onPress={() => launch(next, { replace: true, showStory: next.index === 1 })} accessibilityRole="button">
               <View style={styles.btnRow}>
                 <Text style={styles.primaryTxt}>{t('campaign.nextStage')}</Text>
                 <AppIcon name="arrow-forward" size={18} color="#fff" />
@@ -148,6 +148,7 @@ export default function StageResultScreen({ route, navigation }: Props) {
           <TouchableOpacity
             style={[styles.secondaryBtn, { borderColor: color, backgroundColor: success && next ? colors.surface : color }]}
             onPress={() => launch(stage, { replace: true })}
+            accessibilityRole="button"
           >
             <View style={styles.btnRow}>
               <AppIcon name="refresh" size={18} color={success && next ? color : '#fff'} />
@@ -156,7 +157,7 @@ export default function StageResultScreen({ route, navigation }: Props) {
               </Text>
             </View>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.ghostBtn, { borderColor: colors.border }]} onPress={backToMap}>
+          <TouchableOpacity style={[styles.ghostBtn, { borderColor: colors.border }]} onPress={backToMap} accessibilityRole="button">
             <Text style={[styles.ghostTxt, { color: colors.text }]}>{t('campaign.backToMap')}</Text>
           </TouchableOpacity>
         </View>

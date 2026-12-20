@@ -42,9 +42,9 @@ export default function OptionSheet({
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onBack ?? onClose}>
       <View style={styles.overlay}>
-        <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} />
+        <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onClose} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
         <View style={[styles.box, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={[styles.strip, { backgroundColor: colors.primary }]} />
+          <View style={[styles.strip, { backgroundColor: colors.primaryFill }]} />
           {onBack ? (
             <TouchableOpacity
               style={styles.backBtn}
@@ -86,7 +86,7 @@ export default function OptionSheet({
               </TutorialTarget>
             ))}
           </ScrollView>
-          <TouchableOpacity style={[styles.closeBtn, { backgroundColor: colors.background, borderColor: colors.border }]} onPress={onClose}>
+          <TouchableOpacity style={[styles.closeBtn, { backgroundColor: colors.background, borderColor: colors.border }]} onPress={onClose} accessibilityRole="button">
             <Text style={[styles.closeTxt, { color: colors.text }]}>{t('common.cancel')}</Text>
           </TouchableOpacity>
         </View>

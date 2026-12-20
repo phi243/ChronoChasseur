@@ -82,7 +82,7 @@ export default function CampaignScreen() {
     <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.scroll}>
       {/* Prologue + sceaux */}
       <View style={[styles.hero, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        <TouchableOpacity onPress={() => setShowPrologue((v) => !v)} activeOpacity={0.8} style={styles.heroHead}>
+        <TouchableOpacity onPress={() => setShowPrologue((v) => !v)} activeOpacity={0.8} style={styles.heroHead} accessibilityRole="button">
           <IconBadge name="book" color={colors.primary} size={44} filled />
           <View style={{ flex: 1 }}>
             <Text style={[styles.heroTitle, { color: colors.text }]}>{t('campaign.prologueTitle')}</Text>

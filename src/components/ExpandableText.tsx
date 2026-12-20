@@ -25,13 +25,16 @@ export default function ExpandableText({
   /** Libellé du lien (par défaut « Lire la suite »). */
   readerLabel?: string;
 }) {
-  const { colors } = useTheme();
+  const { colors, accent: legible } = useTheme();
   const t = useT();
   const { height } = useWindowDimensions();
   const [fullLines, setFullLines] = useState(0);
   const [open, setOpen] = useState(false);
   const color = accent ?? colors.primary;
+  const fill = accent ?? colors.primaryFill;
   if (!text) return null;
+  // Aperçu sans ligne vide entre les paragraphes (la fenêtre, elle, garde la mise en page).
+  const preview = text.replace(/\n{2,}/g, '\n');
   // Sur Android, un texte limité à N lignes ne signale que les lignes visibles :
   // on mesure donc une copie invisible, non limitée, de même largeur.
   // Repli si la mesure n'est pas disponible : estimation par la longueur.
@@ -46,10 +49,10 @@ export default function ExpandableText({
         importantForAccessibility="no-hide-descendants"
         pointerEvents="none"
       >
-        {text}
+        {preview}
       </Text>
       <Text style={style} numberOfLines={lines}>
-        {text}
+        {preview}
       </Text>
       {showLink && (
         <TouchableOpacity
@@ -58,22 +61,22 @@ export default function ExpandableText({
           hitSlop={8}
           accessibilityRole="button"
         >
-          <Text style={[styles.linkTxt, { color }]}>{readerLabel ?? t('game.readMore')}</Text>
-          <AppIcon name="chevron-forward" size={14} color={color} />
+          <Text style={[styles.linkTxt, { color: legible(color) }]}>{readerLabel ?? t('game.readMore')}</Text>
+          <AppIcon name="chevron-forward" size={14} color={legible(color)} />
         </TouchableOpacity>
       )}
 
       <Modal visible={open} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setOpen(false)}>
         <View style={styles.backdrop}>
-          <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setOpen(false)} />
+          <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={() => setOpen(false)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
           <View style={[styles.reader, { backgroundColor: colors.surface, borderColor: colors.border, maxHeight: height * 0.8 }]}>
-            <View style={[styles.strip, { backgroundColor: color }]} />
+            <View style={[styles.strip, { backgroundColor: fill }]} />
             <View style={styles.body}>
               {title ? <Text style={[styles.title, { color: colors.text }]}>{title}</Text> : null}
               <ScrollView style={styles.scroll} showsVerticalScrollIndicator persistentScrollbar>
                 <Text style={[styles.full, { color: colors.text }]}>{text}</Text>
               </ScrollView>
-              <TouchableOpacity style={[styles.btn, { backgroundColor: color }]} onPress={() => setOpen(false)} activeOpacity={0.85}>
+              <TouchableOpacity style={[styles.btn, { backgroundColor: fill }]} onPress={() => setOpen(false)} activeOpacity={0.85} accessibilityRole="button">
                 <Text style={styles.btnTxt}>{t('game.backToCard')}</Text>
               </TouchableOpacity>
             </View>

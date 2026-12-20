@@ -1,6 +1,7 @@
 import { getDatabase } from '../database/init';
 import { ERAS } from '../constants/game';
 import { precisionOnlySql } from '../constants/modes';
+import { effectiveEcart } from '../utils/scoring';
 import { getProgress, sealsCount, expeditionsCompleted, CHAPTERS } from './campaignService';
 import { i18n } from '../i18n';
 
@@ -98,6 +99,7 @@ function getEraForYear(year: number): string | null {
   return null;
 }
 
+/** Écart moyen par époque, avec la même tolérance que les points (un badge d'Antiquité reste possible). */
 export async function getEraAccuracyFromHistory(): Promise<{ era: string; avgEcart: number; count: number }[]> {
   const db = await getDatabase();
   const rows = await db.getAllAsync<{ year: number; ecart: number }>(
@@ -108,7 +110,7 @@ export async function getEraAccuracyFromHistory(): Promise<{ era: string; avgEca
     const era = getEraForYear(row.year);
     if (era) {
       if (!eraStats[era]) eraStats[era] = { sumEcart: 0, count: 0 };
-      eraStats[era].sumEcart += row.ecart;
+      eraStats[era].sumEcart += effectiveEcart(row.ecart, row.year);
       eraStats[era].count++;
     }
   }

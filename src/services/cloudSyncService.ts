@@ -18,11 +18,21 @@
  *   - réglages        : la version modifiée le plus récemment l'emporte
  *                       (document `data/prefs_0`, envoyé à part : une ancienne
  *                       version des règles Firestore ne bloque pas le reste)
+ *
+ * Protection de la sauvegarde en ligne : ce téléphone ne peut la remplacer
+ * que s'il l'a déjà lue ET fusionnée, pour CE compte, et si aucun autre
+ * téléphone ne l'a modifiée depuis. Chaque sauvegarde porte un repère unique
+ * (`updatedAt`) : on retient le dernier repère connu, et l'écriture se fait
+ * dans une transaction Firestore qui le vérifie. Repère différent → on relit,
+ * on fusionne, puis on recommence. Un téléphone presque vide (réinstallation,
+ * réseau coupé pendant la fusion) ne peut donc plus écraser une progression.
  */
 import {
-  doc, getDoc, getDocs, collection, writeBatch, serverTimestamp,
+  doc, getDocFromServer, getDocsFromServer, collection, writeBatch, runTransaction, Timestamp,
+  type DocumentSnapshot,
 } from 'firebase/firestore';
 import { getDatabase } from '../database/init';
+import { runInTransaction } from '../database/transaction';
 import { getFirebase, getCurrentUser } from './firebaseClient';
 import { getTotalExperience } from './levelService';
 import { readSyncedPrefs, applySyncedPrefs, onSyncedSettingChanged } from './settingsService';
@@ -32,6 +42,10 @@ const ROWS_PER_PART = 1500;
 const KEY_LAST_BACKUP = 'cloud_last_backup';
 /** Empreinte des données au moment de la dernière sauvegarde réussie. */
 const KEY_LAST_FINGERPRINT = 'cloud_last_fingerprint';
+/** Dernière sauvegarde en ligne connue de ce téléphone : { uid, rev } (JSON). */
+const KEY_SYNC_STATE = 'cloud_sync_state';
+/** Compte dont la progression vient d'être réinitialisée : sa sauvegarde est à remplacer. */
+const KEY_OVERWRITE = 'cloud_overwrite_uid';
 const PREFS_PART = 'prefs_0';
 const PREFS_STAMP = '__updated_at';
 
@@ -110,24 +124,66 @@ function chunk<T>(arr: T[], size: number): T[][] {
   return out.length ? out : [[]];
 }
 
-async function setLastBackup(iso: string): Promise<void> {
-  const db = await getDatabase();
-  await db.runAsync(
-    `INSERT INTO settings (key, value) VALUES (?, ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-    [KEY_LAST_BACKUP, iso],
-  );
-}
-
 /** Date ISO de la dernière sauvegarde réussie (ou null). */
 export async function getLastBackup(): Promise<string | null> {
-  const db = await getDatabase();
-  const row = await db.getFirstAsync<{ value: string }>('SELECT value FROM settings WHERE key = ?', [KEY_LAST_BACKUP]);
-  return row?.value ?? null;
+  return getSetting(KEY_LAST_BACKUP);
 }
 
-/** Envoie la progression locale sur le compte (remplace la sauvegarde précédente). */
-export async function backupNow(): Promise<boolean> {
+// ===== Repère de la sauvegarde en ligne =====
+
+/** Aucune sauvegarde en ligne pour ce compte. */
+const NO_BACKUP = 'none';
+
+/** La sauvegarde en ligne a changé depuis la dernière lecture : il faut la relire. */
+class CloudChangedError extends Error {
+  constructor() { super('cloud-changed'); }
+}
+
+function revisionOf(manifest: DocumentSnapshot): string {
+  if (!manifest.exists()) return NO_BACKUP;
+  const at = manifest.data()?.updatedAt;
+  return at instanceof Timestamp ? `${at.seconds}.${at.nanoseconds}` : 'unknown';
+}
+
+/** Horodatage unique (microsecondes tirées au sort) : sert de repère à une sauvegarde. */
+function newRevision(): Timestamp {
+  const now = Date.now();
+  const micros = (now % 1000) * 1000 + Math.floor(Math.random() * 1000);
+  return new Timestamp(Math.floor(now / 1000), micros * 1000);
+}
+
+/** Dernier repère lu ou écrit par ce téléphone, pour ce compte (null : jamais fusionné). */
+async function knownRevision(uid: string): Promise<string | null> {
+  try {
+    const state = JSON.parse((await getSetting(KEY_SYNC_STATE)) ?? 'null');
+    return state?.uid === uid && typeof state.rev === 'string' ? state.rev : null;
+  } catch {
+    return null;
+  }
+}
+
+async function rememberRevision(uid: string, rev: string): Promise<void> {
+  await setSetting(KEY_SYNC_STATE, JSON.stringify({ uid, rev }));
+}
+
+/**
+ * Après une réinitialisation demandée par le joueur : la sauvegarde en ligne
+ * du compte est remplacée telle quelle, sans refusionner ce qui vient d'être
+ * effacé. Retenu sur le téléphone, donc fait plus tard si le réseau manque.
+ */
+export async function replaceCloudAfterReset(): Promise<boolean> {
+  const user = getCurrentUser();
+  if (!user || user.isAnonymous) return true;
+  await setSetting(KEY_OVERWRITE, user.uid);
+  return syncNow();
+}
+
+/**
+ * Envoie la progression locale sur le compte. `expected` : repère de la
+ * sauvegarde déjà fusionnée ici (null : remplacement voulu par le joueur).
+ * Tout ou rien : une coupure ne laisse jamais une sauvegarde à moitié écrite.
+ */
+async function writeBackup(expected: string | null): Promise<boolean> {
   const fb = getFirebase();
   const user = getCurrentUser();
   if (!fb || !user || user.isAnonymous) return false;
@@ -143,31 +199,25 @@ export async function backupNow(): Promise<boolean> {
   });
 
   const userRef = doc(fb.db, 'users', user.uid);
-  const previous = await getDoc(userRef);
-  const oldParts: string[] = (previous.exists() ? previous.data().parts : []) ?? [];
-
-  // Lots de 400 écritures max (limite Firestore : 500).
-  const ops: ((b: ReturnType<typeof writeBatch>) => void)[] = [];
-  for (const p of parts) {
-    ops.push((b) => b.set(doc(fb.db, 'users', user.uid, 'data', p.name), { rows: p.rows.map((r) => JSON.stringify(r)) }));
-  }
-  for (const name of oldParts) {
-    if (!parts.some((p) => p.name === name)) {
-      ops.push((b) => b.delete(doc(fb.db, 'users', user.uid, 'data', name)));
+  const partRef = (name: string) => doc(fb.db, 'users', user.uid, 'data', name);
+  const stamp = newRevision();
+  await runTransaction(fb.db, async (tx) => {
+    const previous = await tx.get(userRef);
+    if (expected !== null && revisionOf(previous) !== expected) throw new CloudChangedError();
+    const oldParts: string[] = (previous.exists() ? previous.data().parts : []) ?? [];
+    for (const p of parts) tx.set(partRef(p.name), { rows: p.rows.map((r) => JSON.stringify(r)) });
+    for (const name of oldParts) {
+      if (!parts.some((p) => p.name === name)) tx.delete(partRef(name));
     }
-  }
-  ops.push((b) => b.set(userRef, {
-    version: FORMAT_VERSION,
-    updatedAt: serverTimestamp(),
-    xp: snap.xp,
-    parts: parts.map((p) => p.name),
-  }));
-  for (let i = 0; i < ops.length; i += 400) {
-    const batch = writeBatch(fb.db);
-    ops.slice(i, i + 400).forEach((op) => op(batch));
-    await batch.commit();
-  }
-  await setLastBackup(new Date().toISOString());
+    tx.set(userRef, {
+      version: FORMAT_VERSION,
+      updatedAt: stamp,
+      xp: snap.xp,
+      parts: parts.map((p) => p.name),
+    });
+  });
+  await rememberRevision(user.uid, `${stamp.seconds}.${stamp.nanoseconds}`);
+  await setSetting(KEY_LAST_BACKUP, new Date().toISOString());
   await setSetting(KEY_LAST_FINGERPRINT, fingerprint);
 
   // Réglages : écriture séparée, un refus (anciennes règles) n'annule pas la sauvegarde.
@@ -185,17 +235,28 @@ export async function backupNow(): Promise<boolean> {
   return true;
 }
 
-async function readCloud(): Promise<(LocalSnapshot & { prefs: CloudPrefs }) | null> {
+type CloudSnapshot = LocalSnapshot & { prefs: CloudPrefs; rev: string };
+
+/**
+ * Sauvegarde du compte, ou null s'il n'en a pas encore. Lue sur le SERVEUR :
+ * hors connexion, une lecture ordinaire renverrait une liste vide sans erreur,
+ * et ce téléphone croirait avoir tout fusionné.
+ */
+async function readCloud(): Promise<CloudSnapshot | null> {
   const fb = getFirebase();
   const user = getCurrentUser();
   if (!fb || !user || user.isAnonymous) return null;
-  const manifest = await getDoc(doc(fb.db, 'users', user.uid));
+  const manifest = await getDocFromServer(doc(fb.db, 'users', user.uid));
   if (!manifest.exists()) return null;
-  const out: LocalSnapshot & { prefs: CloudPrefs } = {
+  const out: CloudSnapshot = {
+    rev: revisionOf(manifest),
     sessions: [], history: [], srs: [], badges: [], daily: [], campaign: [], xp: Number(manifest.data().xp) || 0,
     prefs: { updatedAt: null, values: [] },
   };
-  const docs = await getDocs(collection(fb.db, 'users', user.uid, 'data'));
+  const docs = await getDocsFromServer(collection(fb.db, 'users', user.uid, 'data'));
+  const received = new Set(docs.docs.map((d) => d.id));
+  const expected: string[] = manifest.data().parts ?? [];
+  if (expected.some((name) => !received.has(name))) throw new Error('cloud-incomplete');
   docs.forEach((d) => {
     if (d.id === PREFS_PART) {
       for (const r of (d.data().rows ?? []) as string[]) {
@@ -208,7 +269,7 @@ async function readCloud(): Promise<(LocalSnapshot & { prefs: CloudPrefs }) | nu
       return;
     }
     const table = d.id.split('_')[0] as keyof Omit<LocalSnapshot, 'xp'>;
-    if (!(table in out) || table === ('xp' as any)) return;
+    if (!Array.isArray(out[table])) return;
     const rows: string[] = d.data().rows ?? [];
     for (const r of rows) {
       try { (out[table] as Row[]).push(JSON.parse(r)); } catch {}
@@ -219,10 +280,9 @@ async function readCloud(): Promise<(LocalSnapshot & { prefs: CloudPrefs }) | nu
 
 /** Fusionne la sauvegarde du compte dans la base locale (sans rien effacer). */
 async function mergeIntoLocal(cloud: LocalSnapshot): Promise<void> {
-  const db = await getDatabase();
-  const local = await readSnapshot();
-
-  await db.withTransactionAsync(async () => {
+  await runInTransaction(async (db) => {
+    // Lu dans la transaction : rien ne peut changer entre la lecture et la fusion.
+    const local = await readSnapshot();
     // Sessions : on ajoute les parties présentes plus souvent dans le compte qu'en local.
     const count = (rows: Row[]) => {
       const m = new Map<string, number>();
@@ -304,6 +364,45 @@ async function mergeIntoLocal(cloud: LocalSnapshot): Promise<void> {
   });
 }
 
+/** Une seule opération à la fois avec le compte en ligne. */
+let cloudTail: Promise<unknown> = Promise.resolve();
+function exclusive<T>(fn: () => Promise<T>): Promise<T> {
+  const run = cloudTail.then(fn);
+  cloudTail = run.catch(() => {});
+  return run;
+}
+
+/** Lecture, fusion puis sauvegarde (recommencée si un autre téléphone écrit entre-temps). */
+async function fullSync(): Promise<boolean> {
+  const user = getCurrentUser();
+  if (!user || user.isAnonymous) return false;
+
+  if ((await getSetting(KEY_OVERWRITE)) === user.uid) {
+    const ok = await writeBackup(null);
+    if (ok) await setSetting(KEY_OVERWRITE, '');
+    return ok;
+  }
+
+  for (let attempt = 0; ; attempt++) {
+    const cloud = await readCloud();
+    if (cloud) {
+      await mergeIntoLocal(cloud);
+      // Réglages : ceux du compte s'appliquent s'ils sont plus récents que ceux du téléphone.
+      const local = await readSyncedPrefs();
+      if (cloud.prefs.updatedAt && (!local.updatedAt || cloud.prefs.updatedAt > local.updatedAt)) {
+        await applySyncedPrefs(cloud.prefs.values, cloud.prefs.updatedAt);
+      }
+    }
+    const rev = cloud?.rev ?? NO_BACKUP;
+    await rememberRevision(user.uid, rev);
+    try {
+      return await writeBackup(rev);
+    } catch (err) {
+      if (!(err instanceof CloudChangedError) || attempt >= 2) throw err;
+    }
+  }
+}
+
 let syncing: Promise<boolean> | null = null;
 
 /**
@@ -312,19 +411,9 @@ let syncing: Promise<boolean> | null = null;
  */
 export function syncNow(): Promise<boolean> {
   if (syncing) return syncing;
-  syncing = (async () => {
+  syncing = exclusive(async () => {
     try {
-      if (!hasLinkedAccount()) return false;
-      const cloud = await readCloud();
-      if (cloud) {
-        await mergeIntoLocal(cloud);
-        // Réglages : ceux du compte s'appliquent s'ils sont plus récents que ceux du téléphone.
-        const local = await readSyncedPrefs();
-        if (cloud.prefs.updatedAt && (!local.updatedAt || cloud.prefs.updatedAt > local.updatedAt)) {
-          await applySyncedPrefs(cloud.prefs.values, cloud.prefs.updatedAt);
-        }
-      }
-      return await backupNow();
+      return await fullSync();
     } catch (e) {
       // Code seul : le message peut contenir le chemin users/<identifiant>.
       console.warn('[cloudSync] sync failed', (e as any)?.code ?? 'erreur');
@@ -332,7 +421,7 @@ export function syncNow(): Promise<boolean> {
     } finally {
       syncing = null;
     }
-  })();
+  });
   return syncing;
 }
 
@@ -341,21 +430,34 @@ let backupTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingForce = false;
 let backingUp: Promise<boolean> | null = null;
 
-/** Sauvegarde seulement si la progression a changé depuis la dernière fois. */
+/**
+ * Sauvegarde seulement si la progression a changé depuis la dernière fois. Si
+ * ce téléphone n'a pas encore fusionné la sauvegarde du compte, ou si un autre
+ * téléphone l'a modifiée, on passe par la synchronisation complète.
+ */
 async function backupIfChanged(force: boolean): Promise<boolean> {
   if (!hasLinkedAccount()) return false;
   if (backingUp) return backingUp;
-  backingUp = (async () => {
+  backingUp = exclusive(async () => {
     try {
+      const user = getCurrentUser();
+      if (!user || user.isAnonymous) return false;
+      const known = await knownRevision(user.uid);
+      if (known === null || (await getSetting(KEY_OVERWRITE)) === user.uid) return await fullSync();
       if (!force && (await localFingerprint()) === (await getSetting(KEY_LAST_FINGERPRINT))) return true;
-      return await backupNow();
+      try {
+        return await writeBackup(known);
+      } catch (err) {
+        if (err instanceof CloudChangedError) return await fullSync();
+        throw err;
+      }
     } catch (e) {
       console.warn('[cloudSync] auto backup failed', (e as any)?.code ?? 'erreur');
       return false;
     } finally {
       backingUp = null;
     }
-  })();
+  });
   return backingUp;
 }
 
@@ -394,7 +496,7 @@ export async function deleteCloudData(): Promise<void> {
   const fb = getFirebase();
   const user = getCurrentUser();
   if (!fb || !user) return;
-  const docs = await getDocs(collection(fb.db, 'users', user.uid, 'data'));
+  const docs = await getDocsFromServer(collection(fb.db, 'users', user.uid, 'data'));
   const batch = writeBatch(fb.db);
   docs.forEach((d) => batch.delete(d.ref));
   batch.delete(doc(fb.db, 'users', user.uid));

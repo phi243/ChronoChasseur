@@ -141,7 +141,7 @@ const fr = {
     modeSprint: 'Sprint',
     modeSprintSub: '90 secondes pour un max d\'événements',
     modeDaily: 'Défi du jour',
-    modeDailySub: '7 événements, renouvelés chaque jour',
+    modeDailySub: '7 événements arrivés un même jour de l’année',
     modeExpert: 'Expert',
     modeDuel: 'Duel local',
     modeTheme: 'Thématique',
@@ -178,6 +178,10 @@ const fr = {
   },
 
   game: {
+    noPoints: '0 point',
+    missedHint: 'Au-delà de {{n}} ans d’écart, la réponse ne rapporte rien.',
+    yearMinus: 'Un an plus tôt',
+    yearPlus: 'Un an plus tard',
     score: 'Score',
     confirmPlacement: 'Confirmer le placement',
     confirmTitle: 'Ajustement précis',
@@ -279,6 +283,7 @@ const fr = {
   },
 
   pause: {
+    confirmHomeDaily: 'Revenir à l’accueil ? Ton défi est gardé : tu le reprendras à la carte suivante, jusqu’à ce soir minuit.',
     title: 'Pause',
     resume: 'Reprendre',
     restart: 'Recommencer',
@@ -424,6 +429,11 @@ const fr = {
   },
 
   encyclopedia: {
+    lockedTitle: 'Fiche à découvrir',
+    lockedHint: 'Elle s’ouvrira quand tu l’auras jouée.',
+    playedTimes: 'Jouée {{n}} fois',
+    bestGap: 'au mieux à {{value}}',
+    searchSeenOnly: 'La recherche porte sur les fiches déjà découvertes.',
     title: 'Encyclopédie',
     subtitle: 'Tous les événements que tu as croisés',
     counter: '{{seen}} / {{total}} découverts',
@@ -446,6 +456,11 @@ const fr = {
   },
 
   leaderboard: {
+    reportTitle: 'Signaler ce pseudo',
+    reportBody: '« {{name}} » est injurieux ou déplacé ? Il disparaîtra tout de suite de ton classement et sera signalé.',
+    reportCta: 'Signaler',
+    reportDone: 'Pseudo masqué et signalé',
+    reportA11y: 'Signaler le pseudo {{name}}',
     title: 'Mes records',
     subtitle: 'Tes 10 meilleures parties par mode',
     tabMarathon: 'Marathon',
@@ -482,9 +497,20 @@ const fr = {
   },
 
   settings: {
-    sectionGallery: 'Galerie',
-    gallerySensitive: 'Afficher les images sensibles',
-    gallerySensitiveDesc: 'Guerres, catastrophes, violences. Masquées par défaut.',
+    sectionContent: 'Contenu',
+    resetStatsConfirm: 'Tes scores, ton historique, ton niveau et tes révisions seront effacés. Les badges et la campagne sont conservés.',
+    resetBadgesConfirm: 'Tes badges seront effacés. Tes scores, ton niveau et la campagne sont conservés.',
+    resetAllConfirm: 'Scores, historique, niveau, révisions, badges et campagne : tout sera effacé. Tes réglages sont conservés.',
+    resetScopePhone: 'Cela concerne ce téléphone. C’est définitif.',
+    resetScopeAccount: 'Cela concerne ce téléphone ET la sauvegarde de ton compte en ligne. C’est définitif. Pour vider seulement ce téléphone, déconnecte-toi en choisissant « Effacer ce téléphone ».',
+    resetEverywhere: 'Effacer partout',
+    dataResetLater: 'Effacé ici. La sauvegarde en ligne suivra dès que la connexion reviendra.',
+    hourMinus: 'Une heure plus tôt',
+    hourPlus: 'Une heure plus tard',
+    minuteMinus: 'Cinq minutes plus tôt',
+    minutePlus: 'Cinq minutes plus tard',
+    gallerySensitive: 'Afficher le contenu sensible',
+    gallerySensitiveDesc: 'Textes : massacres, attentats, exécutions. Images : guerres, catastrophes, violences. Masqué par défaut, et toujours masqué en ligne.',
     galleryClear: 'Libérer l\'espace des images',
     galleryClearBody: 'Les images enregistrées pour jouer hors connexion seront supprimées. Elles se re-téléchargeront à la prochaine visite de la Galerie.',
     galleryCleared: 'Images supprimées',
@@ -524,7 +550,6 @@ const fr = {
     notifDaily: 'Rappel quotidien',
     notifDailyTime: 'Heure du rappel',
     dataReset: 'Réinitialiser les données',
-    dataResetConfirm: 'Effacer toute ta progression ? Cette action est irréversible.',
     dataResetDone: 'Données effacées.',
     dataExport: 'Exporter mes scores',
     versionLabel: 'Version : {{v}}',
@@ -762,6 +787,12 @@ const fr = {
   },
 
   multiplayer: {
+    defaultPseudo: 'Joueur',
+    pseudoOffensive: 'Ce pseudo n’est pas accepté. Choisis-en un autre, il est visible par les autres joueurs.',
+    offlineTitle: 'Pas de connexion',
+    errOffline: 'Une partie en ligne a besoin d’Internet. Vérifie le Wi-Fi ou les données mobiles, puis réessaie.',
+    offlineBodyPlay: 'Une partie en ligne a besoin d’Internet. En attendant, tu peux jouer hors connexion avec les événements déjà sur ton téléphone.',
+    playOffline: 'Jouer hors connexion',
     title: 'Multijoueur en ligne',
     subtitle: 'Affronte un autre joueur en temps réel via un code de salon',
     notConfiguredTitle: 'Configuration manquante',
@@ -821,8 +852,15 @@ const fr = {
     errRoomInProgress: 'Cette partie est déjà en cours.',
     errAuthFailed: 'Impossible de t\'authentifier auprès du serveur. Réessaie.',
     errCreateRetry: 'Erreur de génération de code. Ré-essaie.',
-    errGeneric: 'Une erreur est survenue. Ré-essaie.',
+    errGeneric: 'Une erreur est survenue. Réessaie.',
     game: {
+      rematch: 'Revanche',
+      rematchAccept: 'Accepter la revanche',
+      rematchWanted: '{{name}} veut une revanche !',
+      recapTitle: 'Carte par carte',
+      recapRight: 'Bonne réponse',
+      recapWrong: 'Raté',
+      recapPassed: 'Tour passé',
       loading: 'Chargement de la partie…',
       turn: 'Tour {{n}} / {{total}}',
       yourTurn: 'C\'est à toi de jouer !',
@@ -1040,6 +1078,8 @@ const fr = {
   },
 
   account: {
+    deletePasswordHint: 'Par sécurité, saisis ton mot de passe. Rien n’est effacé tant qu’il n’est pas vérifié.',
+    currentPassword: 'Mot de passe',
     title: 'Compte & sauvegarde',
     guestTitle: 'Mode invité',
     guestShort: 'Progression enregistrée sur ce téléphone uniquement',
@@ -1121,6 +1161,8 @@ const fr = {
     profile: 'Profil',
   },
   play: {
+    dailyResume: 'Reprends ton défi du jour',
+    dailyResumeSub: 'Carte {{n}} sur {{total}}',
     dailyCta: 'Relève le défi du jour',
     dailyDone: 'Défi du jour terminé',
     quick: 'Parties rapides',

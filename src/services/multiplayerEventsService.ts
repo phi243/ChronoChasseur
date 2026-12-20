@@ -5,7 +5,7 @@
  */
 
 import { getDatabase } from '../database/init';
-import { enrichTitle } from './wikiEventsService';
+import { } from './wikiEventsService';
 import { extractCountry } from '../utils/country';
 import type { WikiLang } from './wikiEventsService';
 import { buildDuoPairs } from '../utils/pairs';
@@ -57,7 +57,7 @@ export async function pickMultiplayerEvents(
 ): Promise<MultiplayerEvent[]> {
   // Galerie : images de la réserve de l'hôte (adresses en ligne, pour les deux joueurs).
   if (gameMode === 'img_epoque' || gameMode === 'img_quiz') {
-    const cards = await drawImagesForPlay(lang, ONLINE_IMAGE_ROUNDS);
+    const cards = await drawImagesForPlay(lang, ONLINE_IMAGE_ROUNDS, true);
     const even = cards.slice(0, cards.length - (cards.length % 2));
     if (even.length < 4) throw new Error('no-events');
     const out: MultiplayerEvent[] = [];
@@ -90,6 +90,7 @@ export async function pickMultiplayerEvents(
   let wikiQuery = `SELECT id, title, desc, year, category, source, NULL as source_url
                    FROM wiki_events
                   WHERE lang = ?
+                    AND sensitive = 0
                     AND year IS NOT NULL
                     AND title IS NOT NULL AND length(trim(title)) > 0
                     AND desc  IS NOT NULL AND length(trim(desc))  > 0`;
@@ -156,7 +157,6 @@ export async function pickMultiplayerEvents(
     const rawTitle = (row.title ?? '').trim();
     const rawDesc  = (row.desc  ?? '').trim();
     // Texte intact : la carte masque elle-même les indices de date à l'affichage.
-    const title = enrichTitle(rawTitle, rawDesc);
     let desc  = rawDesc;
     if (desc.length > MAX_DESC_CHARS) {
       desc = desc.slice(0, MAX_DESC_CHARS - 1).trimEnd() + '…';
@@ -164,7 +164,7 @@ export async function pickMultiplayerEvents(
     const source = (src === 'wiki' ? (row.source ?? '') : (row.source_url ?? '')) || '';
     return {
       id:       `${src}:${row.id}`,
-      title:    title || rawTitle || `Événement ${row.year}`,
+      title:    rawTitle,
       desc,
       year:     row.year,
       category: row.category ?? 'autre',

@@ -16,7 +16,7 @@ import { syncNow, getLastBackup } from '../services/cloudSyncService';
 import { initFirebase, ensureAnonymousAuth, subscribeAuth } from '../services/firebaseClient';
 
 import AppIcon, { IconBadge, type IconName } from '../components/AppIcon';
-type FormMode = 'create' | 'signin' | 'password' | null;
+type FormMode = 'create' | 'signin' | 'password' | 'delete' | null;
 
 /** Longueur minimale d'un NOUVEAU mot de passe (la connexion accepte les anciens). */
 const MIN_PASSWORD = 8;
@@ -74,9 +74,12 @@ export default function AccountScreen() {
     if (busy) return;
     setBusy(true);
     try {
-      await fn();
+      const result = await fn();
       await refresh();
-      if (successKey) dialog.toast(t(successKey));
+      // Connecté, mais le réseau a lâché avant la fusion : elle se fera plus tard.
+      const notSynced = (result as AccountInfo | undefined)?.synced === false;
+      if (notSynced) dialog.toast(t('account.syncFailedToast'));
+      else if (successKey) dialog.toast(t(successKey));
     } catch (err) {
       showError(err);
     } finally {
@@ -87,6 +90,11 @@ export default function AccountScreen() {
   const closeForm = () => { setForm(null); setPassword(''); setConfirm(''); };
 
   const submitForm = () => {
+    if (form === 'delete') {
+      if (!password) return;
+      run(async () => { await deleteAccount(password); closeForm(); }, 'account.deletedToast');
+      return;
+    }
     if (form === 'password') {
       // Compte Google : mot de passe pour la MÊME adresse.
       if (!password) return;
@@ -117,9 +125,9 @@ export default function AccountScreen() {
         dialog.show({ icon: 'alert-circle', title: t('account.errorTitle'), message: t('account.passwordMismatch') });
         return;
       }
-      run(async () => { await createEmailAccount(email, password); closeForm(); }, 'account.linkedToast');
+      run(async () => { const r = await createEmailAccount(email, password); closeForm(); return r; }, 'account.linkedToast');
     } else {
-      run(async () => { await signInWithEmail(email, password); closeForm(); }, 'account.signedInToast');
+      run(async () => { const r = await signInWithEmail(email, password); closeForm(); return r; }, 'account.signedInToast');
     }
   };
 
@@ -151,8 +159,15 @@ export default function AccountScreen() {
       icon: 'trash', title: t('account.delete'), message: t('account.deleteBody'),
       confirmText: t('common.delete'), destructive: true,
     });
-    if (ok) run(deleteAccount, 'account.deletedToast');
+    if (!ok) return;
+    // Compte e-mail : on redemande le mot de passe avant d'effacer quoi que ce soit.
+    if (info.hasPassword) { setPassword(''); setForm('delete'); }
+    else run(() => deleteAccount(), 'account.deletedToast');
   };
+
+  const onSyncNow = () => run(async () => {
+    if (!(await syncNow())) throw new AccountServiceError('network');
+  }, 'account.syncedToast');
 
   const lastBackupLabel = lastBackup
     ? new Date(lastBackup).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' })
@@ -166,7 +181,7 @@ export default function AccountScreen() {
     <TouchableOpacity
       style={[
         styles.btn,
-        kind === 'primary' && { backgroundColor: colors.primary, borderColor: colors.primary },
+        kind === 'primary' && { backgroundColor: colors.primaryFill, borderColor: colors.primary },
         kind === 'secondary' && { backgroundColor: colors.surface, borderColor: colors.border },
         kind === 'danger' && { backgroundColor: colors.surface, borderColor: '#C5391E' },
       ]}
@@ -180,12 +195,12 @@ export default function AccountScreen() {
           <AppIcon
             name={icon}
             size={18}
-            color={kind === 'primary' ? '#fff' : kind === 'danger' ? '#C5391E' : colors.primary}
+            color={kind === 'primary' ? '#fff' : kind === 'danger' ? colors.danger : colors.primary}
           />
         ) : null}
         <Text style={[
           styles.btnTxt,
-          { color: kind === 'primary' ? '#fff' : kind === 'danger' ? '#C5391E' : colors.text },
+          { color: kind === 'primary' ? '#fff' : kind === 'danger' ? colors.danger : colors.text },
         ]}>
           {label}
         </Text>
@@ -195,7 +210,7 @@ export default function AccountScreen() {
 
   return (
     <KeyboardAvoidingView style={[styles.safe, { backgroundColor: colors.background }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.primary} />
+      <StatusBar barStyle="light-content" backgroundColor={colors.primaryFill} />
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
 
         <View style={[styles.statusCard, { backgroundColor: colors.surface, borderColor: info.isGuest ? colors.border : colors.primary }]}>
@@ -222,7 +237,7 @@ export default function AccountScreen() {
           )}
           {!info.isGuest && info.hasPassword && !info.emailVerified && (
             <View style={styles.verifyBox}>
-              <Text style={[styles.verifyTxt, { color: '#9A5A10' }]}>{t('account.unverified')}</Text>
+              <Text style={[styles.verifyTxt, { color: colors.warn }]}>{t('account.unverified')}</Text>
               <TouchableOpacity
                 onPress={() => run(sendVerificationEmail, 'account.verificationSent')}
                 accessibilityRole="button"
@@ -244,7 +259,9 @@ export default function AccountScreen() {
         ) : form ? (
           <View style={[styles.formCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <Text style={[styles.formTitle, { color: colors.text }]}>
-              {form === 'password'
+              {form === 'delete'
+                ? t('account.delete')
+                : form === 'password'
                 ? t('account.addPassword')
                 : form === 'create' ? (info.isGuest ? t('account.createEmail') : t('account.addEmail')) : t('account.haveAccount')}
             </Text>
@@ -253,13 +270,17 @@ export default function AccountScreen() {
                 {t('account.addPasswordHint', { email: info.email ?? '' })}
               </Text>
             )}
+            {form === 'delete' && (
+              <Text style={[styles.formHint, { color: colors.textDim }]}>{t('account.deletePasswordHint')}</Text>
+            )}
             {form === 'signin' && info.isGuest && (
               <Text style={[styles.formHint, { color: colors.textDim }]}>{t('account.mergeHint')}</Text>
             )}
             <TextInput
-              value={form === 'password' ? (info.email ?? '') : email}
+              value={form === 'password' || form === 'delete' ? (info.email ?? '') : email}
               onChangeText={setEmail}
-              editable={form !== 'password'}
+              editable={form !== 'password' && form !== 'delete'}
+              accessibilityLabel={t('account.emailPlaceholder')}
               placeholder={t('account.emailPlaceholder')}
               placeholderTextColor={colors.textDim}
               keyboardType="email-address"
@@ -269,25 +290,27 @@ export default function AccountScreen() {
               style={[
                 styles.input,
                 { color: colors.text, borderColor: colors.border, backgroundColor: colors.background },
-                form === 'password' && { opacity: 0.7 },
+                (form === 'password' || form === 'delete') && { opacity: 0.7 },
               ]}
             />
             <TextInput
               value={password}
               onChangeText={setPassword}
-              placeholder={t('account.passwordPlaceholder')}
+              placeholder={form === 'create' || form === 'password' ? t('account.passwordPlaceholder') : t('account.currentPassword')}
+              accessibilityLabel={t('account.currentPassword')}
               placeholderTextColor={colors.textDim}
               secureTextEntry
               autoCapitalize="none"
-              autoComplete={form === 'signin' ? 'current-password' : 'new-password'}
-              textContentType={form === 'signin' ? 'password' : 'newPassword'}
+              autoComplete={form === 'signin' || form === 'delete' ? 'current-password' : 'new-password'}
+              textContentType={form === 'signin' || form === 'delete' ? 'password' : 'newPassword'}
               style={[styles.input, { color: colors.text, borderColor: colors.border, backgroundColor: colors.background }]}
             />
-            {form !== 'signin' && (
+            {form !== 'signin' && form !== 'delete' && (
               <TextInput
                 value={confirm}
                 onChangeText={setConfirm}
                 placeholder={t('account.confirmPlaceholder')}
+                accessibilityLabel={t('account.confirmPlaceholder')}
                 placeholderTextColor={colors.textDim}
                 secureTextEntry
                 autoCapitalize="none"
@@ -298,13 +321,14 @@ export default function AccountScreen() {
               <View style={styles.flex}><Btn label={t('common.cancel')} kind="secondary" onPress={closeForm} /></View>
               <View style={styles.flex}>
                 <Btn
-                  label={form === 'password' ? t('account.addPasswordBtn') : form === 'create' ? t('account.createBtn') : t('account.signInBtn')}
+                  kind={form === 'delete' ? 'danger' : 'primary'}
+                  label={form === 'delete' ? t('common.delete') : form === 'password' ? t('account.addPasswordBtn') : form === 'create' ? t('account.createBtn') : t('account.signInBtn')}
                   onPress={submitForm}
                 />
               </View>
             </View>
             {form === 'signin' && (
-              <TouchableOpacity onPress={onForgot} style={styles.link}>
+              <TouchableOpacity onPress={onForgot} style={styles.link} accessibilityRole="button">
                 <Text style={{ color: colors.primary, fontWeight: '600' }}>{t('account.forgot')}</Text>
               </TouchableOpacity>
             )}
@@ -322,7 +346,7 @@ export default function AccountScreen() {
           </View>
         ) : (
           <View style={styles.actions}>
-            <Btn icon="sync-outline" label={t('account.syncNow')} onPress={() => run(syncNow, 'account.syncedToast')} />
+            <Btn icon="sync-outline" label={t('account.syncNow')} onPress={onSyncNow} />
             {!info.hasGoogle && googleAvailable && (
               <Btn icon="logo-google" label={t('account.addGoogle')} kind="secondary" onPress={() => run(continueWithGoogle, 'account.linkedToast')} />
             )}

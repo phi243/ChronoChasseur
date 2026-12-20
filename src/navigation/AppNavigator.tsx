@@ -102,7 +102,7 @@ export default function AppNavigator({ initialRoute }: Props) {
     <Stack.Navigator
       initialRouteName={initialRoute}
       screenOptions={{
-        headerStyle: { backgroundColor: colors.primary },
+        headerStyle: { backgroundColor: colors.primaryFill },
         headerTintColor: '#fff',
         headerTitleStyle: { fontWeight: '600' },
         contentStyle: { backgroundColor: colors.background },

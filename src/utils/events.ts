@@ -5,7 +5,7 @@ import { getEraDistribution, getLanguagePref } from '../services/settingsService
 import { ERAS } from '../constants/game';
 import { precisionOnlySql } from '../constants/modes';
 import { extractCountry } from './country';
-import { freshenEvents, type WikiLang } from '../services/wikiEventsService';
+import { freshenEvents, safeTextSql, type WikiLang } from '../services/wikiEventsService';
 
 /**
  * Tirage des événements pour les modes de jeu — L8.
@@ -13,11 +13,9 @@ import { freshenEvents, type WikiLang } from '../services/wikiEventsService';
  * L8 :
  * - Filtre les événements Wikipedia (`wiki_events`) par langue active. Un
  *   event FR ne sera plus tiré au sort quand l'utilisateur joue en EN.
- * - Les events « locaux » (`events`, base seed française) sont TOUJOURS tirés
- *   quelle que soit la langue de l'interface (~200 events de référence,
- *   intentionnellement indépendants de la langue d'UI car ils n'ont pas de
- *   variantes traduites côté seed). Le contenu Wikipedia (la majorité des
- *   events après quelques sessions) est, lui, par-langue.
+ * - Les events « locaux » (`events`) sont les fiches livrées avec l'app ; la
+ *   table contient leur version dans la langue de l'interface (cf. database/seed).
+ * - Les textes violents de Wikipédia sont écartés sauf choix du joueur (`safeTextSql`).
  * - Nouvelle fonction `getRandomEventForCountry(countryKey, lang?)` (utilisée
  *   par GameScreen mode « Pays ciblé ») qui filtre par pays + langue.
  *
@@ -184,7 +182,7 @@ export async function getRandomEvent(filter?: EventFilter): Promise<EventData | 
       const tryParts = [...baseWhereParts, 'year >= ?', 'year <= ?'];
       const tryParams = [...baseParams, era.yearMin, era.yearMax];
       const wLocal = `WHERE ${tryParts.join(' AND ')}`;
-      const wWiki  = `WHERE ${[...tryParts, 'lang = ?'].join(' AND ')}`;
+      const wWiki  = `WHERE ${[...tryParts, 'lang = ?'].join(' AND ')}${safeTextSql()}`;
       const wWikiParams = [...tryParams, lang];
       const lc = await db.getFirstAsync<{ c: number }>(`SELECT COUNT(*) as c FROM events ${wLocal}`, tryParams);
       const wc = await db.getFirstAsync<{ c: number }>(`SELECT COUNT(*) as c FROM wiki_events ${wWiki}`, wWikiParams);
@@ -203,7 +201,7 @@ export async function getRandomEvent(filter?: EventFilter): Promise<EventData | 
   const wikiParamsAll = [...localParamsAll, lang];
 
   const localWhere = localPartsAll.length > 0 ? `WHERE ${localPartsAll.join(' AND ')}` : '';
-  const wikiWhere  = `WHERE ${wikiPartsAll.join(' AND ')}`;
+  const wikiWhere  = `WHERE ${wikiPartsAll.join(' AND ')}${safeTextSql()}`;
 
   const localCount = await db.getFirstAsync<{ c: number }>(
     `SELECT COUNT(*) as c FROM events ${localWhere}`, localParamsAll
@@ -222,10 +220,10 @@ export async function getRandomEvent(filter?: EventFilter): Promise<EventData | 
     if (filter?.category || userPickedRange) return null;
     // Fallback 1 : tirage sans filtres ères mais en gardant lang sur wiki.
     const wcAny = await db.getFirstAsync<{ c: number }>(
-      `SELECT COUNT(*) as c FROM wiki_events WHERE lang = ?`, [lang]
+      `SELECT COUNT(*) as c FROM wiki_events WHERE lang = ?${safeTextSql()}`, [lang]
     );
     if ((wcAny?.c ?? 0) > 0) {
-      const row = await pickRandomFiltered(db, 'wiki_events', 'WHERE lang = ?', [lang], recent, 'wiki');
+      const row = await pickRandomFiltered(db, 'wiki_events', `WHERE lang = ?${safeTextSql()}`, [lang], recent, 'wiki');
       if (row) return { ...row, _source: 'wiki' as const };
     }
     // Fallback 2 : tirage local random sans filtre.
@@ -263,8 +261,8 @@ export async function getRandomEvent(filter?: EventFilter): Promise<EventData | 
  *  3. Renvoie `null` si aucun event ne matche → GameScreen affichera l'écran
  *     d'erreur avec le bouton « Charger plus d'événements pour ce pays ».
  *
- * NB : on utilise les events Wikipedia ET les events locaux (events seed
- * français) car certains pays peuvent n'apparaître que dans les events seed.
+ * NB : on utilise les events Wikipedia ET les events livrés avec l'app, car
+ * certains pays peuvent n'apparaître que dans ces derniers.
  */
 export async function getRandomEventForCountry(
   countryKey: string,
@@ -278,10 +276,9 @@ export async function getRandomEventForCountry(
   // 1. Récupère les events de la langue active.
   const wikiRows = await db.getAllAsync<any>(
     `SELECT id, title, desc, year, category, difficulty, source
-     FROM wiki_events WHERE lang = ?`,
+     FROM wiki_events WHERE lang = ?${safeTextSql()}`,
     [activeLang],
   );
-  // Events locaux toujours inclus (seed français, indépendant de la langue UI).
   const localRows = await db.getAllAsync<any>(
     `SELECT id, title, desc, year, category, difficulty, source_url FROM events`,
   );
@@ -382,7 +379,7 @@ export async function getEventPool(opts: {
          FROM events WHERE year BETWEEN ? AND ?${catSql}
        UNION ALL
        SELECT id, title, desc, year, category, difficulty, source, 'wiki' AS _source
-         FROM wiki_events WHERE lang = ? AND year BETWEEN ? AND ?${catSql}
+         FROM wiki_events WHERE lang = ? AND year BETWEEN ? AND ?${catSql}${safeTextSql()}
      ) u
      ORDER BY EXISTS (SELECT 1 FROM event_history h WHERE h.event_source = u._source AND h.event_id = u.id) ASC,
               RANDOM()

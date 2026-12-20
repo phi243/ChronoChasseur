@@ -135,13 +135,13 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
         onRequestClose={onDismiss}
       >
         <View style={styles.backdrop}>
-          <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onDismiss} />
+          <TouchableOpacity style={StyleSheet.absoluteFill} activeOpacity={1} onPress={onDismiss} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
           {current && (
             <View
               style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
               accessibilityViewIsModal
             >
-              <View style={[styles.strip, { backgroundColor: current.accent ?? colors.primary }]} />
+              <View style={[styles.strip, { backgroundColor: current.accent ?? colors.primaryFill }]} />
               <ScrollView contentContainerStyle={styles.body} bounces={false}>
                 {current.icon ? (
                   <IconBadge
@@ -162,7 +162,7 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
                 {buttons.map((b, i) => {
                   const isCancel = b.style === 'cancel';
                   const isDanger = b.style === 'destructive';
-                  const bg = isCancel ? colors.background : isDanger ? DANGER : (current.accent ?? colors.primary);
+                  const bg = isCancel ? colors.background : isDanger ? DANGER : (current.accent ?? colors.primaryFill);
                   return (
                     <TouchableOpacity
                       key={`${b.text}-${i}`}

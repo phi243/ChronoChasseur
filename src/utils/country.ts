@@ -584,7 +584,8 @@ export function extractCountry(text: string | null | undefined): string | null {
   const t = text
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[’ʼ]/g, "'");
 
   for (const c of COUNTRIES) {
     for (const k of c.keywords) {
