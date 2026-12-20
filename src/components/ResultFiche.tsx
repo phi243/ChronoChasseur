@@ -2,7 +2,7 @@ import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useTheme } from '../theme/ThemeContext';
 import {
-  getStreakMultiplier, formatYearSpan, ERROR_ECART, STREAK_BONUS_1, eraTolerance, effectiveEcart, type HintType,
+  getStreakMultiplier, formatYearSpan, STREAK_BONUS_1, eraTolerance, type HintType,
 } from '../utils/scoring';
 import { formatYear, getCategoryLabel } from '../constants/game';
 import { useT } from '../i18n/LanguageContext';
@@ -33,7 +33,7 @@ export function AnswerRow({ guess, truth }: { guess: number; truth: number }) {
  */
 export default function ResultFiche({
   title, category, cote, score, ecart, label, streak, hintUsed, elapsedSec, speedBonus, perfectStreak = 0,
-  trueYear, guessYear, lifeLost = false, livesLeft = null, expertBonus = false, hole, onShowDetails,
+  trueYear, guessYear, margin, missed, lifeLost = false, livesLeft = null, timeLost = 0, nextMargin = null, expertBonus = false, hole, onShowDetails,
 }: {
   title: string;
   category: string;
@@ -49,8 +49,15 @@ export default function ResultFiche({
   perfectStreak?: number;
   trueYear: number;
   guessYear: number;
+  /** Marge d'erreur de cette fiche, en années ; `missed` : réponse au-delà, donc sans points. */
+  margin: number;
+  missed: boolean;
   lifeLost?: boolean;
   livesLeft?: number | null;
+  /** Secondes retirées du chrono (Sprint). */
+  timeLost?: number;
+  /** Marge à partir de la fiche suivante, quand elle se resserre (Marathon, Expert). */
+  nextMargin?: number | null;
   expertBonus?: boolean;
   hole?: string;
   onShowDetails: () => void;
@@ -58,14 +65,13 @@ export default function ResultFiche({
   const { colors } = useTheme();
   const t = useT();
   const tolerance = eraTolerance(trueYear);
-  const missed = effectiveEcart(ecart, trueYear) > ERROR_ECART;
-  const limit = Math.round(ERROR_ECART * tolerance);
 
   // Seulement ce qui explique ce score-là.
   const notes = [
     lifeLost
-      ? `${t('game.lifeLost', { n: limit })}${livesLeft !== null ? `, ${livesLeft > 0 ? t('game.livesLeft', { n: livesLeft }) : t('game.noLivesLeft')}` : ''}`
-      : missed ? t('game.missedHint', { n: limit }) : null,
+      ? `${t('game.lifeLost', { n: margin })}${livesLeft !== null ? `, ${livesLeft > 0 ? t('game.livesLeft', { n: livesLeft }) : t('game.noLivesLeft')}` : ''}`
+      : missed ? (timeLost > 0 ? t('game.timeLost', { n: margin, s: timeLost }) : t('game.missedHint', { n: margin })) : null,
+    nextMargin !== null ? t('game.nextMargin', { n: nextMargin }) : null,
     tolerance > 1 && ecart > 0 && !missed ? t('game.eraTolerance', { n: tolerance.toLocaleString() }) : null,
     expertBonus && score > 0 ? t('game.expertBonus') : null,
     streak >= STREAK_BONUS_1 ? t('game.streakMultiplier', { n: streak, m: getStreakMultiplier(streak).toFixed(1) }) : null,

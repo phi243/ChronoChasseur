@@ -78,25 +78,25 @@ const fr = {
     },
     avantApres: {
       name: 'Avant ou après ?',
-      desc: 'Chaque bonne réponse rend du temps : lequel s\'est passé en premier ?',
+      desc: 'Lequel s’est passé en premier ? 3 vies et 1 minute. Plus tu avances, plus les dates se rapprochent.',
     },
     campaign: {
       name: 'Campagne',
     },
     marathon: {
       name: 'Marathon',
-      desc: 'Joue jusqu\'à 3 erreurs (écart de plus de 100 ans).',
+      desc: '3 vies, 3 indices. Toutes les 5 fiches, la marge d’erreur se resserre : de 100 ans jusqu’à 10.',
     },
     sprint: {
       name: 'Sprint',
-      desc: '90 secondes pour placer un maximum d\'événements.',
+      desc: 'Le plus de points possible en 90 secondes. Une erreur en coûte 10.',
     },
     daily: {
       name: 'Défi quotidien',
     },
     expert: {
       name: 'Expert',
-      desc: 'Sans indice ni catégorie, 3 vies, points doublés.',
+      desc: 'Comme le Marathon, sans indice ni thème affiché. Points doublés.',
     },
     free: {
       name: 'Entraînement libre',
@@ -128,6 +128,11 @@ const fr = {
 
 
   game: {
+    nextMargin: 'Attention : la marge passe maintenant à {{n}} ans.',
+    timeLost: 'Plus de {{n}} ans d’écart : {{s}} s en moins',
+    outOfMargin: 'Hors marge',
+    hintLeft: 'Indice ({{n}})',
+    cardMargin: 'Fiche {{n}}, ±{{m}} ans',
     cardNumber: 'Fiche {{n}}',
     hint: 'Indice',
     stamp: 'Tamponner {{year}}',
@@ -143,8 +148,8 @@ const fr = {
     nextCard: 'Carte suivante',
     pause: 'Pause',
     timeLeft: 'Temps restant : {{n}} s',
-    century: '{{n}}e siècle',
-    centuryBC: '{{n}}e s. av. J.-C.',
+    century: '{{n}} siècle',
+    centuryBC: '{{n}} s. av. J.-C.',
     decade: 'Années {{n}}',
     decadeBC: 'Années {{n}} av. J.-C.',
     enterDate: {
@@ -572,14 +577,14 @@ const fr = {
         drag: 'Fais glisser le paysage jusqu’à l’année à laquelle tu penses.',
         adjust: 'Ajuste avec + et − si besoin, puis tamponne ta réponse.',
         result: 'Plus tu es proche de la vraie date, plus tu marques de points.',
-        hints: 'Un indice donne le siècle ou la décennie, contre quelques points.',
+        hints: 'Un indice donne le siècle ou la décennie, contre quelques points. En vraie partie, ils sont comptés.',
         keyboard: 'Tu connais la date exacte ? Tape-la ici.',
         pause: 'Pause : reprendre, recommencer ou quitter.',
       },
       aa: {
         pick: 'Touche l\'événement qui s\'est passé en premier.',
         reveal: 'Les deux années s’affichent. Touche « Suivant ».',
-        timer: 'En vraie partie, tu as 60 secondes. Une bonne réponse en 20 s ou moins rend 30 s, plus lente elle en rend 15 ; une erreur coûte 5 s. Plus ta série monte, plus les dates sont proches.',
+        timer: 'En vraie partie : 3 vies et 1 minute. Une bonne réponse rend du temps, une erreur coûte une vie. Plus tu avances, plus les dates se rapprochent.',
       },
       frise: {
         place: 'Touche l’endroit où ranger la fiche.',
@@ -683,6 +688,7 @@ const fr = {
     modeClassic: 'Classique',
     modeRace: 'Course (en même temps)',
     race: {
+      lastMissed: 'Raté, c’était en {{truth}} : {{s}} s en moins',
       oppDone: 'a fini',
       last: '+{{pts}} points, c’était en {{truth}}',
       youDone: 'Course finie : {{pts}} pts',
@@ -906,8 +912,13 @@ const fr = {
     reviewNone: 'Rien à revoir aujourd\'hui',
   },
   avantApres: {
+    streakBonus: 'Série de {{n}} : points ×1,5',
+    levelUp: 'Niveau {{n}} !',
+    gapUnder: 'moins de {{n}} ans d’écart',
+    gapBetween: '{{a}} à {{b}} ans d’écart',
+    gapOver: 'au moins {{n}} ans d’écart',
     question: 'Lequel s\'est passé en premier ?',
-    level: 'Niveau {{n}}/5',
+    level: 'Niveau {{n}} sur {{total}}',
     cameFirst: 'En premier',
     right: 'Bien vu ! +{{n}}',
     wrong: 'Raté : {{gap}} ans les séparaient.',
@@ -920,7 +931,7 @@ const fr = {
     emptyTitle: 'Pas assez d\'événements',
     emptyBody: 'Il faut encore quelques événements pour cette période. Laisse l\'app en télécharger depuis l\'accueil, puis réessaie.',
     timeBack: '+{{n}} s au chrono',
-    timeLost: '−{{n}} s au chrono',
+    timeLost: 'Une vie et {{n}} s en moins',
   },
   frise: {
     instruction: 'Où la ranger ?',
@@ -978,7 +989,7 @@ const fr = {
       placement: {
         name: 'Reconnaissance',
         short: '{{n}} événements à placer',
-        rule: 'Place {{n}} événements de l\'époque ({{era}}) sur la frise. Elle s\'ouvre déjà sur la bonne période.',
+        rule: 'Place {{n}} événements de l’époque ({{era}}) sur la frise. Tu as un seul indice.',
       },
       avantapres: {
         name: 'Avant ou après ?',
@@ -1047,7 +1058,7 @@ const fr = {
     classicOnlineDesc: '5 manches : chacun place la même carte, à tour de rôle.',
     expertDesc: '5 manches sur la même carte, sans catégorie ni indice.',
     expertOnlineDesc: 'Classique sans catégorie ni indice.',
-    raceOnlineDesc: '90 s, les mêmes cartes pour les deux, en même temps : le plus précis gagne.',
+    raceOnlineDesc: '90 s, les mêmes cartes pour les deux, en même temps. Une erreur coûte 10 s.',
     avantApresDesc: '8 manches : chacun sa paire, de même difficulté. Lequel est le plus ancien ?',
     friseDesc: 'Une seule frise pour deux : posez 12 cartes à tour de rôle.',
     handTo: 'Au tour de {{player}}',

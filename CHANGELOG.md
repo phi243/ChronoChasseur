@@ -1,5 +1,37 @@
 # Journal des versions — Chrono-Chasseur
 
+## 2.1.0 (build 48)
+
+Des jeux où l'on peut perdre. Plusieurs modes étaient impossibles à perdre ; les nouvelles règles ont été réglées en simulant des milliers de parties, du débutant à l'expert.
+
+**Avant ou après ?**
+- **3 vies** : une erreur coûte une vie et 5 secondes. Avant, une bonne réponse remettait presque toujours le chrono à une minute, et les erreurs n'avaient aucune conséquence.
+- Le temps rendu diminue à chaque niveau : 20, 17, 14, 12 puis 10 secondes (au lieu de 30 ou 15).
+- **On ne redescend plus de niveau.** Avant, une erreur ramenait aux paires les plus faciles.
+- Le niveau est expliqué : « Niveau 2 sur 5, 100 à 299 ans d'écart », avec une barre qui se remplit jusqu'au suivant.
+- Sur un seul siècle, les cinq niveaux sont adaptés à cent ans (avant, la difficulté ne montait pas).
+
+**Marathon et Expert**
+- **La marge d'erreur se resserre toutes les 5 fiches** : 100 ans, puis 80, 60, 40, 30, 20 et 10. Elle est affichée sur la fiche.
+- Sur un seul siècle, elle part de 25 ans. Avant, il était impossible de s'y tromper de plus de 100 ans, donc de perdre.
+- Marathon : 3 indices par partie. Illimités, ils suffisaient à ne jamais perdre.
+
+**Sprint et Course en ligne**
+- **Une erreur coûte 10 secondes** : répondre au hasard très vite rapportait plus que jouer.
+- Sprint : 3 indices par partie. Si le temps s'épuise pendant qu'on lit une réponse, elle reste affichée.
+
+**Défi du jour** : 2 indices. Illimités, ils battaient un bon joueur au classement. Un indice demandé reste compté si on quitte le défi.
+
+**Campagne**
+- Étapes « Avant ou après » : 7, 8 et 9 bonnes réponses sur 10 pour 1, 2 et 3 étoiles. Avec 5, répondre au hasard passait deux fois sur trois.
+- Étapes « Reconnaissance » : un seul indice. Les étoiles déjà gagnées sont gardées.
+
+**Construis ta frise à deux** : les deux cartes d'une manche valent autant. Le second joueur marquait toujours plus (420 points contre 360 sans une faute).
+
+**Siècles bien écrits** : « 21st century », « 1er siècle » (au lieu de « 21th », « 1e »).
+
+**Records** : ceux d'Avant ou après, du Marathon, de l'Expert et du Sprint repartent de zéro, car les anciens scores seraient imbattables. Les parties passées restent dans les statistiques.
+
 ## 2.0.0 (build 47)
 
 Nouveau visage : chaque époque a son affiche, et l'histoire défile comme un paysage. Aucune fonctionnalité n'a été retirée.

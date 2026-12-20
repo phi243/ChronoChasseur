@@ -70,25 +70,25 @@ const tr = {
     },
     avantApres: {
       name: 'Önce mi, sonra mı?',
-      desc: 'Her doğru cevap süre kazandırır: hangisi önce oldu?',
+      desc: 'Hangisi önce oldu? 3 can ve 1 dakika. İlerledikçe tarihler yakınlaşır.',
     },
     campaign: {
       name: 'Sefer',
     },
     marathon: {
       name: 'Maraton',
-      desc: '3 hataya kadar oyna (100 yıldan fazla sapma).',
+      desc: '3 can, 3 ipucu. Her 5 kartta hata payı daralır: 100 yıldan 10 yıla.',
     },
     sprint: {
       name: 'Sprint',
-      desc: '90 saniyede maksimum olay yerleştir.',
+      desc: '90 saniyede olabildiğince çok puan. Her hata 10 saniye götürür.',
     },
     daily: {
       name: 'Günlük meydan',
     },
     expert: {
       name: 'Uzman',
-      desc: 'İpucu ve kategori yok, 3 can, çift puan.',
+      desc: 'Maraton gibi, ama ipucu ve konu yok. Puanlar iki katı.',
     },
     free: {
       name: 'Serbest antrenman',
@@ -120,6 +120,11 @@ const tr = {
 
 
   game: {
+    nextMargin: 'Dikkat: hata payı artık {{n}} yıl.',
+    timeLost: '{{n}} yıldan fazla fark: {{s}} sn kaybı',
+    outOfMargin: 'Payın dışında',
+    hintLeft: 'İpucu ({{n}})',
+    cardMargin: 'Kart {{n}}, ±{{m}} yıl',
     cardNumber: 'Kart {{n}}',
     hint: 'İpucu',
     stamp: 'Damgala: {{year}}',
@@ -564,14 +569,14 @@ const tr = {
         drag: 'Manzarayı, düşündüğün yıla kadar kaydır.',
         adjust: 'Gerekirse + ve − ile ayarla, sonra cevabını damgala.',
         result: 'Gerçek tarihe ne kadar yakınsan o kadar çok puan alırsın.',
-        hints: 'İpucu, birkaç puan karşılığında yüzyılı veya on yılı verir.',
+        hints: 'İpucu, birkaç puan karşılığında yüzyılı veya on yılı verir. Gerçek oyunda sayılıdır.',
         keyboard: 'Tam tarihi biliyor musun? Buraya yaz.',
         pause: 'Duraklat: devam et, yeniden başla veya çık.',
       },
       aa: {
         pick: 'Önce olan olaya dokun.',
         reveal: 'İki yıl da görünür. “İleri”ye dokun.',
-        timer: 'Gerçek oyunda 60 saniyen var. 20 sn ya da daha kısa sürede doğru cevap 30 sn geri verir, daha yavaşı 15 sn; bir hata 5 sn götürür. Serin uzadıkça tarihler birbirine yaklaşır.',
+        timer: 'Gerçek oyunda: 3 can ve 1 dakika. Doğru cevap süre kazandırır, hata bir can götürür. İlerledikçe tarihler yakınlaşır.',
       },
       frise: {
         place: 'Kartın yerine dokun.',
@@ -675,6 +680,7 @@ const tr = {
     modeClassic: 'Klasik',
     modeRace: 'Yarış (aynı anda)',
     race: {
+      lastMissed: 'Yanlış, doğrusu {{truth}}: {{s}} sn kaybı',
       oppDone: 'bitirdi',
       last: '+{{pts}} puan, doğru tarih: {{truth}}',
       youDone: 'Yarış bitti: {{pts}} puan',
@@ -898,8 +904,13 @@ const tr = {
     reviewNone: 'Bugün tekrar edilecek bir şey yok',
   },
   avantApres: {
+    streakBonus: '{{n}} seri: puan ×1,5',
+    levelUp: 'Seviye {{n}}!',
+    gapUnder: '{{n}} yıldan az fark',
+    gapBetween: '{{a}}–{{b}} yıl fark',
+    gapOver: 'en az {{n}} yıl fark',
     question: 'Hangisi önce oldu?',
-    level: 'Seviye {{n}}/5',
+    level: 'Seviye {{n}} / {{total}}',
     cameFirst: 'Önce',
     right: 'İyi gördün! +{{n}}',
     wrong: 'Kaçtı: aralarında {{gap}} yıl vardı.',
@@ -912,7 +923,7 @@ const tr = {
     emptyTitle: 'Yeterli olay yok',
     emptyBody: 'Bu dönem için birkaç olay daha gerekiyor. Uygulamanın ana ekrandan indirmesine izin ver ve tekrar dene.',
     timeBack: 'Süreye +{{n}} sn',
-    timeLost: 'Süreden −{{n}} sn',
+    timeLost: 'Bir can ve {{n}} sn kaybı',
   },
   frise: {
     instruction: 'Nereye gider?',
@@ -970,7 +981,7 @@ const tr = {
       placement: {
         name: 'Keşif',
         short: 'Yerleştirilecek {{n}} olay',
-        rule: 'Bu çağdan ({{era}}) {{n}} olayı çizelgeye yerleştir. Çizelge doğru dönemde açılır.',
+        rule: 'Bu çağdan ({{era}}) {{n}} olayı çizelgeye yerleştir. Tek bir ipucun var.',
       },
       avantapres: {
         name: 'Önce mi, sonra mı?',
@@ -1039,7 +1050,7 @@ const tr = {
     classicOnlineDesc: '5 tur: ikiniz de sırayla aynı kartı yerleştirin.',
     expertDesc: 'Aynı kartla 5 tur, kategori ve ipucu yok.',
     expertOnlineDesc: 'Kategori ve ipucu olmadan klasik.',
-    raceOnlineDesc: '90 sn, ikiniz için aynı kartlar, aynı anda: en isabetli kazanır.',
+    raceOnlineDesc: '90 sn, ikiniz için aynı kartlar, aynı anda. Her hata 10 sn götürür.',
     avantApresDesc: '8 tur: herkese aynı zorlukta kendi çifti. Hangisi daha eski?',
     friseDesc: 'İkiniz için tek çizelge: sırayla 12 kart yerleştirin.',
     handTo: 'Sıra {{player}}\'de',

@@ -34,7 +34,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
 import { formatYear, getCategoryLabel } from '../constants/game';
 import { FAMILY, INK, MUSEUM } from '../constants/eras';
-import { calculateScore, effectiveEcart } from '../utils/scoring';
+import { calculateScore, effectiveEcart, filterSpan } from '../utils/scoring';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 
 import ModeHeader from '../components/ModeHeader';
@@ -297,6 +297,7 @@ export default function MultiplayerGameScreen() {
         mine={race[role]}
         opp={race[opponentRole]}
         raceSeconds={RACE_SECONDS}
+        span={filterSpan(room?.gameFilters)}
         names={names}
         onPlace={placeRace}
         onFinish={endMyRace}

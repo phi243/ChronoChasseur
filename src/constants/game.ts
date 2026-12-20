@@ -50,6 +50,17 @@ export function getCategoryLabel(key: string): string {
   return i18n.t(`categories.${key}`, { defaultValue: cat.label });
 }
 
+/**
+ * Siècle n (« 21e siècle », « 21st century », « 1er s. av. J.-C. »), avec
+ * l'ordinal propre au français et à l'anglais.
+ */
+export function centuryLabel(n: number, bc: boolean): string {
+  const ordinal = i18n.locale === 'fr' ? (n === 1 ? '1er' : `${n}e`)
+    : i18n.locale === 'en' ? `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
+      : String(n);
+  return i18n.t(bc ? 'game.centuryBC' : 'game.century', { n: ordinal });
+}
+
 /** Libellé traduit d'une ère (repli : libellé FR). */
 export function getEraLabel(key: string): string {
   const era = ERAS.find((e) => e.key === key);

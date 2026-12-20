@@ -6,7 +6,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
 import { formatYear } from '../constants/game';
 import { INK } from '../constants/eras';
-import { calculateScore, effectiveEcart } from '../utils/scoring';
+import { ERROR_SECONDS, calculateScore, effectiveEcart, errorMargin } from '../utils/scoring';
 import { Text } from '../ui/Text';
 import { Button } from '../ui/kit';
 import DateDesk from '../ui/DateDesk';
@@ -21,7 +21,7 @@ import type { RaceState } from '../services/multiplayerGameService';
 /**
  * Course en ligne : les deux joueurs placent EN MÊME TEMPS les mêmes cartes,
  * chacun à son rythme, pendant RACE_SECONDS. Chaque carte placée rapporte les
- * points du barème habituel ; la progression de l'adversaire (cartes, score)
+ * points du barème habituel, une réponse hors marge coûte 10 secondes ; la progression de l'adversaire (cartes, score)
  * s'affiche en direct. À la fin du chrono ou des cartes, le joueur a fini.
  */
 
@@ -29,12 +29,14 @@ const RESULT_MS = 2200;
 const START_AT = 1000;
 
 export default function OnlineRaceBoard({
-  events, mine, opp, raceSeconds, names, onPlace, onFinish, onQuit,
+  events, mine, opp, raceSeconds, span, names, onPlace, onFinish, onQuit,
 }: {
   events: MultiplayerEvent[];
   mine: RaceState;
   opp: RaceState;
   raceSeconds: number;
+  /** Durée de la période choisie (un siècle), ou null. */
+  span: number | null;
   names: { me: string; opp: string };
   /** Envoie un placement (index de la carte, année proposée, points). */
   onPlace: (index: number, guessedYear: number, points: number) => Promise<void>;
@@ -45,6 +47,8 @@ export default function OnlineRaceBoard({
   const { colors } = useTheme();
   const t = useT();
   const [startedAt] = useState(Date.now());
+  /** Secondes perdues sur des réponses hors marge. */
+  const [lost, setLost] = useState(0);
   const [now, setNow] = useState(Date.now());
   const [year, setYear] = useState(START_AT);
   const [sending, setSending] = useState(false);
@@ -56,7 +60,7 @@ export default function OnlineRaceBoard({
     return () => clearInterval(id);
   }, []);
 
-  const left = Math.max(0, raceSeconds - Math.floor((now - startedAt) / 1000));
+  const left = Math.max(0, raceSeconds - lost - Math.floor((now - startedAt) / 1000));
   const index = mine.placements.length;
   const current = events[index] ?? null;
   const allPlaced = index >= events.length;
@@ -80,13 +84,15 @@ export default function OnlineRaceBoard({
   const confirm = async () => {
     if (!current || sending || left <= 0) return;
     const ecart = Math.abs(year - current.year);
-    const points = calculateScore(effectiveEcart(ecart, current.year));
+    const missed = ecart > errorMargin({ year: current.year, span });
+    const points = missed ? 0 : calculateScore(effectiveEcart(ecart, current.year));
     setSending(true);
     try {
       await onPlace(index, year, points);
       hapticResult(ecart <= 20);
       playSound(points >= 650 ? 'success' : points <= 50 ? 'error' : 'click');
       setLast({ points, truth: current.year });
+      if (missed) setLost((v) => v + ERROR_SECONDS);
       setYear(START_AT);
     } catch {
       // Le coup n'est pas parti : le joueur peut réessayer.
@@ -124,7 +130,14 @@ export default function OnlineRaceBoard({
         <Button big kind="stamp" icon="stamp" label={t('game.stamp', { year: formatYear(year) })} onPress={confirm} busy={sending} style={styles.flex} />
       )}
     >
-      {last && <Notice ok={last.points > 0} text={t('multiplayer.race.last', { pts: last.points, truth: formatYear(last.truth) })} />}
+      {last && (
+        <Notice
+          ok={last.points > 0}
+          text={last.points > 0
+            ? t('multiplayer.race.last', { pts: last.points, truth: formatYear(last.truth) })
+            : t('multiplayer.race.lastMissed', { s: ERROR_SECONDS, truth: formatYear(last.truth) })}
+        />
+      )}
       {done ? (
         <Fiche>
           <Text style={[styles.doneTitle, { color: colors.text }]}>{t('multiplayer.race.youDone', { pts: mine.score })}</Text>

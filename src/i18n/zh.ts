@@ -70,25 +70,25 @@ const zh = {
     },
     avantApres: {
       name: '谁先谁后？',
-      desc: '每答对一题就能找回时间：哪件事先发生？',
+      desc: '哪个先发生？3 条命，1 分钟。越往后，日期越接近。',
     },
     campaign: {
       name: '战役',
     },
     marathon: {
       name: '马拉松',
-      desc: '最多可犯 3 次错误（误差超过 100 年）。',
+      desc: '3 条命，3 次提示。每 5 张卡片误差范围缩小一次：从 100 年到 10 年。',
     },
     sprint: {
       name: '冲刺',
-      desc: '90 秒内尽可能多地放置事件。',
+      desc: '90 秒内尽量多得分。答错扣 10 秒。',
     },
     daily: {
       name: '每日挑战',
     },
     expert: {
       name: '专家',
-      desc: '无提示、无类别，3 条命，分数翻倍。',
+      desc: '规则同马拉松，但没有提示，也不显示主题。分数翻倍。',
     },
     free: {
       name: '自由练习',
@@ -120,6 +120,11 @@ const zh = {
 
 
   game: {
+    nextMargin: '注意：误差范围缩小到 {{n}} 年。',
+    timeLost: '误差超过 {{n}} 年：扣 {{s}} 秒',
+    outOfMargin: '超出误差范围',
+    hintLeft: '提示（{{n}}）',
+    cardMargin: '第 {{n}} 张，±{{m}} 年',
     cardNumber: '第 {{n}} 张',
     hint: '提示',
     stamp: '盖章：{{year}}',
@@ -564,14 +569,14 @@ const zh = {
         drag: '拖动风景，直到你认为的年份。',
         adjust: '需要时用 + 和 − 微调，然后盖章作答。',
         result: '越接近真实日期，得分越高。',
-        hints: '提示会给出世纪或年代，但会扣一些分。',
+        hints: '提示会给出世纪或年代，但会扣一些分。正式对局中次数有限。',
         keyboard: '知道准确日期？在这里输入。',
         pause: '暂停：继续、重来或退出。',
       },
       aa: {
         pick: '点击先发生的那个事件。',
         reveal: '两个年份都会显示。点击“下一步”。',
-        timer: '正式对局有 60 秒。20 秒内答对返还 30 秒，较慢答对返还 15 秒；答错扣 5 秒。连对越多，日期越接近。',
+        timer: '正式对局：3 条命，1 分钟。答对会增加时间，答错失去一条命。越往后，日期越接近。',
       },
       frise: {
         place: '点击卡片应放的位置。',
@@ -675,6 +680,7 @@ const zh = {
     modeClassic: '经典',
     modeRace: '竞速（同时进行）',
     race: {
+      lastMissed: '答错了，应为 {{truth}}：扣 {{s}} 秒',
       oppDone: '已完成',
       last: '+{{pts}} 分，正确日期：{{truth}}',
       youDone: '比赛结束：{{pts}} 分',
@@ -898,8 +904,13 @@ const zh = {
     reviewNone: '今天没有需要复习的内容',
   },
   avantApres: {
+    streakBonus: '连对 {{n}} 次：分数 ×1.5',
+    levelUp: '升到第 {{n}} 级！',
+    gapUnder: '相差不到 {{n}} 年',
+    gapBetween: '相差 {{a}} 至 {{b}} 年',
+    gapOver: '相差至少 {{n}} 年',
     question: '哪个先发生？',
-    level: '等级 {{n}}/5',
+    level: '第 {{n}} 级（共 {{total}} 级）',
     cameFirst: '更早',
     right: '眼光不错！+{{n}}',
     wrong: '答错了：两者相隔 {{gap}} 年。',
@@ -912,7 +923,7 @@ const zh = {
     emptyTitle: '事件不足',
     emptyBody: '这个时期还需要更多事件。请在主页让应用下载更多内容后再试。',
     timeBack: '计时 +{{n}} 秒',
-    timeLost: '计时 −{{n}} 秒',
+    timeLost: '失去一条命，扣 {{n}} 秒',
   },
   frise: {
     instruction: '放在哪里？',
@@ -970,7 +981,7 @@ const zh = {
       placement: {
         name: '侦察',
         short: '放置 {{n}} 个事件',
-        rule: '把这个时代（{{era}}）的 {{n}} 个事件放到时间线上。时间线已定位到正确的时期。',
+        rule: '把这个时代（{{era}}）的 {{n}} 个事件放到时间线上。你只有一次提示。',
       },
       avantapres: {
         name: '谁先谁后？',
@@ -1039,7 +1050,7 @@ const zh = {
     classicOnlineDesc: '5 轮：双方轮流放置同一张卡牌。',
     expertDesc: '5 轮放置同一张卡牌，不显示类别和提示。',
     expertOnlineDesc: '不显示类别和提示的经典模式。',
-    raceOnlineDesc: '90 秒，双方同时放置相同的卡牌：更准确的一方获胜。',
+    raceOnlineDesc: '90 秒，双方同时答相同的卡片。答错扣 10 秒。',
     avantApresDesc: '8 轮：每人各有一组难度相同的事件。哪个更早？',
     friseDesc: '两人共用一条时间线：轮流放置 12 张卡牌。',
     handTo: '轮到{{player}}',

@@ -13,13 +13,14 @@ import { getEraLabel } from '../constants/game';
 import { FAMILY, INK, eraLook } from '../constants/eras';
 import { Text } from '../ui/Text';
 import GameFrame from '../ui/GameFrame';
-import { Button } from '../ui/kit';
+import { Button, Lives } from '../ui/kit';
 import { getStage, starsForPairs, CHAPTERS } from '../services/campaignService';
 import { addExperience } from '../services/levelService';
 import { play as playSound } from '../services/soundService';
 import { finishFreeGame, finishStage, hapticResult, hapticTap } from '../utils/modeRuntime';
 import type { WikiLang } from '../services/wikiEventsService';
-import { PAIR_LEVELS, pickPair } from '../utils/pairs';
+import { pairLevels, pickPair } from '../utils/pairs';
+import { MARATHON_LIVES as LIVES, STREAK_BONUS_1, filterSpan } from '../utils/scoring';
 import { cleanFilters, withFilterLabel } from '../utils/gameFilters';
 import { TutorialTarget, useTutorial, usePracticeTour } from '../tutorial/TutorialContext';
 import { PRACTICE_ROUNDS } from '../tutorial/tours';
@@ -27,10 +28,11 @@ import { PRACTICE_ROUNDS } from '../tutorial/tours';
 /**
  * « Avant ou après ? » : deux événements, lequel s'est produit en premier ?
  *
- * Partie libre (60 s) : cinq niveaux. Plus la série monte, plus les deux
- * dates sont proches (300 ans et plus → moins de 10 ans). Une erreur coûte
- * 5 secondes et fait redescendre d'un niveau. Les deux années s'affichent
- * après chaque réponse : on apprend en jouant.
+ * Partie libre : trois vies et une minute. On monte d'un niveau toutes les
+ * quatre bonnes réponses, sans jamais redescendre : les deux dates se
+ * rapprochent (300 ans et plus, puis moins de 10 ans) et une bonne réponse
+ * rend de moins en moins de temps. Une erreur coûte une vie et 5 secondes.
+ * Les deux années s'affichent après chaque réponse : on apprend en jouant.
  *
  * Étape de campagne : 10 paires dans une époque, de plus en plus serrées,
  * sans chrono ; les étoiles dépendent des bonnes réponses.
@@ -41,14 +43,12 @@ type Props = NativeStackScreenProps<RootStackParamList, 'AvantApres'>;
 const GAME_SECONDS = 60;
 const WRONG_PENALTY = 5;
 /**
- * Temps rendu par une bonne réponse : 30 s si elle a pris 20 s ou moins,
- * 15 s au-delà. Le chrono ne dépasse jamais sa valeur de départ : aux
- * niveaux serrés on réfléchit plus longtemps, et le temps baisse peu à peu.
+ * Temps rendu par une bonne réponse, du premier au dernier niveau (le chrono ne
+ * dépasse jamais une minute). Valeurs réglées par simulation : on a le temps de
+ * lire, et ce sont les erreurs qui finissent la partie cinq fois sur six.
  */
-const FAST_ANSWER_SECONDS = 20;
-const BONUS_FAST = 30;
-const BONUS_SLOW = 15;
-const LEVELS = PAIR_LEVELS;
+const TIME_BACK = [20, 17, 14, 12, 10];
+/** Bonnes réponses pour passer au niveau suivant. */
 const LEVEL_EVERY = 4;
 
 export default function AvantApresScreen({ route, navigation }: Props) {
@@ -75,6 +75,7 @@ export default function AvantApresScreen({ route, navigation }: Props) {
   const [timeLeft, setTimeLeft] = useState(GAME_SECONDS);
   const [answered, setAnswered] = useState(0);
   const [correctCount, setCorrectCount] = useState(0);
+  const [lives, setLives] = useState(LIVES);
   const [lastPoints, setLastPoints] = useState<number | null>(null);
 
   const usedRef = useRef<Set<string>>(new Set());
@@ -84,12 +85,12 @@ export default function AvantApresScreen({ route, navigation }: Props) {
   const advanceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Réponse affichée : le chrono s'arrête jusqu'à « Suivant ». */
   const revealedRef = useRef(false);
-  /** Secondes passées sur la paire en cours (hors pause et hors lecture de la réponse). */
-  const pairSecondsRef = useRef(0);
   const [timeBonus, setTimeBonus] = useState<number | null>(null);
   const stats = useRef({ score: 0, answered: 0, correct: 0 });
 
-  const level = Math.min(LEVELS.length - 1, Math.floor(streak / LEVEL_EVERY));
+  // Les écarts visés tiennent compte du siècle choisi (pas de « 300 ans » dans un seul siècle).
+  const levels = useMemo(() => pairLevels(filterSpan(filters)), [filters]);
+  const levelOf = (correct: number) => Math.min(levels.length - 1, Math.floor(correct / LEVEL_EVERY));
 
   // ----- Chargement -----
   useEffect(() => {
@@ -114,7 +115,7 @@ export default function AvantApresScreen({ route, navigation }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const nextPair = useCallback((p: EventData[], streakNow: number, index: number) => {
+  const nextPair = useCallback((p: EventData[], index: number) => {
     let min: number; let max: number;
     if (stage) {
       // Étape : écarts proportionnels à l'époque, de plus en plus serrés.
@@ -123,18 +124,16 @@ export default function AvantApresScreen({ route, navigation }: Props) {
       min = Math.max(1, Math.round(span * 0.3 * f));
       max = Math.max(min + 4, min * 3);
     } else {
-      const lv = LEVELS[Math.min(LEVELS.length - 1, Math.floor(streakNow / LEVEL_EVERY))];
-      min = lv.min; max = lv.max;
+      ({ min, max } = levels[Math.min(levels.length - 1, Math.floor(stats.current.correct / LEVEL_EVERY))]);
     }
     setPair(pickPair(p, min, max, usedRef.current));
     setChosen(null);
     setLastPoints(null);
     setTimeBonus(null);
-    pairSecondsRef.current = 0;
-  }, [stage]);
+  }, [stage, levels]);
 
   useEffect(() => {
-    if (pool && pool.length >= 6 && !pair) nextPair(pool, 0, 0);
+    if (pool && pool.length >= 6 && !pair) nextPair(pool, 0);
   }, [pool, pair, nextPair]);
 
   // ----- Fin -----
@@ -175,14 +174,14 @@ export default function AvantApresScreen({ route, navigation }: Props) {
     if (!timed || !started) return;
     const id = setInterval(() => {
       if (!pausedRef.current && !endingRef.current && !revealedRef.current) {
-        pairSecondsRef.current += 1;
         setTimeLeft((v) => Math.max(0, v - 1));
       }
     }, 1000);
     return () => clearInterval(id);
   }, [timed, started]);
   useEffect(() => {
-    if (timed && started && timeLeft <= 0) finish();
+    // Temps épuisé par une erreur : la réponse reste affichée, « Voir le résultat » termine.
+    if (timed && started && timeLeft <= 0 && !revealedRef.current) finish();
   }, [timeLeft, timed, started, finish]);
 
   // ----- Réponse -----
@@ -198,9 +197,9 @@ export default function AvantApresScreen({ route, navigation }: Props) {
     playSound(ok ? 'success' : 'error');
 
     const newStreak = ok ? streak + 1 : 0;
-    const lvl = Math.min(LEVELS.length - 1, Math.floor(streak / LEVEL_EVERY));
+    const lvl = levelOf(stats.current.correct);
     const pts = ok
-      ? Math.round((isStage ? 100 : 10 * (lvl + 1)) * (newStreak >= 5 ? 1.5 : 1))
+      ? Math.round((isStage ? 100 : 10 * (lvl + 1)) * (newStreak >= STREAK_BONUS_1 ? 1.5 : 1))
       : 0;
     setLastPoints(ok ? pts : null);
     setStreak(newStreak);
@@ -211,13 +210,16 @@ export default function AvantApresScreen({ route, navigation }: Props) {
     setScore(stats.current.score);
     setAnswered(stats.current.answered);
     setCorrectCount(stats.current.correct);
+    // Avant de toucher au chrono : la réponse affichée l'arrête.
+    revealedRef.current = true;
     if (timed) {
       if (ok) {
-        const bonus = pairSecondsRef.current <= FAST_ANSWER_SECONDS ? BONUS_FAST : BONUS_SLOW;
-        setTimeLeft((v) => Math.min(GAME_SECONDS, v + bonus));
-        setTimeBonus(bonus);
+        const back = TIME_BACK[lvl];
+        setTimeLeft((v) => Math.min(GAME_SECONDS, v + back));
+        setTimeBonus(back);
       } else {
         setTimeLeft((v) => Math.max(0, v - WRONG_PENALTY));
+        setLives((v) => v - 1);
       }
     }
 
@@ -227,20 +229,21 @@ export default function AvantApresScreen({ route, navigation }: Props) {
     }
     addExperience(ok ? 4 : 1).catch(() => {});
 
-    // Le chrono est en pause tant que la réponse est affichée : le joueur lit
-    // les deux cartes (« Lire la suite ») et continue quand il le souhaite.
-    revealedRef.current = true;
     tutorial.signal('aa.answered');
   };
 
-  const goNext = (streakNow: number = streak) => {
+  // Le chrono est en pause tant que la réponse est affichée : le joueur lit les
+  // deux cartes (« Lire la suite ») et continue quand il le souhaite.
+  const over = timed && (lives <= 0 || timeLeft <= 0);
+  const goNext = () => {
     if (advanceTimer.current) { clearTimeout(advanceTimer.current); advanceTimer.current = null; }
-    revealedRef.current = false;
     tutorial.signal('aa.next');
     if (endingRef.current || !pool) return;
+    if (over) { finish(); return; }
+    revealedRef.current = false;
     if (stage && stats.current.answered >= stage.count) { finish(); return; }
     if (practice && stats.current.answered >= PRACTICE_ROUNDS.avantapres) { finish(); return; }
-    nextPair(pool, streakNow, stats.current.answered);
+    nextPair(pool, stats.current.answered);
   };
 
   // ----- Quitter -----
@@ -284,6 +287,17 @@ export default function AvantApresScreen({ route, navigation }: Props) {
       : withFilterLabel(t('modes.avantApres.name'), filters, t);
 
   const count = stage ? stage.count : PRACTICE_ROUNDS.avantapres;
+  // Niveau de la paire affichée (la réponse ne le change qu'à la paire suivante).
+  const before = correctCount - (wasRight ? 1 : 0);
+  const level = levelOf(before);
+  const levelUp = wasRight && levelOf(correctCount) > level;
+  const { min, max } = levels[level];
+  const gap = Math.abs(pair[0].year - pair[1].year);
+  // Choix de fiches trop pauvre pour l'écart visé : on ne l'annonce pas.
+  const gapText = gap < min || gap > max ? null
+    : level === 0 ? t('avantApres.gapOver', { n: min })
+      : level === levels.length - 1 ? t('avantApres.gapUnder', { n: max + 1 }) : t('avantApres.gapBetween', { a: min, b: max });
+  const levelText = `${t('avantApres.level', { n: level + 1, total: levels.length })}${gapText ? `, ${gapText}` : ''}`;
   const left = Math.max(0, timeLeft);
   const center = timed ? (
     <View style={[styles.timer, left <= 10 && styles.timerUrgent]} accessible accessibilityLabel={t('game.timeLeft', { n: left })}>
@@ -298,12 +312,22 @@ export default function AvantApresScreen({ route, navigation }: Props) {
       <View style={styles.body}>
         <View style={styles.ask}>
           <Text style={[styles.question, { color: colors.text }]}>{t('avantApres.question')}</Text>
-          {!isStage && (
-            <View style={styles.levels} accessible accessibilityLabel={t('avantApres.level', { n: level + 1 })}>
-              {LEVELS.map((_, i) => <View key={i} style={[styles.level, { backgroundColor: i <= level ? colors.text : colors.border }]} />)}
-            </View>
-          )}
+          {timed && <Lives left={lives} total={LIVES} color={colors.text} label={t('game.livesA11y', { n: lives })} />}
         </View>
+
+        {/* Niveau : ce qu'il change (l'écart entre les dates), et le chemin jusqu'au suivant. */}
+        {timed && (
+          <View accessible accessibilityLabel={levelText}>
+            <Text style={[styles.levelTxt, { color: colors.text }]}>{levelText}</Text>
+            <View style={styles.levels}>
+              {levels.map((_, i) => (
+                <View key={i} style={[styles.level, { backgroundColor: colors.border }]}>
+                  <View style={[styles.levelFill, { backgroundColor: colors.text, width: `${i < level ? 100 : i === level ? Math.min(100, ((correctCount - level * LEVEL_EVERY) / LEVEL_EVERY) * 100) : 0}%` }]} />
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
 
         <TutorialTarget id="aa.pair" style={styles.flex}>
           <PairBoard pair={pair} chosen={chosen} onAnswer={answer} />
@@ -320,17 +344,19 @@ export default function AvantApresScreen({ route, navigation }: Props) {
                 </Text>
                 {timed && (
                   <Text style={[styles.small, { color: colors.text }]}>
-                    {wasRight && timeBonus ? t('avantApres.timeBack', { n: timeBonus }) : t('avantApres.timeLost', { n: WRONG_PENALTY })}
+                    {wasRight && timeBonus
+                      ? `${t('avantApres.timeBack', { n: timeBonus })}${levelUp ? `. ${t('avantApres.levelUp', { n: level + 2 })}` : ''}`
+                      : t('avantApres.timeLost', { n: WRONG_PENALTY })}
                   </Text>
                 )}
               </View>
-              <Button big label={isStage && answered >= stage!.count ? t('avantApres.seeResult') : t('common.next')} onPress={() => goNext()} />
+              <Button big label={over || (isStage && answered >= stage!.count) ? t('avantApres.seeResult') : t('common.next')} onPress={goNext} />
             </>
           ) : (
             <Text style={[styles.small, { color: colors.text }]}>
               {isStage
                 ? t('avantApres.stageProgress', { n: correctCount })
-                : streak >= 2 ? t('avantApres.streak', { n: streak }) : ''}
+                : streak >= STREAK_BONUS_1 ? t('avantApres.streakBonus', { n: streak }) : streak >= 2 ? t('avantApres.streak', { n: streak }) : ''}
             </Text>
           )}
         </TutorialTarget>
@@ -345,8 +371,10 @@ const styles = StyleSheet.create({
   body: { flex: 1, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, gap: 10, width: '100%', maxWidth: 720, alignSelf: 'center' },
   ask: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   question: { fontSize: 19, lineHeight: 24, fontWeight: '800', flexShrink: 1 },
-  levels: { flexDirection: 'row', gap: 3 },
-  level: { width: 16, height: 9 },
+  levelTxt: { fontSize: 14.5, lineHeight: 19, fontWeight: '600' },
+  levels: { flexDirection: 'row', gap: 4, marginTop: 5 },
+  level: { flex: 1, height: 8, borderRadius: 1, overflow: 'hidden' },
+  levelFill: { height: '100%' },
   footer: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12 },
   feedback: { fontSize: 17, fontWeight: '800' },
   small: { fontSize: 15, lineHeight: 20, fontWeight: '600' },

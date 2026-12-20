@@ -9,6 +9,7 @@ import { } from './wikiEventsService';
 import { extractCountry } from '../utils/country';
 import type { WikiLang } from './wikiEventsService';
 import { buildDuoPairs } from '../utils/pairs';
+import { filterSpan } from '../utils/scoring';
 import { drawImagesForPlay, prepareQuizzes } from './imageService';
 
 /** Manches d'« Avant ou après ? » en ligne (chaque joueur reçoit sa paire). */
@@ -176,7 +177,7 @@ export async function pickMultiplayerEvents(
   // dans l'ordre des tours (hôte manche 1, invité manche 1, hôte manche 2…).
   if (gameMode === 'avantapres') {
     const pool = merged.slice(0, 260).map(toEvent);
-    const pairs = buildDuoPairs(pool, ONLINE_PAIR_ROUNDS);
+    const pairs = buildDuoPairs(pool, ONLINE_PAIR_ROUNDS, filterSpan(gameFilters));
     return pairs.flatMap((p) => p);
   }
 

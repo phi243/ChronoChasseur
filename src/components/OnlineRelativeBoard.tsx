@@ -6,6 +6,7 @@ import PairBoard from './PairBoard';
 import FriseBoard, { type FriseCard } from './FriseBoard';
 import Notice from './Notice';
 import { olderIndex } from '../utils/pairs';
+import { friseDuoPoints } from '../utils/scoring';
 import { formatYear } from '../constants/game';
 import { PLAYER_INK } from '../constants/eras';
 import { Text } from '../ui/Text';
@@ -19,7 +20,7 @@ import type { GameState } from '../services/multiplayerGameService';
  *   - Avant ou après ? : à chaque tour, le joueur actif répond à SA paire
  *     (l'adversaire la voit, sans pouvoir jouer). 100 points par bonne réponse.
  *   - Construis ta frise : une frise commune ; le joueur actif pose la carte
- *     du tour. 10 points par carte déjà posée si elle est bien placée.
+ *     du tour. Bien placée, elle rapporte 20 points de plus à chaque manche.
  * Le coup est envoyé tel quel (`guessedYear` = carte choisie ou emplacement).
  */
 
@@ -166,7 +167,7 @@ export default function OnlineRelativeBoard({
           const before = placed[slot - 1]?.ev.year;
           const after = placed[slot]?.ev.year;
           const ok = (before === undefined || before <= current.year) && (after === undefined || current.year <= after);
-          play(turn + 1, slot, ok, ok ? 10 * placed.length : 0);
+          play(turn + 1, slot, ok, ok ? friseDuoPoints(turn) : 0);
         }}
       />
     </View>

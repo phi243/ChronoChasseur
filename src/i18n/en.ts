@@ -72,25 +72,25 @@ const en = {
     },
     avantApres: {
       name: 'Before or after?',
-      desc: 'Every right answer gives time back: which came first?',
+      desc: 'Which one happened first? 3 lives and 1 minute. The further you get, the closer the dates.',
     },
     campaign: {
       name: 'Campaign',
     },
     marathon: {
       name: 'Marathon',
-      desc: 'Play until 3 mistakes (off by more than 100 years).',
+      desc: '3 lives, 3 hints. Every 5 cards, the margin of error shrinks: from 100 years down to 10.',
     },
     sprint: {
       name: 'Sprint',
-      desc: '90 seconds to place as many events as you can.',
+      desc: 'As many points as you can in 90 seconds. A mistake costs 10.',
     },
     daily: {
       name: 'Daily challenge',
     },
     expert: {
       name: 'Expert',
-      desc: 'No hints or categories, 3 lives, double points.',
+      desc: 'Like Marathon, with no hints and no theme shown. Double points.',
     },
     free: {
       name: 'Free practice',
@@ -122,6 +122,11 @@ const en = {
 
 
   game: {
+    nextMargin: 'Careful: the margin is now {{n}} years.',
+    timeLost: 'Off by more than {{n}} years: {{s}} s lost',
+    outOfMargin: 'Outside the margin',
+    hintLeft: 'Hint ({{n}})',
+    cardMargin: 'Card {{n}}, ±{{m}} yrs',
     cardNumber: 'Card {{n}}',
     hint: 'Hint',
     stamp: 'Stamp {{year}}',
@@ -137,8 +142,8 @@ const en = {
     nextCard: 'Next card',
     pause: 'Pause',
     timeLeft: 'Time left: {{n}} s',
-    century: '{{n}}th century',
-    centuryBC: '{{n}}th century BC',
+    century: '{{n}} century',
+    centuryBC: '{{n}} century BC',
     decade: '{{n}}s',
     decadeBC: '{{n}}s BC',
     enterDate: {
@@ -566,14 +571,14 @@ const en = {
         drag: 'Drag the landscape to the year you have in mind.',
         adjust: 'Fine-tune with + and − if needed, then stamp your answer.',
         result: 'The closer you are to the real date, the more points you score.',
-        hints: 'A hint gives the century or the decade, for a few points.',
+        hints: 'A hint gives the century or the decade, for a few points. In real games, you only get a few.',
         keyboard: 'Know the exact date? Type it here.',
         pause: 'Pause: resume, restart or leave.',
       },
       aa: {
         pick: 'Tap the event that happened first.',
         reveal: 'Both years are shown. Tap “Next”.',
-        timer: 'In a real game you have 60 seconds. A right answer in 20 s or less gives back 30 s, a slower one 15 s; a mistake costs 5 s. The longer your streak, the closer the dates.',
+        timer: 'In a real game: 3 lives and 1 minute. A right answer gives time back, a mistake costs a life. The further you get, the closer the dates.',
       },
       frise: {
         place: 'Tap where the card belongs.',
@@ -677,6 +682,7 @@ const en = {
     modeClassic: 'Classic',
     modeRace: 'Race (at the same time)',
     race: {
+      lastMissed: 'Missed, it was {{truth}}: {{s}} s lost',
       oppDone: 'finished',
       last: '+{{pts}} points, it was {{truth}}',
       youDone: 'Race over: {{pts}} pts',
@@ -900,8 +906,13 @@ const en = {
     reviewNone: 'Nothing to review today',
   },
   avantApres: {
+    streakBonus: 'Streak of {{n}}: points ×1.5',
+    levelUp: 'Level {{n}}!',
+    gapUnder: 'less than {{n}} years apart',
+    gapBetween: '{{a}} to {{b}} years apart',
+    gapOver: 'at least {{n}} years apart',
     question: 'Which one happened first?',
-    level: 'Level {{n}}/5',
+    level: 'Level {{n}} of {{total}}',
     cameFirst: 'First',
     right: 'Well spotted! +{{n}}',
     wrong: 'Missed: {{gap}} years apart.',
@@ -914,7 +925,7 @@ const en = {
     emptyTitle: 'Not enough events',
     emptyBody: 'A few more events are needed for this period. Let the app download some from the home screen, then try again.',
     timeBack: '+{{n}} s on the clock',
-    timeLost: '−{{n}} s on the clock',
+    timeLost: 'One life and {{n}} s lost',
   },
   frise: {
     instruction: 'Where does it go?',
@@ -972,7 +983,7 @@ const en = {
       placement: {
         name: 'Reconnaissance',
         short: '{{n}} events to place',
-        rule: 'Place {{n}} events from this era ({{era}}) on the timeline. It already opens on the right period.',
+        rule: 'Place {{n}} events from this era ({{era}}) on the timeline. You have a single hint.',
       },
       avantapres: {
         name: 'Before or after?',
@@ -1041,7 +1052,7 @@ const en = {
     classicOnlineDesc: '5 rounds: both place the same card, taking turns.',
     expertDesc: '5 rounds on the same card, no category or hints.',
     expertOnlineDesc: 'Classic with no category or hints.',
-    raceOnlineDesc: '90 s, the same cards for both, at the same time: the most accurate wins.',
+    raceOnlineDesc: '90 s, the same cards for both, at the same time. A mistake costs 10 s.',
     avantApresDesc: '8 rounds: each player gets their own pair of equal difficulty. Which is older?',
     friseDesc: 'One timeline for two: place 12 cards, taking turns.',
     handTo: '{{player}}\'s turn',

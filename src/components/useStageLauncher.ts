@@ -6,7 +6,7 @@ import { useDialog } from './AppDialog';
 import { useT } from '../i18n/LanguageContext';
 import { getEraLabel } from '../constants/game';
 import {
-  type StageDef, placementLimits, FRISE_STAGE_MISTAKES,
+  type StageDef, pairGoals, placementLimits, FRISE_STAGE_MISTAKES,
 } from '../services/campaignService';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -36,7 +36,8 @@ export function useStageLauncher() {
 
   const starsText = useCallback((stage: StageDef): string => {
     if (stage.kind === 'avantapres') {
-      return t('campaign.goals.pairs', { a: Math.ceil(stage.count * 0.9), b: Math.ceil(stage.count * 0.7), c: Math.ceil(stage.count * 0.5), total: stage.count });
+      const [a, b, c] = pairGoals(stage.count);
+      return t('campaign.goals.pairs', { a, b, c, total: stage.count });
     }
     if (stage.kind === 'frise') return t('campaign.goals.frise', { n: FRISE_STAGE_MISTAKES + 1 });
     const [a, b, c] = placementLimits(stage);

@@ -5,7 +5,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList, GameFilters } from '../navigation/AppNavigator';
 import { useTheme } from '../theme/ThemeContext';
 import { useT } from '../i18n/LanguageContext';
-import { CATEGORIES, END_YEAR, START_YEAR, getCategoryLabel } from '../constants/game';
+import { CATEGORIES, END_YEAR, START_YEAR, centuryLabel, getCategoryLabel } from '../constants/game';
 import { INK } from '../constants/eras';
 import { gameArt, type PlayableGame } from '../constants/gameArt';
 import { isImageMode, modeInfo } from '../constants/modes';
@@ -84,9 +84,7 @@ export default function LaunchScreen({ route, navigation }: Props) {
     for (let start = START_YEAR; start <= END_YEAR; start += 100) {
       out.push({
         key: String(start),
-        label: start < 0
-          ? t('game.centuryBC', { n: Math.floor(Math.abs(start) / 100) })
-          : t('game.century', { n: Math.floor(start / 100) + 1 }),
+        label: start < 0 ? centuryLabel(Math.floor(-start / 100), true) : centuryLabel(Math.floor(start / 100) + 1, false),
         yearMin: start,
         yearMax: Math.min(start + 99, END_YEAR),
       });

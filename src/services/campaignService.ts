@@ -123,13 +123,16 @@ export function placementLimits(stage: StageDef): [number, number, number] {
   return ratios.map((r, i) => Math.max(floors[i], Math.round(r * span))) as [number, number, number];
 }
 
-/** Avant ou après : bonnes réponses sur `count` paires. */
+/**
+ * Avant ou après : bonnes réponses à donner pour 3, 2 et 1 étoile. Il en faut
+ * 7 sur 10 pour réussir : avec 5, répondre au hasard passait deux fois sur trois.
+ */
+export function pairGoals(count: number): [number, number, number] {
+  return [0.9, 0.8, 0.7].map((r) => Math.round(count * r)) as [number, number, number];
+}
 export function starsForPairs(correct: number, count: number): number {
-  const ratio = count > 0 ? correct / count : 0;
-  if (ratio >= 0.9) return 3;
-  if (ratio >= 0.7) return 2;
-  if (ratio >= 0.5) return 1;
-  return 0;
+  const reached = pairGoals(count).findIndex((n) => correct >= n);
+  return reached < 0 ? 0 : 3 - reached;
 }
 
 /** Fil du temps : étoiles selon les erreurs (frise complète obligatoire). */

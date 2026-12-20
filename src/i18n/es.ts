@@ -70,25 +70,25 @@ const es = {
     },
     avantApres: {
       name: '¿Antes o después?',
-      desc: 'Cada acierto te devuelve tiempo: ¿cuál ocurrió primero?',
+      desc: '¿Cuál ocurrió primero? 3 vidas y 1 minuto. Cuanto más avanzas, más cercanas son las fechas.',
     },
     campaign: {
       name: 'Campaña',
     },
     marathon: {
       name: 'Maratón',
-      desc: 'Juega hasta 3 errores (más de 100 años de diferencia).',
+      desc: '3 vidas, 3 pistas. Cada 5 fichas, el margen de error se reduce: de 100 años hasta 10.',
     },
     sprint: {
       name: 'Sprint',
-      desc: '90 segundos para colocar el máximo de eventos.',
+      desc: 'Todos los puntos que puedas en 90 segundos. Un error cuesta 10.',
     },
     daily: {
       name: 'Reto diario',
     },
     expert: {
       name: 'Experto',
-      desc: 'Sin pistas ni categorías, 3 vidas, puntos dobles.',
+      desc: 'Como el Maratón, sin pistas ni tema a la vista. Puntos dobles.',
     },
     free: {
       name: 'Entrenamiento libre',
@@ -120,6 +120,11 @@ const es = {
 
 
   game: {
+    nextMargin: 'Atención: el margen es ahora de {{n}} años.',
+    timeLost: 'Más de {{n}} años de diferencia: {{s}} s menos',
+    outOfMargin: 'Fuera del margen',
+    hintLeft: 'Pista ({{n}})',
+    cardMargin: 'Ficha {{n}}, ±{{m}} años',
     cardNumber: 'Ficha {{n}}',
     hint: 'Pista',
     stamp: 'Sellar {{year}}',
@@ -564,14 +569,14 @@ const es = {
         drag: 'Desliza el paisaje hasta el año que crees.',
         adjust: 'Ajusta con + y − si hace falta y sella tu respuesta.',
         result: 'Cuanto más cerca de la fecha real, más puntos.',
-        hints: 'Una pista da el siglo o la década, a cambio de algunos puntos.',
+        hints: 'Una pista da el siglo o la década, a cambio de algunos puntos. En una partida real, son limitadas.',
         keyboard: '¿Sabes la fecha exacta? Escríbela aquí.',
         pause: 'Pausa: seguir, reiniciar o salir.',
       },
       aa: {
         pick: 'Toca el evento que ocurrió primero.',
         reveal: 'Aparecen los dos años. Toca «Siguiente».',
-        timer: 'En una partida real tienes 60 segundos. Un acierto en 20 s o menos devuelve 30 s, uno más lento 15 s; un error cuesta 5 s. Cuanto más larga tu racha, más cercanas las fechas.',
+        timer: 'En una partida real: 3 vidas y 1 minuto. Un acierto devuelve tiempo, un error cuesta una vida. Cuanto más avanzas, más cercanas son las fechas.',
       },
       frise: {
         place: 'Toca dónde va la ficha.',
@@ -675,6 +680,7 @@ const es = {
     modeClassic: 'Clásico',
     modeRace: 'Carrera (a la vez)',
     race: {
+      lastMissed: 'Fallo, fue en {{truth}}: {{s}} s menos',
       oppDone: 'ha terminado',
       last: '+{{pts}} puntos, fue en {{truth}}',
       youDone: 'Carrera terminada: {{pts}} pts',
@@ -898,8 +904,13 @@ const es = {
     reviewNone: 'Nada que repasar hoy',
   },
   avantApres: {
+    streakBonus: 'Racha de {{n}}: puntos ×1,5',
+    levelUp: '¡Nivel {{n}}!',
+    gapUnder: 'menos de {{n}} años de diferencia',
+    gapBetween: 'de {{a}} a {{b}} años de diferencia',
+    gapOver: 'al menos {{n}} años de diferencia',
     question: '¿Cuál ocurrió primero?',
-    level: 'Nivel {{n}}/5',
+    level: 'Nivel {{n}} de {{total}}',
     cameFirst: 'Primero',
     right: '¡Bien visto! +{{n}}',
     wrong: 'Fallo: los separaban {{gap}} años.',
@@ -912,7 +923,7 @@ const es = {
     emptyTitle: 'No hay suficientes eventos',
     emptyBody: 'Faltan algunos eventos para este periodo. Deja que la app descargue más desde el inicio y vuelve a intentarlo.',
     timeBack: '+{{n}} s al reloj',
-    timeLost: '−{{n}} s al reloj',
+    timeLost: 'Una vida y {{n}} s menos',
   },
   frise: {
     instruction: '¿Dónde va?',
@@ -970,7 +981,7 @@ const es = {
       placement: {
         name: 'Reconocimiento',
         short: '{{n}} eventos por colocar',
-        rule: 'Coloca {{n}} eventos de esta época ({{era}}) en la línea. Ya se abre en el periodo correcto.',
+        rule: 'Coloca {{n}} eventos de esta época ({{era}}) en la línea del tiempo. Tienes una sola pista.',
       },
       avantapres: {
         name: '¿Antes o después?',
@@ -1039,7 +1050,7 @@ const es = {
     classicOnlineDesc: '5 rondas: ambos colocan la misma carta, por turnos.',
     expertDesc: '5 rondas con la misma carta, sin categoría ni pistas.',
     expertOnlineDesc: 'Clásico sin categoría ni pistas.',
-    raceOnlineDesc: '90 s, las mismas cartas para los dos, a la vez: gana el más preciso.',
+    raceOnlineDesc: '90 s, las mismas cartas para los dos, al mismo tiempo. Un error cuesta 10 s.',
     avantApresDesc: '8 rondas: cada uno su pareja, de igual dificultad. ¿Cuál es más antiguo?',
     friseDesc: 'Una sola línea para dos: colocad 12 cartas por turnos.',
     handTo: 'Turno de {{player}}',

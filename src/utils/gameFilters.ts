@@ -10,7 +10,7 @@
  * modeFilterSql).
  */
 import type { GameFilters } from '../navigation/AppNavigator';
-import { getCategoryLabel, formatYear, END_YEAR } from '../constants/game';
+import { centuryLabel, getCategoryLabel, formatYear, END_YEAR } from '../constants/game';
 import { getCountryLabelTranslated } from './country';
 
 export type FilterKind = 'thematique' | 'siecle' | 'pays';
@@ -76,8 +76,8 @@ export function describeFilters(f: GameFilters | null | undefined, t: (k: string
   // Un siècle exact (tel que proposé par l'écran de choix) : son nom.
   if (min !== undefined && max !== undefined && (max - min === 99 || max === END_YEAR) && Math.abs(min) % 100 === 0) {
     return min < 0
-      ? t('game.centuryBC', { n: Math.floor(Math.abs(min) / 100) })
-      : t('game.century', { n: Math.floor(min / 100) + 1 });
+      ? centuryLabel(Math.floor(-min / 100), true)
+      : centuryLabel(Math.floor(min / 100) + 1, false);
   }
   return `${min !== undefined ? formatYear(min) : '…'} → ${max !== undefined ? formatYear(max) : '…'}`;
 }

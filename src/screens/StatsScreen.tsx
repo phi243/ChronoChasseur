@@ -5,6 +5,7 @@ import { useTheme } from '../theme/ThemeContext';
 import { useT, useLanguage } from '../i18n/LanguageContext';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { getDatabase } from '../database/init';
+import { CURRENT_RULES_SQL } from '../database/sessions';
 import Heatmap from '../components/Heatmap';
 import ScoreLineChart from '../components/ScoreLineChart';
 import { getCategoryLabel, getEraLabel } from '../constants/game';
@@ -168,10 +169,12 @@ async function loadStats(mode: string): Promise<AggregatedStats> {
       `${schema.scoreCol} AS score`,
       schema.placementsCol ? `${schema.placementsCol} AS events_count` : `0 AS events_count`,
       schema.streakCol ? `${schema.streakCol} AS streak_max` : `0 AS streak_max`,
+      // Meilleur score : comme dans les records, seulement les règles actuelles.
+      schema.modeCol === 'mode' && schema.dateCol === 'date' ? `${CURRENT_RULES_SQL} AS counted` : '1 AS counted',
     ].join(', ');
 
     try {
-      const sessionsRows = await db.getAllAsync<{ score: number; events_count: number; streak_max: number }>(
+      const sessionsRows = await db.getAllAsync<{ score: number; events_count: number; streak_max: number; counted: number }>(
         `SELECT ${cols} FROM sessions ${where} ORDER BY ${schema.idCol} ASC`,
         useModeFilter ? sf.params : [],
       );
@@ -179,7 +182,7 @@ async function loadStats(mode: string): Promise<AggregatedStats> {
       for (const r of sessionsRows) {
         sessionPlacements += r.events_count ?? 0;
         scoreSum += r.score ?? 0;
-        bestScore = Math.max(bestScore, r.score ?? 0);
+        if (r.counted) bestScore = Math.max(bestScore, r.score ?? 0);
         bestStreak = Math.max(bestStreak, r.streak_max ?? 0);
       }
       const last30 = sessionsRows.slice(-30);

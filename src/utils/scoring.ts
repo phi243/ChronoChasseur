@@ -44,8 +44,46 @@ export const STREAK_BONUS_2 = 10;
  * (son d'erreur, vie perdue en mode Marathon).
  */
 export const ERROR_ECART = 100;
-/** Nombre d'erreurs autorisées en mode Marathon. */
+/** Vies du Marathon, du mode Expert et d'« Avant ou après ? ». */
 export const MARATHON_LIVES = 3;
+/**
+ * Marathon et Expert : la marge d'erreur se resserre toutes les cinq fiches
+ * (100 ans, puis 80, 60, 40, 30, 20 et 10). Sans cela, un bon joueur ne perd
+ * jamais de vie et la partie ne finit pas.
+ */
+const MARGIN_STEPS = [1, 0.8, 0.6, 0.4, 0.3, 0.2, 0.1];
+const CARDS_PER_STEP = 5;
+/** Sprint et course en ligne : ce que coûte une réponse hors marge. */
+export const ERROR_SECONDS = 10;
+
+/** Part de la marge de départ encore admise après `played` fiches (1 = toute). */
+export function marginStep(played: number): number {
+  return MARGIN_STEPS[Math.min(MARGIN_STEPS.length - 1, Math.floor(played / CARDS_PER_STEP))];
+}
+
+/**
+ * Marge d'erreur en années. Plus large pour les époques lointaines ; un quart
+ * de la période quand on ne joue qu'un siècle (au-delà, viser le milieu
+ * suffirait à ne jamais se tromper).
+ */
+export function errorMargin(opts: { year?: number; span?: number | null; step?: number }): number {
+  const base = ERROR_ECART * (opts.year === undefined ? 1 : eraTolerance(opts.year));
+  const capped = opts.span ? Math.min(base, opts.span / 4) : base;
+  return Math.max(5, Math.round(capped * (opts.step ?? 1)));
+}
+
+/** Durée de la période choisie (filtre par siècle), ou null pour toute l'histoire. */
+export function filterSpan(f?: { yearMin?: number; yearMax?: number } | null): number | null {
+  return f?.yearMin !== undefined && f?.yearMax !== undefined ? f.yearMax - f.yearMin + 1 : null;
+}
+
+/**
+ * Frise à deux : points d'une carte bien placée. Les deux cartes d'une manche
+ * valent autant ; sinon, celui qui joue en second marquerait toujours plus.
+ */
+export function friseDuoPoints(turn: number): number {
+  return 20 * (Math.floor(turn / 2) + 1);
+}
 /** Multiplicateur appliqué à tous les points du mode Expert. */
 export const EXPERT_MULTIPLIER = 2;
 

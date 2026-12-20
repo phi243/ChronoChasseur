@@ -23,7 +23,8 @@ import {
 import {
   calculateScore, applyStreakMultiplier, applyHintPenalty, applySpeedBonus,
   getScoreLabel, getStreakMultiplier, HintType,
-  STREAK_MAX_ECART, STREAK_BONUS_1, ERROR_ECART, MARATHON_LIVES, EXPERT_MULTIPLIER, effectiveEcart,
+  STREAK_MAX_ECART, STREAK_BONUS_1, ERROR_SECONDS, MARATHON_LIVES, EXPERT_MULTIPLIER,
+  effectiveEcart, errorMargin, filterSpan, marginStep,
 } from '../utils/scoring';
 import {
   fetchTodayChallenge, markTodayChallengeCompleted, hasPlayedTodayChallenge, loadMoreEventsForCountry,
@@ -32,7 +33,7 @@ import { getDailyProgress, saveDailyProgress, clearDailyProgress } from '../serv
 import { localDateString } from '../utils/date';
 import type { WikiLang } from '../services/wikiEventsService';
 import { useTheme } from '../theme/ThemeContext';
-import { formatYear, getEraLabel } from '../constants/game';
+import { centuryLabel, formatYear, getEraLabel } from '../constants/game';
 import { INK, eraLookAt } from '../constants/eras';
 import { addExperience } from '../services/levelService';
 import { checkAndUnlockBadges } from '../services/badgeService';
@@ -60,20 +61,24 @@ interface ModeCfg {
   lives: number | null;
   labelKey: string;
   noHint?: boolean;
+  /** Indices pour toute la partie (absent : autant qu'on veut). Illimités, ils rendaient la partie imperdable. */
+  hints?: number;
+  /** La marge d'erreur se resserre au fil des fiches. */
+  tightening?: boolean;
   noCategory?: boolean;
   scoreMultiplier?: number;
 }
 
 const MODE_CONFIG: Record<string, ModeCfg> = {
-  marathon:   { maxEvents: Infinity, timerSec: null, lives: MARATHON_LIVES, labelKey: 'modes.marathon.name' },
-  sprint:     { maxEvents: Infinity, timerSec: 90,   lives: null, labelKey: 'modes.sprint.name' },
-  quotidien:  { maxEvents: 7,        timerSec: null, lives: null, labelKey: 'modes.daily.name' },
-  expert:     { maxEvents: Infinity, timerSec: null, lives: MARATHON_LIVES, labelKey: 'modes.expert.name', noHint: true, noCategory: true, scoreMultiplier: EXPERT_MULTIPLIER },
+  marathon:   { maxEvents: Infinity, timerSec: null, lives: MARATHON_LIVES, labelKey: 'modes.marathon.name', hints: 3, tightening: true },
+  sprint:     { maxEvents: Infinity, timerSec: 90,   lives: null, labelKey: 'modes.sprint.name', hints: 3 },
+  quotidien:  { maxEvents: 7,        timerSec: null, lives: null, labelKey: 'modes.daily.name', hints: 2 },
+  expert:     { maxEvents: Infinity, timerSec: null, lives: MARATHON_LIVES, labelKey: 'modes.expert.name', noHint: true, tightening: true, noCategory: true, scoreMultiplier: EXPERT_MULTIPLIER },
   // Entraînement libre : sans vies ni chrono (anciens modes « Thématique », « Siècle ciblé », « Pays ciblé »).
   libre:      { maxEvents: Infinity, timerSec: null, lives: null, labelKey: 'modes.free.name' },
   revision:   { maxEvents: 20,       timerSec: null, lives: null, labelKey: 'home.modeReview' },
   // Étapes « Reconnaissance » / « Le Gardien » de la campagne (réglées par l'étape).
-  campagne:   { maxEvents: 5,        timerSec: null, lives: null, labelKey: 'modes.campaign.name' },
+  campagne:   { maxEvents: 5,        timerSec: null, lives: null, labelKey: 'modes.campaign.name', hints: 1 },
 };
 
 function formatTime(sec: number) { return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; }
@@ -91,13 +96,13 @@ function lightHaptic() {
   if (!isHapticsEnabled()) return;
   try { Haptics.selectionAsync(); } catch {}
 }
-function playRevealSound(ecart: number) {
+function playRevealSound(ecart: number, missed: boolean) {
   if (ecart === 0) playSound('success');
-  else if (ecart > ERROR_ECART) playSound('error');
+  else if (missed) playSound('error');
   else playSound('click');
 }
 
-/** Le panorama s'ouvre au milieu de l'histoire. */
+/** Le panorama s'ouvre au milieu de l'histoire (au début de la période si elle est limitée). */
 const START_AT = 1000;
 
 type EmptyReason = 'country' | 'generic' | 'review' | 'daily' | 'dailyDone';
@@ -142,8 +147,7 @@ export default function GameScreen({ route, navigation }: Props) {
   const animsReduced = areAnimationsReduced();
 
   const getCenturyLabel = (year: number) => {
-    if (year <= 0) return t('game.centuryBC', { n: Math.ceil(Math.abs(year) / 100) || 1 });
-    return t('game.century', { n: Math.ceil(year / 100) });
+    return centuryLabel(Math.ceil(Math.abs(year) / 100) || 1, year <= 0);
   };
   const getDecadeLabel = (year: number) => {
     const decade = Math.floor(year / 10) * 10;
@@ -168,6 +172,9 @@ export default function GameScreen({ route, navigation }: Props) {
   const [roundLifeLost, setRoundLifeLost] = useState(false);
   const [hintUsed, setHintUsed] = useState<HintType | null>(null);
   const [hintLabel, setHintLabel] = useState<string | null>(null);
+  const hintsUsedRef = useRef(0);
+  const [roundMargin, setRoundMargin] = useState(0);
+  const [roundMissed, setRoundMissed] = useState(false);
   const [detailVisible, setDetailVisible] = useState(false);
   const [paused, setPaused] = useState(false);
 
@@ -208,11 +215,17 @@ export default function GameScreen({ route, navigation }: Props) {
   /** Somme des écarts (étapes de campagne : étoiles selon l'écart moyen). */
   const ecartSumRef = useRef(0);
 
+  /** Marge d'erreur d'une fiche : fixe, ou de plus en plus serrée (Marathon, Expert). */
+  const span = stage ? null : filterSpan(filters);
+  const marginFor = (eventYear: number, played: number) => errorMargin({
+    year: eventYear,
+    span: config.tightening || config.timerSec !== null ? span : null,
+    step: config.tightening ? marginStep(played) : 1,
+  });
+
   const computeInitialYear = (): number => {
-    if (filters.yearMin !== undefined && filters.yearMax !== undefined) {
-      return Math.round((filters.yearMin + filters.yearMax) / 2);
-    }
-    return START_AT;
+    // Au début de la période et non au milieu : tamponner sans bouger ne rapporte presque rien.
+    return filters.yearMin !== undefined && filters.yearMax !== undefined ? filters.yearMin : START_AT;
   };
 
   useEffect(() => {
@@ -223,11 +236,12 @@ export default function GameScreen({ route, navigation }: Props) {
 
   useEffect(() => {
     if (config.timerSec === null || !timerRunning.current || paused) return;
-    if (timeLeft <= 0) { endSession(); return; }
+    // Temps épuisé pendant la lecture d'une réponse : « Voir les résultats » termine la partie.
+    if (timeLeft <= 0) { if (gameState === 'playing') endSession(); return; }
     const tt = setTimeout(() => setTimeLeft((p) => p - 1), 1000);
     return () => clearTimeout(tt);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeLeft, paused, eventsPlayed, currentEvent]);
+  }, [timeLeft, paused, eventsPlayed, currentEvent, gameState]);
 
   /** Enregistre la partie (une seule fois) et débloque les badges mérités. */
   const persistSession = async (finished = false): Promise<string[]> => {
@@ -303,10 +317,28 @@ export default function GameScreen({ route, navigation }: Props) {
     });
   };
 
+  const hintText = (type: HintType, y: number) => (type === 'decade' ? getDecadeLabel(y) : getCenturyLabel(y));
+  const hintsLeft = config.hints === undefined ? Infinity : Math.max(0, config.hints - hintsUsedRef.current);
+
+  /** Défi du jour : état complet, pour le reprendre exactement là où on l'a laissé. */
+  const saveDaily = (cardHint: HintType | null, streakNow = streak) => saveDailyProgress({
+    date: dailyDateRef.current,
+    lang,
+    played: eventsPlayedRef.current,
+    score: totalScoreRef.current,
+    streak: streakNow,
+    maxStreak: maxStreakRef.current,
+    perfectStreak: perfectStreakRef.current,
+    maxPerfectStreak: maxPerfectStreakRef.current,
+    perfectInSession: perfectInSessionRef.current,
+    hints: hintsUsedRef.current,
+    cardHint: cardHint === 'era' ? null : cardHint,
+  }).catch(() => {});
+
   /** Défi du jour déjà commencé : on repart de la carte suivante, avec le même score. */
-  const resumeDaily = async () => {
+  const resumeDaily = async (): Promise<HintType | null> => {
     const p = await getDailyProgress(lang).catch(() => null);
-    if (!p) return;
+    if (!p) return null;
     totalScoreRef.current = p.score;
     eventsPlayedRef.current = p.played;
     maxStreakRef.current = p.maxStreak;
@@ -318,17 +350,21 @@ export default function GameScreen({ route, navigation }: Props) {
     setStreak(p.streak);
     setMaxStreak(p.maxStreak);
     setPerfectStreak(p.perfectStreak);
+    hintsUsedRef.current = p.hints ?? 0;
+    return p.cardHint ?? null;
   };
 
   /** Charge l'événement suivant. Renvoie false si aucun événement n'est disponible. */
   const loadNextEvent = async (): Promise<boolean> => {
     setLoadingEvent(true);
     let ev: EventData | null = null;
+    /** Indice déjà demandé pour cette carte avant de quitter le défi. */
+    let keptHint: HintType | null = null;
     try {
       if (isDaily) {
         if (dailyEventsRef.current === null) {
           if (await hasPlayedTodayChallenge()) { setEmptyReason('dailyDone'); return false; }
-          await resumeDaily();
+          keptHint = await resumeDaily();
           try {
             const daily = await fetchTodayChallenge(lang);
             dailyEventsRef.current = daily.map((d) => ({ ...d }));
@@ -370,8 +406,8 @@ export default function GameScreen({ route, navigation }: Props) {
     setCurrentEvent(ev);
     setYear(computeInitialYear());
     setGameState('playing');
-    setHintUsed(null);
-    setHintLabel(null);
+    setHintUsed(keptHint);
+    setHintLabel(keptHint ? hintText(keptHint, ev.year) : null);
     eventStartRef.current = Date.now();
     return true;
   };
@@ -397,11 +433,14 @@ export default function GameScreen({ route, navigation }: Props) {
 
   const handleHint = (type: HintType) => {
     setHintsOpen(false);
-    if (hintUsed || !currentEvent) return;
+    if (hintUsed || !currentEvent || hintsLeft <= 0) return;
     lightHaptic();
     playSound('click');
+    hintsUsedRef.current += 1;
     setHintUsed(type);
-    setHintLabel(type === 'decade' ? getDecadeLabel(currentEvent.year) : getCenturyLabel(currentEvent.year));
+    setHintLabel(hintText(type, currentEvent.year));
+    // Défi du jour : l'indice est noté tout de suite (quitter ne le rend pas).
+    if (isDaily) saveDaily(type);
   };
 
   const handleConfirm = async () => {
@@ -412,12 +451,15 @@ export default function GameScreen({ route, navigation }: Props) {
       // Barème adapté à l'époque (l'écart réel reste affiché et enregistré).
       const ecartEff = effectiveEcart(ecartCalc, currentEvent.year);
       ecartSumRef.current += ecartCalc;
-      const newStreak = ecartEff <= STREAK_MAX_ECART ? streak + 1 : 0;
+      // Hors marge : ni points, ni série (la marge dépend du jeu, de l'époque et de l'avancée).
+      const margin = marginFor(currentEvent.year, eventsPlayedRef.current);
+      const missed = ecartCalc > margin;
+      const newStreak = !missed && ecartEff <= STREAK_MAX_ECART ? streak + 1 : 0;
       const newMaxStreak = Math.max(maxStreakRef.current, newStreak);
 
       const elapsedSec = (Date.now() - eventStartRef.current) / 1000;
 
-      let score = calculateScore(ecartEff);
+      let score = missed ? 0 : calculateScore(ecartEff);
       score = applyStreakMultiplier(score, newStreak);
       const beforeSpeed = score;
       score = applySpeedBonus(score, elapsedSec);
@@ -431,8 +473,8 @@ export default function GameScreen({ route, navigation }: Props) {
       eventsPlayedRef.current = newPlayed;
       maxStreakRef.current = newMaxStreak;
 
-      // Vies (Marathon / Expert) : un placement à plus de ERROR_ECART ans coûte une vie.
-      const lifeLost = livesLeftRef.current !== null && ecartEff > ERROR_ECART;
+      // Hors marge : une vie en Marathon et en Expert, du temps en Sprint.
+      const lifeLost = livesLeftRef.current !== null && missed;
       if (lifeLost) {
         livesLeftRef.current = Math.max(0, (livesLeftRef.current ?? 0) - 1);
         setLivesLeft(livesLeftRef.current);
@@ -445,22 +487,11 @@ export default function GameScreen({ route, navigation }: Props) {
       if (ecartCalc === 0) perfectInSessionRef.current += 1;
 
       // Défi du jour : la carte est comptée dès la réponse, avant de montrer la date.
-      if (isDaily) {
-        await saveDailyProgress({
-          date: dailyDateRef.current,
-          lang,
-          played: newPlayed,
-          score: newTotal,
-          streak: newStreak,
-          maxStreak: newMaxStreak,
-          perfectStreak: nextPerfectStreak,
-          maxPerfectStreak: maxPerfectStreakRef.current,
-          perfectInSession: perfectInSessionRef.current,
-        }).catch(() => {});
-      }
+      if (isDaily) await saveDaily(null, newStreak);
 
       triggerHaptic(ecartEff);
-      playRevealSound(ecartEff);
+      playRevealSound(ecartEff, missed);
+      if (missed && config.timerSec !== null) setTimeLeft((v) => Math.max(0, v - ERROR_SECONDS));
 
       if (!animsReduced) {
         if (ecartEff === 0) {
@@ -476,7 +507,9 @@ export default function GameScreen({ route, navigation }: Props) {
 
       setRoundScore(score);
       setRoundEcart(ecartCalc);
-      setRoundLabel(getScoreLabel(ecartEff));
+      setRoundLabel(missed ? t('game.outOfMargin') : getScoreLabel(ecartEff));
+      setRoundMargin(margin);
+      setRoundMissed(missed);
       setRoundElapsedSec(elapsedSec);
       setRoundSpeedBonus(speedBonusApplied);
       setRoundLifeLost(lifeLost);
@@ -591,7 +624,12 @@ export default function GameScreen({ route, navigation }: Props) {
   const currentNumber = gameState === 'result' ? eventsPlayed : eventsPlayed + 1;
   const cote = Number.isFinite(config.maxEvents)
     ? `${Math.min(currentNumber, config.maxEvents)} / ${config.maxEvents}`
-    : t('game.cardNumber', { n: currentNumber });
+    : config.tightening && gameState === 'playing'
+      ? t('game.cardMargin', { n: currentNumber, m: errorMargin({ span, step: marginStep(eventsPlayed) }) })
+      : t('game.cardNumber', { n: currentNumber });
+  // Prochaine fiche plus exigeante : on prévient sur le résultat.
+  const nextMargin = config.tightening && gameState === 'result' && marginStep(eventsPlayed) < marginStep(eventsPlayed - 1)
+    ? errorMargin({ span, step: marginStep(eventsPlayed) }) : null;
   const streakMult = getStreakMultiplier(streak);
   const showing = gameState === 'result' && currentEvent ? currentEvent.year : year;
   const look = eraLookAt(showing);
@@ -663,6 +701,10 @@ export default function GameScreen({ route, navigation }: Props) {
                   perfectStreak={perfectStreak}
                   trueYear={currentEvent.year}
                   guessYear={year}
+                  margin={roundMargin}
+                  missed={roundMissed}
+                  timeLost={config.timerSec !== null ? ERROR_SECONDS : 0}
+                  nextMargin={isLastEvent ? null : nextMargin}
                   lifeLost={roundLifeLost}
                   livesLeft={livesLeft}
                   expertBonus={!!config.scoreMultiplier}
@@ -685,7 +727,16 @@ export default function GameScreen({ route, navigation }: Props) {
                   <TutorialTarget id="game.hints">
                     {hintLabel
                       ? <View style={[styles.hintDone, { backgroundColor: colors.card }]}><Text style={[styles.hintTxt, { color: colors.text }]}>{hintLabel}</Text></View>
-                      : <Button big kind="paper" icon="hint" label={t('game.hint')} onPress={() => setHintsOpen(true)} />}
+                      : (
+                        <Button
+                          big
+                          kind="paper"
+                          icon="hint"
+                          label={Number.isFinite(hintsLeft) ? t('game.hintLeft', { n: hintsLeft }) : t('game.hint')}
+                          onPress={() => setHintsOpen(true)}
+                          disabled={hintsLeft <= 0}
+                        />
+                      )}
                   </TutorialTarget>
                 )}
                 <TutorialTarget id="game.confirm" style={styles.grow}>

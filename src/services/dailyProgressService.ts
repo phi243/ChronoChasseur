@@ -19,6 +19,9 @@ export interface DailyProgress {
   perfectStreak: number;
   maxPerfectStreak: number;
   perfectInSession: number;
+  /** Indices déjà utilisés, et celui de la carte en cours (gardé si on quitte avant de répondre). */
+  hints?: number;
+  cardHint?: 'century' | 'decade' | null;
 }
 
 const KEY_PREFIX = 'daily_progress_';
@@ -26,7 +29,7 @@ const KEY_PREFIX = 'daily_progress_';
 function parse(value: string | null | undefined): DailyProgress | null {
   try {
     const p = JSON.parse(value ?? 'null');
-    return p && typeof p.date === 'string' && Number.isFinite(p.played) && p.played > 0 ? p : null;
+    return p && typeof p.date === 'string' && Number.isFinite(p.played) && (p.played > 0 || p.hints > 0) ? p : null;
   } catch {
     return null;
   }
@@ -64,7 +67,7 @@ async function archiveOldProgress(): Promise<void> {
   for (const row of rows) {
     const p = parse(row.value);
     if (p && p.date >= today) continue;
-    if (p) {
+    if (p && p.played > 0) {
       await db.runAsync(
         'INSERT INTO sessions (mode, date, score, events_count, streak_max) VALUES (?, ?, ?, ?, ?)',
         ['quotidien', p.date, p.score, p.played, p.maxStreak],

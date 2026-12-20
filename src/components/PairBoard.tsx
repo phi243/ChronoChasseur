@@ -31,7 +31,7 @@ export default function PairBoard({
   const { height, fontScale } = useWindowDimensions();
   const h = height / Math.max(1, fontScale);
   // Les fiches occupent la hauteur disponible : autant de lignes que l'écran le permet.
-  const lines = h < 700 ? 2 : h < 800 ? 4 : h < 950 ? 6 : 8;
+  const lines = h < 700 ? 2 : h < 800 ? 3 : h < 950 ? 5 : 7;
   const firstIdx: 0 | 1 = pair[0].year < pair[1].year ? 0 : 1;
   const revealed = chosen !== null;
 
@@ -80,7 +80,7 @@ export default function PairBoard({
                 <ExpandableText
                   text={revealed ? body : maskYearHints(body, ev.year)}
                   title={title}
-                  lines={revealed ? Math.max(2, lines - 1) : lines}
+                  lines={revealed ? Math.max(1, lines - 2) : lines}
                 />
               )}
             </View>

@@ -23,6 +23,7 @@ import { play as playSound } from '../services/soundService';
 import { hapticResult, hapticTap } from '../utils/modeRuntime';
 import type { WikiLang } from '../services/wikiEventsService';
 import { cleanFilters, withFilterLabel } from '../utils/gameFilters';
+import { filterSpan, friseDuoPoints } from '../utils/scoring';
 
 /**
  * Duel sur un seul téléphone pour les modes relatifs.
@@ -32,8 +33,8 @@ import { cleanFilters, withFilterLabel } from '../utils/gameFilters';
  *   rôle sous les yeux de l'autre sans pouvoir copier. Les dates se
  *   rapprochent au fil des manches. 100 points par bonne réponse.
  * - Construis ta frise : une seule frise pour deux, 12 cartes posées à tour
- *   de rôle. Plus la frise est longue, plus une carte bien placée rapporte
- *   (10 points par carte déjà posée). Chaque carte posée garde la couleur
+ *   de rôle. Plus on avance, plus une carte bien placée rapporte (20 points
+ *   de plus à chaque manche, les deux joueurs à égalité). Chaque carte posée garde la couleur
  *   de son joueur.
  */
 
@@ -88,7 +89,7 @@ export default function DuoLocalScreen({ route, navigation }: Props) {
         lang: language as WikiLang,
       });
       if (mode === 'avantapres') {
-        setPairs(buildDuoPairs(pool, AA_ROUNDS));
+        setPairs(buildDuoPairs(pool, AA_ROUNDS, filterSpan(filters)));
       } else if (pool.length > FRISE_CARDS) {
         // Carte de départ : l'année médiane, pour équilibrer « avant » et « après ».
         const sample = pool.slice(0, 20);
@@ -159,7 +160,7 @@ export default function DuoLocalScreen({ route, navigation }: Props) {
     const ok = (before === undefined || before <= current.year) && (after === undefined || current.year <= after);
     const card: FriseCard = { ev: current, ownerColor: pColor(player) };
     const next = [...placed, card].sort((a, b) => a.ev.year - b.ev.year);
-    const pts = ok ? 10 * placed.length : 0;
+    const pts = ok ? friseDuoPoints(turn) : 0;
     hapticResult(ok);
     playSound(ok ? 'success' : 'error');
     addPoints(player, pts, ok);

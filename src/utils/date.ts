@@ -11,3 +11,8 @@ export function localDateString(d: Date = new Date()): string {
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
 }
+
+/** Date et heure locales, `YYYY-MM-DDTHH:MM:SS`. */
+export function localDateTimeString(d: Date = new Date()): string {
+  return `${localDateString(d)}T${[d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, '0')).join(':')}`;
+}

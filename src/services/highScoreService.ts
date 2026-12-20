@@ -1,4 +1,5 @@
 import { getDatabase } from '../database/init';
+import { CURRENT_RULES_SQL } from '../database/sessions';
 
 /**
  * Service de leaderboard local.
@@ -38,7 +39,7 @@ export async function getTopScores(mode: string, limit = 10): Promise<HighScoreE
   }>(
     `SELECT id, mode, date, score, events_count, streak_max
      FROM sessions
-     WHERE mode = ?
+     WHERE mode = ? AND ${CURRENT_RULES_SQL}
      ORDER BY score DESC
      LIMIT ?`,
     [mode, limit]
@@ -70,7 +71,7 @@ export async function getModeStats(mode: string): Promise<ModeStats> {
        SUM(score)        AS total_score,
        MAX(streak_max)   AS best_streak
      FROM sessions
-     WHERE mode = ?`,
+     WHERE mode = ? AND ${CURRENT_RULES_SQL}`,
     [mode]
   );
   return {
@@ -100,7 +101,7 @@ export async function getCustomRecords(limit = 40): Promise<CustomRecord[]> {
   const rows = await db.getAllAsync<{ mode: string; best: number | null; games: number | null; streak: number | null; last: string | null }>(
     `SELECT mode, MAX(score) AS best, COUNT(*) AS games, MAX(streak_max) AS streak, MAX(date) AS last
        FROM sessions
-      WHERE mode LIKE '%:%'
+      WHERE mode LIKE '%:%' AND ${CURRENT_RULES_SQL}
       GROUP BY mode
       ORDER BY best DESC
       LIMIT ?`,
