@@ -1,0 +1,11 @@
+{
+  "id": "chronochasseur",
+  "nom": "Chrono-Chasseur",
+  "paquet": "com.philippetankoy.chronochasseur",
+  "version": "2.1.0",
+  "versionCode": 48,
+  "descriptionCourte": "Place les grands événements de l'histoire sur la frise du temps.",
+  "description": "Chrono-Chasseur te fait voyager de l'Antiquité à aujourd'hui : un événement apparaît, à toi de retrouver sa date.\n\n- Trouve la date en faisant défiler le paysage des époques, ou tape-la au clavier\n- Compare deux événements dans « Avant ou après ? », ou range-les dans « Construis ta frise »\n- Date des photos, des tableaux et des monuments\n- Relève chaque jour le défi de 7 événements, avec un classement en ligne\n- Avance dans la campagne « La Grande Frise », une époque après l'autre\n- Joue seul, à deux sur le même téléphone ou en ligne\n- Retrouve toutes tes fiches découvertes dans ta collection\n\nGratuit et jouable sans connexion. Le compte est facultatif : il sert à sauvegarder ta progression. Disponible en français, anglais, espagnol, turc et chinois. Les textes viennent en grande partie de Wikipédia et les images de Wikimedia Commons.",
+  "notesTechniques": "Règles réglées par simulation de milliers de parties. Records : seules les parties aux nouvelles règles comptent (CURRENT_RULES_SQL). Expo SDK 54, React Native 0.81, arm64 et x86_64. Signature release identique depuis la 1.6.0.",
+  "commit": "https://github.com/phi243/ChronoChasseur/commit/d885d091e2d3ad261f2e54089a635812fe768024"
+}

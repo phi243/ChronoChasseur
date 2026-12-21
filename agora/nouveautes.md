@@ -1,0 +1,9 @@
+- « Avant ou après ? » peut enfin se perdre : tu as 3 vies, et une erreur coûte une vie et 5 secondes.
+- Dans ce jeu, le niveau est expliqué en toutes lettres et ne redescend plus. Plus tu avances, moins tu regagnes de temps.
+- En Marathon et en Expert, la marge d'erreur se resserre toutes les 5 fiches, de 100 ans jusqu'à 10. Elle est affichée sur la fiche.
+- En Sprint et en Course en ligne, une erreur coûte 10 secondes : répondre au hasard ne paie plus.
+- Les indices sont comptés : 3 en Marathon et en Sprint, 2 dans le défi du jour.
+- Dans la campagne, il faut au moins 7 bonnes réponses sur 10 aux étapes « Avant ou après ». Tes étoiles déjà gagnées sont gardées.
+- « Construis ta frise » à deux est équitable : les deux joueurs peuvent marquer autant de points.
+- Les siècles s'écrivent correctement, comme « 1er siècle ».
+- Les records d'Avant ou après, du Marathon, de l'Expert et du Sprint repartent de zéro, car les règles ont changé. Tes anciennes parties restent dans les statistiques.
